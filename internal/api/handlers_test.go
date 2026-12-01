@@ -171,3 +171,58 @@ func TestAPIEndpoints(t *testing.T) {
 		t.Fatalf("expected limit clamped to 100, got %d", msgResp.Count)
 	}
 }
+
+func TestAPIEdgeCasesAndRateLimit(t *testing.T) {
+	srv, _ := setupTestServer(t, false)
+	h := srv.Handler()
+
+	// /health?detail=1 when WA disconnected -> 503
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health?detail=1", nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("GET /health?detail=1 disconnected = %d, want 503", rec.Code)
+	}
+
+	// Bad query parameters -> 400
+	badURLs := []string{
+		"/chats?limit=abc",
+		"/chats/Klien%20A/messages?limit=abc",
+		"/chats/Klien%20A/messages?before=bad",
+		"/chats/Klien%20A/messages?after=bad",
+		"/search?q=halo&limit=abc",
+		"/search?q=halo&since=bad",
+		"/search?q=halo&until=bad",
+		"/messages/m1/context",
+		"/messages/m1/context?chat=Klien%20A&before=-1",
+		"/messages/m1/context?chat=Klien%20A&after=-1",
+	}
+	for _, u := range badURLs {
+		rec = httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, u, nil))
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("GET %s = %d, want 400", u, rec.Code)
+		}
+	}
+
+	// Rate limit -> 429
+	limitedSrv, err := NewServer(ServerConfig{
+		Listen:         "127.0.0.1:8787",
+		RateLimitPerMn: 2,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lh := limitedSrv.Handler()
+	for i := 0; i < 2; i++ {
+		rec = httptest.NewRecorder()
+		lh.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("request %d = %d, want 200", i+1, rec.Code)
+		}
+	}
+	rec = httptest.NewRecorder()
+	lh.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("3rd request = %d, want 429", rec.Code)
+	}
+}
