@@ -1,4 +1,4 @@
-# Backup aman SQLite untuk wa-reader (Windows PowerShell)
+# Backup aman SQLite untuk reed (Windows PowerShell)
 param(
     [string]$DbPath = "D:\reed\data\messages.db",
     [string]$BackupDir = "D:\reed\backups",

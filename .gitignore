@@ -7,7 +7,7 @@ data/
 config.local.yaml
 
 # Build
-/wa-reader
+/reed
 /bin/
 *.exe
 

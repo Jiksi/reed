@@ -1,7 +1,7 @@
 .PHONY: build test check-readonly
 
 build:
-	go build -o bin/wa-reader ./cmd/wa-reader
+	go build -o bin/reed ./cmd/reed
 
 test:
 	go test ./...

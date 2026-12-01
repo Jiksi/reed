@@ -158,7 +158,7 @@ func runCmd(args []string, logger *slog.Logger) error {
 		}
 	}()
 
-	logger.Info("wa-reader running; press Ctrl+C to stop")
+	logger.Info("reed running; press Ctrl+C to stop")
 	select {
 	case <-ctx.Done():
 		logger.Info("shutdown signal received; disconnecting")
@@ -189,7 +189,7 @@ func startRetentionLoop(ctx context.Context, st *store.Store, maxAgeDays, auditR
 
 func tokensCmd(args []string) error {
 	if len(args) < 1 {
-		return fmt.Errorf("usage: wa-reader tokens <new|revoke> [flags]")
+		return fmt.Errorf("usage: reed tokens <new|revoke> [flags]")
 	}
 	sub := args[0]
 	switch sub {
@@ -335,9 +335,9 @@ func setPausedCmd(args []string, paused bool) error {
 		return err
 	}
 	if paused {
-		fmt.Println("wa-reader paused (ingestion & API disabled).")
+		fmt.Println("reed paused (ingestion & API disabled).")
 	} else {
-		fmt.Println("wa-reader resumed.")
+		fmt.Println("reed resumed.")
 	}
 	return nil
 }
@@ -371,11 +371,11 @@ func statusCmd(args []string) error {
 }
 
 func mcpCmd() error {
-	return mcp.ServeStdio(os.Getenv("WA_READER_URL"), os.Getenv("WA_READER_TOKEN"))
+	return mcp.ServeStdio(os.Getenv("REED_URL"), os.Getenv("REED_TOKEN"))
 }
 
 func printUsage() {
-	fmt.Fprintln(os.Stderr, "Usage: wa-reader <command> [flags]")
+	fmt.Fprintln(os.Stderr, "Usage: reed <command> [flags]")
 	fmt.Fprintln(os.Stderr, "")
 	fmt.Fprintln(os.Stderr, "Commands:")
 	fmt.Fprintln(os.Stderr, "  run      Start WhatsApp reader & REST API service")

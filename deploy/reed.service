@@ -1,12 +1,12 @@
 [Unit]
-Description=wa-reader (read-only WhatsApp local API)
+Description=reed (read-only WhatsApp local API)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/opt/wa-reader
-ExecStart=/opt/wa-reader/wa-reader run -config /opt/wa-reader/config.yaml
+WorkingDirectory=/opt/reed
+ExecStart=/opt/reed/reed run -config /opt/reed/config.yaml
 Restart=always
 RestartSec=5
 UMask=0077
