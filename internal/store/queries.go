@@ -1,0 +1,432 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+var (
+	// ErrNotFound is returned when a chat or message does not exist or is outside the caller's scope.
+	ErrNotFound = errors.New("not found")
+)
+
+// Scope restricts queries to a token's allowed chats and maximum message age.
+type Scope struct {
+	AllowedChats []string // empty or ["*"] allows all chats in allowed_chats
+	MaxAgeDays   int      // 0 means no extra limit beyond DB setting
+}
+
+// ChatSummary represents an allowed chat returned by ListChats.
+type ChatSummary struct {
+	Label         string `json:"label"`
+	IsGroup       bool   `json:"is_group"`
+	LastMessageAt int64  `json:"last_message_at,omitempty"`
+}
+
+// MessageView represents a readable message returned by GetMessages and GetContext.
+type MessageView struct {
+	ID        string `json:"id"`
+	Chat      string `json:"chat"`
+	Sender    string `json:"sender"`
+	FromMe    bool   `json:"from_me"`
+	Timestamp int64  `json:"timestamp"`
+	Type      string `json:"type"`
+	Text      string `json:"text"`
+	ReplyToID string `json:"reply_to_id,omitempty"`
+}
+
+// SearchResult represents a full-text search hit with a highlighted snippet.
+type SearchResult struct {
+	MessageView
+	Snippet string `json:"snippet"`
+}
+
+// GetMessagesOptions configures Store.GetMessages.
+type GetMessagesOptions struct {
+	Chat   string
+	Limit  int
+	Before *int64
+	After  *int64
+	Scope  Scope
+}
+
+// SearchOptions configures Store.Search.
+type SearchOptions struct {
+	Query string
+	Chat  string
+	From  string
+	Since *int64
+	Until *int64
+	Limit int
+	Scope Scope
+}
+
+// GetContextOptions configures Store.GetContext.
+type GetContextOptions struct {
+	Chat      string
+	MessageID string
+	Before    int
+	After     int
+	Scope     Scope
+}
+
+func clampLimit(limit, def, max int) int {
+	if limit <= 0 {
+		return def
+	}
+	if limit > max {
+		return max
+	}
+	return limit
+}
+
+func (s Scope) isUnrestricted() bool {
+	if len(s.AllowedChats) == 0 {
+		return true
+	}
+	for _, c := range s.AllowedChats {
+		if c == "*" {
+			return true
+		}
+	}
+	return false
+}
+
+func (s Scope) allows(jid, label string) bool {
+	if s.isUnrestricted() {
+		return true
+	}
+	for _, c := range s.AllowedChats {
+		if strings.EqualFold(c, label) || strings.EqualFold(c, jid) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s Scope) minTimestamp(now time.Time) *int64 {
+	if s.MaxAgeDays <= 0 {
+		return nil
+	}
+	ts := now.Add(-time.Duration(s.MaxAgeDays) * 24 * time.Hour).Unix()
+	return &ts
+}
+
+// ResolveChat resolves a JID or label against allowed_chats and the caller's Scope.
+func (s *Store) ResolveChat(ctx context.Context, chatRef string, scope Scope) (jid string, label string, err error) {
+	ref := strings.TrimSpace(chatRef)
+	if ref == "" {
+		return "", "", ErrNotFound
+	}
+	err = s.db.QueryRowContext(ctx,
+		`SELECT jid, label FROM allowed_chats WHERE jid = ? OR LOWER(label) = LOWER(?) LIMIT 1`,
+		ref, ref,
+	).Scan(&jid, &label)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", ErrNotFound
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("resolve chat: %w", err)
+	}
+	if !scope.allows(jid, label) {
+		return "", "", ErrNotFound
+	}
+	return jid, label, nil
+}
+
+// ListChats returns allowed chats visible to scope, optionally filtered by name/label.
+func (s *Store) ListChats(ctx context.Context, query string, limit int, scope Scope) ([]ChatSummary, error) {
+	limit = clampLimit(limit, 20, 100)
+
+	var args []any
+	var where []string
+
+	if q := strings.TrimSpace(query); q != "" {
+		where = append(where, `LOWER(a.label) LIKE '%' || LOWER(?) || '%'`)
+		args = append(args, q)
+	}
+
+	if !scope.isUnrestricted() {
+		placeholders := make([]string, 0, len(scope.AllowedChats))
+		for _, c := range scope.AllowedChats {
+			placeholders = append(placeholders, `LOWER(a.label) = LOWER(?) OR a.jid = ?`)
+			args = append(args, c, c)
+		}
+		where = append(where, "("+strings.Join(placeholders, " OR ")+")")
+	}
+
+	sqlStr := `
+		SELECT a.label, COALESCE(c.is_group, 0), COALESCE(c.last_message_at, 0)
+		FROM allowed_chats a
+		LEFT JOIN chats c ON c.jid = a.jid`
+	if len(where) > 0 {
+		sqlStr += " WHERE " + strings.Join(where, " AND ")
+	}
+	sqlStr += " ORDER BY COALESCE(c.last_message_at, 0) DESC, a.label ASC LIMIT ?"
+	args = append(args, limit)
+
+	rows, err := s.db.QueryContext(ctx, sqlStr, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list chats: %w", err)
+	}
+	defer rows.Close()
+
+	var out []ChatSummary
+	for rows.Next() {
+		var item ChatSummary
+		var isGroup int
+		if err := rows.Scan(&item.Label, &isGroup, &item.LastMessageAt); err != nil {
+			return nil, fmt.Errorf("scan chat: %w", err)
+		}
+		item.IsGroup = isGroup != 0
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+// GetMessages returns messages for a single allowed chat (newest first) via readable_messages.
+func (s *Store) GetMessages(ctx context.Context, opts GetMessagesOptions) ([]MessageView, error) {
+	chatJID, chatLabel, err := s.ResolveChat(ctx, opts.Chat, opts.Scope)
+	if err != nil {
+		return nil, err
+	}
+	limit := clampLimit(opts.Limit, 20, 100)
+
+	where := []string{`r.chat_jid = ?`}
+	args := []any{chatJID}
+
+	if opts.Before != nil {
+		where = append(where, `r.ts < ?`)
+		args = append(args, *opts.Before)
+	}
+	if opts.After != nil {
+		where = append(where, `r.ts > ?`)
+		args = append(args, *opts.After)
+	}
+	if minTS := opts.Scope.minTimestamp(time.Now()); minTS != nil {
+		where = append(where, `r.ts >= ?`)
+		args = append(args, *minTS)
+	}
+
+	sqlStr := `
+		SELECT r.id, COALESCE(NULLIF(r.sender_name, ''), ?), r.is_from_me, r.ts, r.msg_type, COALESCE(r.text, ''), COALESCE(r.reply_to_id, '')
+		FROM readable_messages r
+		WHERE ` + strings.Join(where, " AND ") + `
+		ORDER BY r.ts DESC, r.rid DESC
+		LIMIT ?`
+	args = append([]any{chatLabel}, args...)
+	args = append(args, limit)
+
+	rows, err := s.db.QueryContext(ctx, sqlStr, args...)
+	if err != nil {
+		return nil, fmt.Errorf("get messages: %w", err)
+	}
+	defer rows.Close()
+
+	var out []MessageView
+	for rows.Next() {
+		var m MessageView
+		var fromMe int
+		if err := rows.Scan(&m.ID, &m.Sender, &fromMe, &m.Timestamp, &m.Type, &m.Text, &m.ReplyToID); err != nil {
+			return nil, fmt.Errorf("scan message: %w", err)
+		}
+		m.Chat = chatLabel
+		m.FromMe = fromMe != 0
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// Search performs full-text search via messages_fts joined with readable_messages.
+func (s *Store) Search(ctx context.Context, opts SearchOptions) ([]SearchResult, error) {
+	ftsQuery := SanitizeFTSQuery(opts.Query)
+	if ftsQuery == "" {
+		return nil, nil
+	}
+	limit := clampLimit(opts.Limit, 20, 100)
+
+	where := []string{`messages_fts MATCH ?`}
+	args := []any{ftsQuery}
+
+	if strings.TrimSpace(opts.Chat) != "" {
+		chatJID, _, err := s.ResolveChat(ctx, opts.Chat, opts.Scope)
+		if err != nil {
+			return nil, err
+		}
+		where = append(where, `r.chat_jid = ?`)
+		args = append(args, chatJID)
+	} else if !opts.Scope.isUnrestricted() {
+		placeholders := make([]string, 0, len(opts.Scope.AllowedChats))
+		for _, c := range opts.Scope.AllowedChats {
+			placeholders = append(placeholders, `LOWER(a.label) = LOWER(?) OR a.jid = ?`)
+			args = append(args, c, c)
+		}
+		where = append(where, "("+strings.Join(placeholders, " OR ")+")")
+	}
+
+	if from := strings.TrimSpace(opts.From); from != "" {
+		where = append(where, `LOWER(COALESCE(r.sender_name, '')) LIKE '%' || LOWER(?) || '%'`)
+		args = append(args, from)
+	}
+	if opts.Since != nil {
+		where = append(where, `r.ts >= ?`)
+		args = append(args, *opts.Since)
+	}
+	if minTS := opts.Scope.minTimestamp(time.Now()); minTS != nil {
+		where = append(where, `r.ts >= ?`)
+		args = append(args, *minTS)
+	}
+	if opts.Until != nil {
+		where = append(where, `r.ts <= ?`)
+		args = append(args, *opts.Until)
+	}
+
+	sqlStr := `
+		SELECT r.id, a.label, COALESCE(NULLIF(r.sender_name, ''), a.label), r.is_from_me,
+		       r.ts, r.msg_type, COALESCE(r.text, ''), COALESCE(r.reply_to_id, ''),
+		       snippet(messages_fts, 0, '[', ']', '…', 12)
+		FROM messages_fts
+		JOIN readable_messages r ON r.rid = messages_fts.rowid
+		JOIN allowed_chats a ON a.jid = r.chat_jid
+		WHERE ` + strings.Join(where, " AND ") + `
+		ORDER BY r.ts DESC, r.rid DESC
+		LIMIT ?`
+	args = append(args, limit)
+
+	rows, err := s.db.QueryContext(ctx, sqlStr, args...)
+	if err != nil {
+		return nil, fmt.Errorf("search messages: %w", err)
+	}
+	defer rows.Close()
+
+	var out []SearchResult
+	for rows.Next() {
+		var res SearchResult
+		var fromMe int
+		if err := rows.Scan(
+			&res.ID, &res.Chat, &res.Sender, &fromMe,
+			&res.Timestamp, &res.Type, &res.Text, &res.ReplyToID, &res.Snippet,
+		); err != nil {
+			return nil, fmt.Errorf("scan search result: %w", err)
+		}
+		res.FromMe = fromMe != 0
+		out = append(out, res)
+	}
+	return out, rows.Err()
+}
+
+// GetContext returns messages immediately before and after a target message in chronological order.
+func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]MessageView, error) {
+	chatJID, chatLabel, err := s.ResolveChat(ctx, opts.Chat, opts.Scope)
+	if err != nil {
+		return nil, err
+	}
+	beforeN := clampLimit(opts.Before, 5, 50)
+	afterN := clampLimit(opts.After, 5, 50)
+	if opts.Before == 0 {
+		beforeN = 0
+	}
+	if opts.After == 0 {
+		afterN = 0
+	}
+
+	var targetRID int64
+	var target MessageView
+	var fromMe int
+	var minAgeClause string
+	targetArgs := []any{opts.MessageID, chatJID}
+	if minTS := opts.Scope.minTimestamp(time.Now()); minTS != nil {
+		minAgeClause = ` AND r.ts >= ?`
+		targetArgs = append(targetArgs, *minTS)
+	}
+
+	err = s.db.QueryRowContext(ctx, `
+		SELECT r.rid, r.id, COALESCE(NULLIF(r.sender_name, ''), ?), r.is_from_me, r.ts, r.msg_type, COALESCE(r.text, ''), COALESCE(r.reply_to_id, '')
+		FROM readable_messages r
+		WHERE r.id = ? AND r.chat_jid = ?`+minAgeClause+`
+		LIMIT 1`,
+		append([]any{chatLabel}, targetArgs...)...,
+	).Scan(&targetRID, &target.ID, &target.Sender, &fromMe, &target.Timestamp, &target.Type, &target.Text, &target.ReplyToID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find target message: %w", err)
+	}
+	target.Chat = chatLabel
+	target.FromMe = fromMe != 0
+
+	beforeMsgs, err := s.fetchAdjacent(ctx, chatJID, chatLabel, target.Timestamp, targetRID, beforeN, true, opts.Scope)
+	if err != nil {
+		return nil, err
+	}
+	afterMsgs, err := s.fetchAdjacent(ctx, chatJID, chatLabel, target.Timestamp, targetRID, afterN, false, opts.Scope)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]MessageView, 0, len(beforeMsgs)+1+len(afterMsgs))
+	out = append(out, beforeMsgs...)
+	out = append(out, target)
+	out = append(out, afterMsgs...)
+	return out, nil
+}
+
+func (s *Store) fetchAdjacent(ctx context.Context, chatJID, chatLabel string, ts, rid int64, limit int, before bool, scope Scope) ([]MessageView, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	op := ">"
+	order := "ASC"
+	if before {
+		op = "<"
+		order = "DESC"
+	}
+
+	args := []any{chatLabel, chatJID, ts, ts, rid}
+	var minAgeClause string
+	if minTS := scope.minTimestamp(time.Now()); minTS != nil {
+		minAgeClause = ` AND r.ts >= ?`
+		args = append(args, *minTS)
+	}
+	args = append(args, limit)
+
+	sqlStr := fmt.Sprintf(`
+		SELECT r.id, COALESCE(NULLIF(r.sender_name, ''), ?), r.is_from_me, r.ts, r.msg_type, COALESCE(r.text, ''), COALESCE(r.reply_to_id, '')
+		FROM readable_messages r
+		WHERE r.chat_jid = ? AND (r.ts %s ? OR (r.ts = ? AND r.rid %s ?))%s
+		ORDER BY r.ts %s, r.rid %s
+		LIMIT ?`, op, op, minAgeClause, order, order)
+
+	rows, err := s.db.QueryContext(ctx, sqlStr, args...)
+	if err != nil {
+		return nil, fmt.Errorf("fetch adjacent messages: %w", err)
+	}
+	defer rows.Close()
+
+	var msgs []MessageView
+	for rows.Next() {
+		var m MessageView
+		var fromMe int
+		if err := rows.Scan(&m.ID, &m.Sender, &fromMe, &m.Timestamp, &m.Type, &m.Text, &m.ReplyToID); err != nil {
+			return nil, fmt.Errorf("scan adjacent message: %w", err)
+		}
+		m.Chat = chatLabel
+		m.FromMe = fromMe != 0
+		msgs = append(msgs, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	if before {
+		for i, j := 0, len(msgs)-1; i < j; i, j = i+1, j-1 {
+			msgs[i], msgs[j] = msgs[j], msgs[i]
+		}
+	}
+	return msgs, nil
+}
