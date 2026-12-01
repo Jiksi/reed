@@ -2,13 +2,17 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
+	"github.com/Jiksi/reed/internal/api"
 	"github.com/Jiksi/reed/internal/config"
 	"github.com/Jiksi/reed/internal/privacy"
 	"github.com/Jiksi/reed/internal/store"
@@ -86,13 +90,52 @@ func runCmd(args []string, logger *slog.Logger) error {
 	)
 	wa.RegisterIngestionHandler(ctx, waSvc, filter, st, logger)
 
+	redactor := privacy.NewRedactor(
+		cfg.Privacy.Redact.CardNumbers,
+		cfg.Privacy.Redact.OTP,
+		cfg.Privacy.Redact.Keywords,
+		cfg.Privacy.MaxTextLen,
+	)
+	apiSrv, err := api.NewServer(api.ServerConfig{
+		Listen:   cfg.Server.Listen,
+		Store:    st,
+		Redactor: redactor,
+		WAStatus: waSvc,
+		Logger:   logger,
+	})
+	if err != nil {
+		return err
+	}
+
+	httpSrv := &http.Server{
+		Addr:              cfg.Server.Listen,
+		Handler:           apiSrv.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+
 	if err := waSvc.Connect(ctx); err != nil {
 		return err
 	}
 
+	errCh := make(chan error, 1)
+	go func() {
+		logger.Info("REST API listening", "addr", cfg.Server.Listen)
+		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+		}
+	}()
+
 	logger.Info("wa-reader running; press Ctrl+C to stop")
-	<-ctx.Done()
-	logger.Info("shutdown signal received; disconnecting")
+	select {
+	case <-ctx.Done():
+		logger.Info("shutdown signal received; disconnecting")
+	case err := <-errCh:
+		return fmt.Errorf("http server error: %w", err)
+	}
+
+	shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = httpSrv.Shutdown(shutCtx)
 	return nil
 }
 

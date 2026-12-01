@@ -96,6 +96,11 @@ func (s *Service) Connect(ctx context.Context) error {
 	return nil
 }
 
+// IsConnected reports whether the WhatsApp client is currently connected.
+func (s *Service) IsConnected() bool {
+	return s != nil && s.Client != nil && s.Client.IsConnected()
+}
+
 // Disconnect cleanly closes the WhatsApp connection and session database.
 func (s *Service) Disconnect() {
 	if s.Client != nil {
