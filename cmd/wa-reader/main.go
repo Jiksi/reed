@@ -10,6 +10,8 @@ import (
 	"syscall"
 
 	"github.com/Jiksi/reed/internal/config"
+	"github.com/Jiksi/reed/internal/privacy"
+	"github.com/Jiksi/reed/internal/store"
 	"github.com/Jiksi/reed/internal/wa"
 )
 
@@ -54,11 +56,35 @@ func runCmd(args []string, logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	st, err := store.Open(ctx, cfg.Storage.MessagesDB)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+
+	chatEntries := make([]privacy.ChatEntry, 0, len(cfg.Privacy.Chats))
+	for _, c := range cfg.Privacy.Chats {
+		chatEntries = append(chatEntries, privacy.ChatEntry{JID: c.JID, Label: c.Label})
+	}
+	if err := st.SyncConfig(ctx, chatEntries, cfg.Privacy.MaxAgeDays); err != nil {
+		return err
+	}
+
 	waSvc, err := wa.NewService(ctx, cfg.Storage.SessionDB, logger)
 	if err != nil {
 		return err
 	}
 	defer waSvc.Disconnect()
+
+	filter := privacy.NewFilter(
+		cfg.Privacy.Mode,
+		cfg.Privacy.AllowGroups,
+		cfg.Privacy.AllowStatus,
+		cfg.Privacy.AllowNewsletters,
+		chatEntries,
+		waSvc.Client.Store.LIDs,
+	)
+	wa.RegisterIngestionHandler(ctx, waSvc, filter, st, logger)
 
 	if err := waSvc.Connect(ctx); err != nil {
 		return err
