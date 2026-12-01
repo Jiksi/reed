@@ -21,6 +21,9 @@ func RegisterIngestionHandler(ctx context.Context, svc *Service, filter *privacy
 	svc.Client.AddEventHandler(func(evt any) {
 		switch v := evt.(type) {
 		case *events.Message:
+			if paused, err := st.IsPaused(ctx); err == nil && paused {
+				return
+			}
 			canonicalChat, ok := filter.ResolveAllowed(ctx, v.Info.Chat)
 			if !ok {
 				return // Lapis 1: buang sebelum disimpan, jangan log isinya
@@ -28,6 +31,9 @@ func RegisterIngestionHandler(ctx context.Context, svc *Service, filter *privacy
 			handleMessage(ctx, st, logger, canonicalChat, v, "")
 
 		case *events.HistorySync:
+			if paused, err := st.IsPaused(ctx); err == nil && paused {
+				return
+			}
 			if v.Data == nil {
 				return
 			}

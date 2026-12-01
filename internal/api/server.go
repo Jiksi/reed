@@ -45,6 +45,19 @@ type ServerConfig struct {
 	RateLimitPerMn int
 	AuthMiddleware func(http.Handler) http.Handler
 	PauseChecker   func() bool
+	AuditEnabled   bool
+}
+
+type auditCountKey struct{}
+
+func withAuditCounter(ctx context.Context, n *int) context.Context {
+	return context.WithValue(ctx, auditCountKey{}, n)
+}
+
+func setAuditCount(ctx context.Context, n int) {
+	if ptr, ok := ctx.Value(auditCountKey{}).(*int); ok && ptr != nil {
+		*ptr = n
+	}
 }
 
 // Server wraps the chi router and HTTP server.
@@ -102,6 +115,9 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 		if cfg.AuthMiddleware != nil {
 			pr.Use(cfg.AuthMiddleware)
 		}
+		if cfg.AuditEnabled && cfg.Store != nil {
+			pr.Use(s.auditMiddleware)
+		}
 		pr.Use(s.pauseGuard)
 		pr.Get("/chats", s.handleListChats)
 		pr.Get("/chats/{chat}/messages", s.handleGetMessages)
@@ -130,6 +146,26 @@ func (s *Server) methodGuard(next http.Handler) http.Handler {
 			return
 		}
 		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) auditMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var nResults int
+		ctx := withAuditCounter(r.Context(), &nResults)
+		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+		next.ServeHTTP(ww, r.WithContext(ctx))
+
+		if err := s.cfg.Store.RecordAudit(
+			r.Context(),
+			TokenNameFromContext(ctx),
+			r.URL.Path,
+			r.URL.RawQuery,
+			nResults,
+			ww.Status(),
+		); err != nil {
+			s.cfg.Logger.Warn("failed to record audit log", "err", err)
+		}
 	})
 }
 

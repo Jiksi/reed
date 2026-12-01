@@ -98,6 +98,7 @@ func (s *Server) handleListChats(w http.ResponseWriter, r *http.Request) {
 	if chats == nil {
 		chats = []store.ChatSummary{}
 	}
+	setAuditCount(r.Context(), len(chats))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"count": len(chats),
 		"chats": chats,
@@ -147,6 +148,7 @@ func (s *Server) handleGetMessages(w http.ResponseWriter, r *http.Request) {
 	for _, m := range msgs {
 		out = append(out, s.toAPIMessage(m))
 	}
+	setAuditCount(r.Context(), len(out))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"chat":     chatParam,
 		"count":    len(out),
@@ -205,6 +207,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 			Snippet:    snip,
 		})
 	}
+	setAuditCount(r.Context(), len(out))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"query":   q,
 		"count":   len(out),
@@ -250,6 +253,7 @@ func (s *Server) handleGetContext(w http.ResponseWriter, r *http.Request) {
 	for _, m := range msgs {
 		out = append(out, s.toAPIMessage(m))
 	}
+	setAuditCount(r.Context(), len(out))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"chat":       chatParam,
 		"message_id": msgID,

@@ -113,3 +113,15 @@ func Load(path string) (*Config, error) {
 	}
 	return cfg, nil
 }
+
+// Save writes cfg back to path as YAML.
+func Save(path string, cfg *Config) error {
+	data, err := yaml.Marshal(cfg)
+	if err != nil {
+		return fmt.Errorf("marshal config: %w", err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return fmt.Errorf("write config %q: %w", path, err)
+	}
+	return nil
+}
