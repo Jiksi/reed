@@ -18,6 +18,7 @@ import (
 
 	"github.com/Jiksi/reed/internal/api"
 	"github.com/Jiksi/reed/internal/config"
+	"github.com/Jiksi/reed/internal/mcp"
 	"github.com/Jiksi/reed/internal/privacy"
 	"github.com/Jiksi/reed/internal/store"
 	"github.com/Jiksi/reed/internal/wa"
@@ -38,6 +39,8 @@ func main() {
 	switch subcmd {
 	case "run":
 		err = runCmd(os.Args[2:], logger)
+	case "mcp":
+		err = mcpCmd()
 	case "tokens":
 		err = tokensCmd(os.Args[2:])
 	case "purge":
@@ -367,11 +370,16 @@ func statusCmd(args []string) error {
 	return nil
 }
 
+func mcpCmd() error {
+	return mcp.ServeStdio(os.Getenv("WA_READER_URL"), os.Getenv("WA_READER_TOKEN"))
+}
+
 func printUsage() {
 	fmt.Fprintln(os.Stderr, "Usage: wa-reader <command> [flags]")
 	fmt.Fprintln(os.Stderr, "")
 	fmt.Fprintln(os.Stderr, "Commands:")
 	fmt.Fprintln(os.Stderr, "  run      Start WhatsApp reader & REST API service")
+	fmt.Fprintln(os.Stderr, "  mcp      Start stdio MCP server wrapping local REST API")
 	fmt.Fprintln(os.Stderr, "  tokens   Manage API bearer tokens (new, revoke)")
 	fmt.Fprintln(os.Stderr, "  purge    Delete all stored messages for a chat (--chat)")
 	fmt.Fprintln(os.Stderr, "  pause    Emergency kill switch: stop ingestion and API (503)")
