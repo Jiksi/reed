@@ -1,0 +1,17 @@
+# Data & secret
+data/
+*.db
+*.db-wal
+*.db-shm
+.env
+config.local.yaml
+
+# Build
+/wa-reader
+/bin/
+*.exe
+
+# OS/Editor
+.DS_Store
+.idea/
+.vscode/
