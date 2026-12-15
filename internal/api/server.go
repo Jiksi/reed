@@ -269,7 +269,7 @@ func (s *Server) methodGuard(next http.Handler) http.Handler {
 
 func (s *Server) adminOriginGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" && !isLoopbackOrigin(origin) {
+		if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" && !isLoopbackOrigin(origin) && !isSameOriginTailscale(origin, r.Host) {
 			writeError(w, http.StatusForbidden, "forbidden_origin", "cross-origin admin requests are not allowed")
 			return
 		}
@@ -288,6 +288,67 @@ func isLoopbackOrigin(raw string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+func isSameOriginTailscale(rawOrigin, reqHostHeader string) bool {
+	u, err := url.Parse(rawOrigin)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return false
+	}
+	originHost := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if !isTailscaleHost(originHost) {
+		return false
+	}
+	originPort := u.Port()
+	if originPort == "" {
+		if u.Scheme == "https" {
+			originPort = "443"
+		} else {
+			originPort = "80"
+		}
+	}
+
+	reqHost, reqPort := splitHostPortDefault(reqHostHeader, u.Scheme)
+	return originHost != "" && originHost == reqHost && originPort == reqPort
+}
+
+func splitHostPortDefault(hostport, scheme string) (string, string) {
+	host, port, err := net.SplitHostPort(strings.TrimSpace(hostport))
+	if err != nil {
+		host = strings.TrimSpace(hostport)
+		host = strings.TrimPrefix(host, "[")
+		host = strings.TrimSuffix(host, "]")
+		port = ""
+	}
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	if port == "" {
+		if scheme == "https" {
+			port = "443"
+		} else {
+			port = "80"
+		}
+	}
+	return host, port
+}
+
+func isTailscaleHost(host string) bool {
+	h := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	if h == "" {
+		return false
+	}
+	if strings.HasSuffix(h, ".ts.net") {
+		prefix := strings.TrimSuffix(h, ".ts.net")
+		return prefix != "" && !strings.HasSuffix(prefix, ".")
+	}
+	ip := net.ParseIP(h)
+	if ip == nil {
+		return false
+	}
+	if ip4 := ip.To4(); ip4 != nil {
+		return ip4[0] == 100 && ip4[1] >= 64 && ip4[1] <= 127
+	}
+	ip16 := ip.To16()
+	return ip16 != nil && ip16[0] == 0xfd && ip16[1] == 0x7a && ip16[2] == 0x11 && ip16[3] == 0x5c && ip16[4] == 0xa1 && ip16[5] == 0xe0
 }
 
 func (s *Server) isAuditEnabled() bool {

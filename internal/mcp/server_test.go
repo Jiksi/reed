@@ -12,13 +12,22 @@ import (
 
 func TestNewClientValidation(t *testing.T) {
 	if _, err := NewClient("http://example.com:8787", "tok"); err == nil {
-		t.Fatal("expected non-loopback URL to be rejected")
+		t.Fatal("expected non-loopback/non-tailscale URL to be rejected")
+	}
+	if _, err := NewClient("http://192.168.1.10:8787", "tok"); err == nil {
+		t.Fatal("expected LAN URL to be rejected")
 	}
 	if _, err := NewClient("http://127.0.0.1:8787", ""); err == nil {
 		t.Fatal("expected empty token to be rejected")
 	}
 	if _, err := NewClient("http://127.0.0.1:8787", "tok"); err != nil {
 		t.Fatalf("expected valid loopback client, got %v", err)
+	}
+	if _, err := NewClient("http://100.85.82.26:8787", "tok"); err != nil {
+		t.Fatalf("expected valid tailscale IPv4 client, got %v", err)
+	}
+	if _, err := NewClient("https://x01bd-server.tail9ded8b.ts.net", "tok"); err != nil {
+		t.Fatalf("expected valid tailscale MagicDNS client, got %v", err)
 	}
 }
 

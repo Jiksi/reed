@@ -36,11 +36,8 @@ func NewClient(baseURL, token string) (*Client, error) {
 		return nil, fmt.Errorf("invalid REED_URL %q", baseURL)
 	}
 	host := u.Hostname()
-	if host != "localhost" {
-		ip := net.ParseIP(host)
-		if ip == nil || !ip.IsLoopback() {
-			return nil, fmt.Errorf("refusing non-loopback REED_URL %q", baseURL)
-		}
+	if !isAllowedClientHost(host) {
+		return nil, fmt.Errorf("refusing non-loopback/non-tailscale REED_URL %q", baseURL)
 	}
 	if strings.TrimSpace(token) == "" {
 		return nil, fmt.Errorf("REED_TOKEN is required")
@@ -50,6 +47,36 @@ func NewClient(baseURL, token string) (*Client, error) {
 		token:   token,
 		http:    &http.Client{Timeout: 10 * time.Second},
 	}, nil
+}
+
+func isAllowedClientHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		return true
+	}
+	return isTailscaleHost(host)
+}
+
+func isTailscaleHost(host string) bool {
+	h := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	if h == "" {
+		return false
+	}
+	if strings.HasSuffix(h, ".ts.net") {
+		prefix := strings.TrimSuffix(h, ".ts.net")
+		return prefix != "" && !strings.HasSuffix(prefix, ".")
+	}
+	ip := net.ParseIP(h)
+	if ip == nil {
+		return false
+	}
+	if ip4 := ip.To4(); ip4 != nil {
+		return ip4[0] == 100 && ip4[1] >= 64 && ip4[1] <= 127
+	}
+	ip16 := ip.To16()
+	return ip16 != nil && ip16[0] == 0xfd && ip16[1] == 0x7a && ip16[2] == 0x11 && ip16[3] == 0x5c && ip16[4] == 0xa1 && ip16[5] == 0xe0
 }
 
 func (c *Client) get(ctx context.Context, path string, query url.Values) (int, []byte, error) {

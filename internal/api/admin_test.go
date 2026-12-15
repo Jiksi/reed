@@ -232,3 +232,77 @@ func TestAdminAPIHotReloadExportAndStreamableMCP(t *testing.T) {
 		t.Fatalf("POST /api/admin/whitelist/group-members = %d: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestAdminOriginGuardTailscale(t *testing.T) {
+	srv, _ := setupTestServer(t, true)
+	h := srv.Handler()
+
+	cases := []struct {
+		name   string
+		origin string
+		host   string
+		want   int
+	}{
+		{
+			name:   "loopback dev origin allowed",
+			origin: "http://localhost:5173",
+			host:   "127.0.0.1:8787",
+			want:   http.StatusOK,
+		},
+		{
+			name:   "same-origin tailscale ipv4 allowed",
+			origin: "http://100.85.82.26:8787",
+			host:   "100.85.82.26:8787",
+			want:   http.StatusOK,
+		},
+		{
+			name:   "same-origin tailscale magicdns http allowed",
+			origin: "http://x01bd-server.tail9ded8b.ts.net:8787",
+			host:   "x01bd-server.tail9ded8b.ts.net:8787",
+			want:   http.StatusOK,
+		},
+		{
+			name:   "same-origin tailscale magicdns https allowed",
+			origin: "https://x01bd-server.tail9ded8b.ts.net",
+			host:   "x01bd-server.tail9ded8b.ts.net",
+			want:   http.StatusOK,
+		},
+		{
+			name:   "cross-host tailscale origin rejected",
+			origin: "http://100.99.99.99:8787",
+			host:   "100.85.82.26:8787",
+			want:   http.StatusForbidden,
+		},
+		{
+			name:   "cross-port tailscale origin rejected",
+			origin: "http://100.85.82.26:9999",
+			host:   "100.85.82.26:8787",
+			want:   http.StatusForbidden,
+		},
+		{
+			name:   "lan ip origin rejected",
+			origin: "http://192.168.1.10:8787",
+			host:   "192.168.1.10:8787",
+			want:   http.StatusForbidden,
+		},
+		{
+			name:   "external origin rejected",
+			origin: "https://evil.example",
+			host:   "100.85.82.26:8787",
+			want:   http.StatusForbidden,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/api/admin/overview", nil)
+			req.Host = tc.host
+			req.Header.Set("Origin", tc.origin)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("Origin=%q Host=%q -> status %d, want %d (%s)", tc.origin, tc.host, rec.Code, tc.want, rec.Body.String())
+			}
+		})
+	}
+}
