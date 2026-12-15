@@ -3,6 +3,7 @@ package privacy
 import (
 	"regexp"
 	"strings"
+	"sync"
 )
 
 var (
@@ -13,36 +14,98 @@ var (
 
 // Redactor masks sensitive patterns and truncates long message text before output.
 type Redactor struct {
+	mu          sync.RWMutex
 	CardNumbers bool
 	OTP         bool
+	keywords    []string
 	reKeywords  *regexp.Regexp
 	MaxTextLen  int
 }
 
-// NewRedactor creates a Redactor from config options.
-func NewRedactor(cardNumbers, otp bool, keywords []string, maxTextLen int) *Redactor {
-	var reKw *regexp.Regexp
-	if len(keywords) > 0 {
-		escaped := make([]string, 0, len(keywords))
-		for _, kw := range keywords {
-			kw = strings.TrimSpace(kw)
-			if kw != "" {
-				escaped = append(escaped, regexp.QuoteMeta(kw))
-			}
-		}
-		if len(escaped) > 0 {
-			reKw = regexp.MustCompile(`(?i)\b(?:` + strings.Join(escaped, "|") + `)\s*[:=]?\s*\S+`)
+func compileKeywords(keywords []string) ([]string, *regexp.Regexp) {
+	var clean []string
+	var escaped []string
+	for _, kw := range keywords {
+		kw = strings.TrimSpace(kw)
+		if kw != "" {
+			clean = append(clean, kw)
+			escaped = append(escaped, regexp.QuoteMeta(kw))
 		}
 	}
+	if len(escaped) == 0 {
+		return clean, nil
+	}
+	reKw := regexp.MustCompile(`(?i)\b(?:` + strings.Join(escaped, "|") + `)\s*[:=]?\s*\S+`)
+	return clean, reKw
+}
+
+// NewRedactor creates a Redactor from config options.
+func NewRedactor(cardNumbers, otp bool, keywords []string, maxTextLen int) *Redactor {
+	clean, reKw := compileKeywords(keywords)
 	if maxTextLen <= 0 {
 		maxTextLen = 1000
 	}
 	return &Redactor{
 		CardNumbers: cardNumbers,
 		OTP:         otp,
+		keywords:    clean,
 		reKeywords:  reKw,
 		MaxTextLen:  maxTextLen,
 	}
+}
+
+// Update hot-reloads redaction rules in place.
+func (r *Redactor) Update(cardNumbers, otp bool, keywords []string, maxTextLen int) {
+	if r == nil {
+		return
+	}
+	clean, reKw := compileKeywords(keywords)
+	if maxTextLen <= 0 {
+		maxTextLen = 1000
+	}
+	r.mu.Lock()
+	r.CardNumbers = cardNumbers
+	r.OTP = otp
+	r.keywords = clean
+	r.reKeywords = reKw
+	r.MaxTextLen = maxTextLen
+	r.mu.Unlock()
+}
+
+// GetConfig returns a snapshot of the active redaction configuration.
+func (r *Redactor) GetConfig() (cardNumbers, otp bool, keywords []string, maxTextLen int) {
+	if r == nil {
+		return false, false, nil, 1000
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	kwCopy := make([]string, len(r.keywords))
+	copy(kwCopy, r.keywords)
+	return r.CardNumbers, r.OTP, kwCopy, r.MaxTextLen
+}
+
+func redactCardNumbers(s string) string {
+	idxs := reCard.FindAllStringIndex(s, -1)
+	if len(idxs) == 0 {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	prev := 0
+	for _, m := range idxs {
+		start, end := m[0], m[1]
+		if start > 0 && s[start-1] == '@' {
+			continue
+		}
+		b.WriteString(s[prev:start])
+		b.WriteString("[REDACTED-CARD]")
+		prev = end
+	}
+	if prev == 0 {
+		return s
+	}
+	b.WriteString(s[prev:])
+	return b.String()
 }
 
 // Redact masks sensitive patterns in s.
@@ -50,14 +113,20 @@ func (r *Redactor) Redact(s string) string {
 	if r == nil {
 		return s
 	}
-	if r.CardNumbers {
-		s = reCard.ReplaceAllString(s, "[REDACTED-CARD]")
+	r.mu.RLock()
+	cardNumbers := r.CardNumbers
+	otp := r.OTP
+	reKeywords := r.reKeywords
+	r.mu.RUnlock()
+
+	if cardNumbers {
+		s = redactCardNumbers(s)
 	}
-	if r.OTP {
+	if otp {
 		s = reOTP.ReplaceAllString(s, "[REDACTED-OTP]")
 	}
-	if r.reKeywords != nil {
-		s = r.reKeywords.ReplaceAllString(s, "[REDACTED-SENSITIVE]")
+	if reKeywords != nil {
+		s = reKeywords.ReplaceAllString(s, "[REDACTED-SENSITIVE]")
 	}
 	s = reTok.ReplaceAllString(s, "${1}[REDACTED]")
 	return s
@@ -68,7 +137,10 @@ func (r *Redactor) SanitizeOutput(s string) string {
 	if r == nil {
 		return s
 	}
-	return Truncate(r.Redact(s), r.MaxTextLen)
+	r.mu.RLock()
+	maxLen := r.MaxTextLen
+	r.mu.RUnlock()
+	return Truncate(r.Redact(s), maxLen)
 }
 
 // Truncate shortens s to at most max runes, appending "…" if truncated.

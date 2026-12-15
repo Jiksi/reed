@@ -6,3 +6,8 @@ import _ "embed"
 //
 //go:embed 001_init.sql
 var InitSQL string
+
+// V2SQL contains additive v2 tables and indexes.
+//
+//go:embed 002_v2.sql
+var V2SQL string

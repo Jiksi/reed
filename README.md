@@ -1,74 +1,70 @@
 # reed
 
-Service lokal berbasis **Go** agar AI dapat **membaca dan mencari** pesan WhatsApp (**read-only**) dengan kontrol privasi berlapis.
+Service lokal berbasis **Go** agar AI dapat **membaca dan mencari** pesan WhatsApp (**read-only**) dengan kontrol privasi berlapis, dilengkapi **Web App visual (React + shadcn/ui)** yang ter-embed langsung ke dalam binary tunggal.
 
 > **Peringatan ToS:** `reed` memakai `go.mau.fi/whatsmeow` (linked device tidak resmi). Gunakan **nomor WhatsApp sekunder** untuk uji coba terlebih dahulu.
 
 ## Fitur Utama
 - **Read-only total:** Tidak ada kode untuk mengirim, membalas, menghapus, atau mengirim read-receipt. Dicek otomatis lewat `make check-readonly` / CI.
+- **Web App shadcn/ui Ter-embed (`http://127.0.0.1:8787`):**
+  - **QR Login & Status Real-Time (SSE):** Scan QR WhatsApp langsung dari browser, reconnect, dan unlink/logout.
+  - **Checklist Whitelist Dinamis (Hot-Reload):** Centang grup atau kontak DM dari direktori WhatsApp, ubah label AI, atur retensi per chat (`30d` / `90d` / `permanen`), dan toggle unduh media tanpa restart service.
+  - **Download Old Chat / All Old Chats:** Tarik pesan lama secara on-demand per chat atau seluruh chat whitelisted dengan progress bar real-time, plus fallback **Import Export WA (`.txt` / `.zip`)**.
+  - **Chat Explorer & Global Search (FTS5):** Baca riwayat pesan dengan toggle **AI View (Redacted) vs Raw View**, filter tipe media/link, statistik chat, dan **Export** ke `JSON`, `Markdown`, `CSV`, atau `TXT`.
+  - **MCP & Token Manager:** Buat/cabut scoped bearer token, salin konfigurasi MCP (`stdio` atau `Streamable HTTP /mcp`), dan pantau **Audit Log** tanpa menyimpan isi pesan.
+  - **Privacy & Redaction Tester:** Atur redaksi kartu, OTP, keyword sensitif, serta uji langsung preview output AI.
 - **Privasi 5 lapis:**
-  1. Filter ingestion default-deny (`allowlist`) + resolusi JID ↔ `@lid`.
-  2. Semua query API wajib lewat SQL view `readable_messages` (dibatasi `allowed_chats` & `max_age_days`).
+  1. Filter ingestion default-deny (`allowlist`) + resolusi JID ↔ `@lid` (hanya metadata direktori yang dicatat untuk chat non-whitelist).
+  2. Semua query AI wajib lewat SQL view `readable_messages` (dibatasi `allowed_chats` & retensi per-chat/global).
   3. Redaksi otomatis (nomor kartu, OTP, keyword sensitif, token URL) + pemotongan teks panjang.
   4. Scope per token (daftar chat & batas umur pesan per token, hash SHA-256 constant-time).
   5. Audit log tanpa isi pesan, retensi harian, `purge --chat`, dan kill switch `pause`/`resume`.
-- **REST API GET-only** (`127.0.0.1:8787`) & **MCP server** (`reed mcp`, transport stdio).
+- **REST API GET-only** (`127.0.0.1:8787`) & **MCP Server** (`reed mcp` stdio + **Streamable HTTP** di `/mcp`) dengan 6 tools: `list_chats`, `search_messages`, `get_chat_messages`, `get_message_context`, `get_chat_stats`, `list_shared_links`.
 
 ## Instalasi & Build
 
 ```bash
 git clone https://github.com/Jiksi/reed.git
 cd reed
+cd web && npm install && npm run build && cd ..
 go build -o bin/reed ./cmd/reed
 ```
 
 Di Windows PowerShell (jika `go` ada di `D:\go_bin\go\bin`):
 
 ```powershell
+cd web; npm.cmd install; npm.cmd run build; cd ..
 $env:PATH = "D:\go_bin\go\bin;" + $env:PATH
 go build -o bin\reed.exe .\cmd\reed
 ```
 
-## Konfigurasi & Login Pertama
+## Menjalankan & Setup Pertama
 
-1. Edit `config.yaml` (masukkan JID dan label chat yang diizinkan pada `privacy.chats`).
-2. Buat token API baru (hanya hash SHA-256 yang disimpan di `config.yaml`):
-   ```bash
-   ./bin/reed tokens new --name ai-local --chats "*" --max-age 90
+1. Jalankan service:
+   ```powershell
+   .\bin\reed.exe run
    ```
-   Simpan token mentah yang tampil ke `.env` atau konfigurasi klien MCP.
-3. Jalankan service dan scan QR code dari **WhatsApp → Perangkat Tertaut**:
-   ```bash
-   ./bin/reed run
-   ```
-   Sesi tersimpan di `data/session.db`, sehingga restart berikutnya tidak perlu scan ulang.
-
-## Perintah CLI
-
-| Perintah | Fungsi |
-|---|---|
-| `reed run [-config config.yaml]` | Menjalankan client WA + REST API (`127.0.0.1:8787`) |
-| `reed mcp` | Menjalankan MCP server stdio (`REED_URL`, `REED_TOKEN`) |
-| `reed tokens new --name <n> [--chats "..."] [--max-age 90]` | Membuat bearer token baru |
-| `reed tokens revoke --name <n>` | Mencabut bearer token |
-| `reed purge --chat "<label/JID>"` | Menghapus semua pesan satu chat + indeks FTS5 |
-| `reed pause` / `resume` | Kill switch darurat (menghentikan ingestion & API → `503`) |
-| `reed status` | Menampilkan status pause, jumlah chat, pesan, dan audit log |
-
-## Contoh `curl`
-
-```bash
-export T="<token-mentah>"
-curl -s -H "Authorization: Bearer $T" http://127.0.0.1:8787/health
-curl -s -H "Authorization: Bearer $T" "http://127.0.0.1:8787/chats?q=klien"
-curl -s -H "Authorization: Bearer $T" "http://127.0.0.1:8787/search?q=alamat&chat=Klien%20A&since=7d&limit=10"
-curl -s -H "Authorization: Bearer $T" "http://127.0.0.1:8787/chats/Klien%20A/messages?limit=20"
-```
+2. Buka Web UI di **`http://127.0.0.1:8787`** lalu scan QR code dari **WhatsApp → Perangkat Tertaut**.
+3. Buka menu **Whitelist & Sync** untuk mencentang grup/kontak yang diizinkan dan menarik *old chat*.
+4. Buka menu **MCP & Tokens** untuk membuat token baru dan menyalin konfigurasi MCP.
 
 ## Integrasi MCP
 
-Tambahkan ke konfigurasi klien MCP Anda:
+### Opsi A: Streamable HTTP (`/mcp`)
+```json
+{
+  "mcpServers": {
+    "whatsapp": {
+      "url": "http://127.0.0.1:8787/mcp",
+      "headers": {
+        "Authorization": "Bearer <token-mentah>"
+      }
+    }
+  }
+}
+```
 
+### Opsi B: Stdio (`reed mcp`)
 ```json
 {
   "mcpServers": {
@@ -84,15 +80,14 @@ Tambahkan ke konfigurasi klien MCP Anda:
 }
 ```
 
-## Menjalankan sebagai Service & Backup
+## Perintah CLI
 
-- **Linux (`systemd`):** gunakan template [deploy/reed.service](deploy/reed.service).
-- **Windows:** jalankan `reed.exe run` lewat Task Scheduler atau NSSM setelah login QR pertama selesai.
-- **Backup terjadwal:** gunakan `sqlite3 data/messages.db ".backup ..."` (atau [deploy/backup.ps1](deploy/backup.ps1) di Windows) agar konsisten saat WAL aktif.
-
-## Troubleshooting
-
-- **QR tidak muncul / gagal connect:** pastikan `data/` memiliki izin tulis dan koneksi internet stabil; cek log di stderr.
-- **`401 unauthorized`:** pastikan header `Authorization: Bearer <token>` cocok dengan token dari `tokens new`.
-- **`404 not_found` pada chat yang ada:** pastikan chat terdaftar di `privacy.chats` dan masuk dalam `chats` pada scope token.
-- **`503 paused`:** jalankan `reed resume`.
+| Perintah | Fungsi |
+|---|---|
+| `reed run [-config config.yaml]` | Menjalankan WA reader + Web UI + REST API + MCP HTTP (`127.0.0.1:8787`) |
+| `reed mcp` | Menjalankan MCP server stdio (`REED_URL`, `REED_TOKEN`) |
+| `reed tokens new\|revoke\|list` | Mengelola bearer token di SQLite |
+| `reed groups` | Menampilkan daftar grup WhatsApp beserta JID |
+| `reed purge --chat "<label/JID>"` | Menghapus semua pesan satu chat + indeks FTS5 |
+| `reed pause` / `resume` | Kill switch darurat (menghentikan ingestion & AI API → `503`) |
+| `reed status` | Menampilkan status pause, jumlah chat, pesan, token, dan audit log |

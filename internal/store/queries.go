@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -23,20 +24,28 @@ type Scope struct {
 // ChatSummary represents an allowed chat returned by ListChats.
 type ChatSummary struct {
 	Label         string `json:"label"`
+	JID           string `json:"jid,omitempty"`
 	IsGroup       bool   `json:"is_group"`
 	LastMessageAt int64  `json:"last_message_at,omitempty"`
+	MessageCount  int64  `json:"message_count,omitempty"`
 }
 
 // MessageView represents a readable message returned by GetMessages and GetContext.
 type MessageView struct {
-	ID        string `json:"id"`
-	Chat      string `json:"chat"`
-	Sender    string `json:"sender"`
-	FromMe    bool   `json:"from_me"`
-	Timestamp int64  `json:"timestamp"`
-	Type      string `json:"type"`
-	Text      string `json:"text"`
-	ReplyToID string `json:"reply_to_id,omitempty"`
+	ID             string   `json:"id"`
+	Chat           string   `json:"chat"`
+	ChatJID        string   `json:"chat_jid,omitempty"`
+	Sender         string   `json:"sender"`
+	FromMe         bool     `json:"from_me"`
+	Timestamp      int64    `json:"timestamp"`
+	Type           string   `json:"type"`
+	Text           string   `json:"text"`
+	ReplyToID      string   `json:"reply_to_id,omitempty"`
+	MediaFilename  string   `json:"media_filename,omitempty"`
+	MediaMimetype  string   `json:"media_mimetype,omitempty"`
+	MediaSize      int64    `json:"media_size,omitempty"`
+	MediaLocalPath string   `json:"media_local_path,omitempty"`
+	URLs           []string `json:"urls,omitempty"`
 }
 
 // SearchResult represents a full-text search hit with a highlighted snippet.
@@ -47,22 +56,24 @@ type SearchResult struct {
 
 // GetMessagesOptions configures Store.GetMessages.
 type GetMessagesOptions struct {
-	Chat   string
-	Limit  int
-	Before *int64
-	After  *int64
-	Scope  Scope
+	Chat    string
+	MsgType string
+	Limit   int
+	Before  *int64
+	After   *int64
+	Scope   Scope
 }
 
 // SearchOptions configures Store.Search.
 type SearchOptions struct {
-	Query string
-	Chat  string
-	From  string
-	Since *int64
-	Until *int64
-	Limit int
-	Scope Scope
+	Query   string
+	Chat    string
+	From    string
+	MsgType string
+	Since   *int64
+	Until   *int64
+	Limit   int
+	Scope   Scope
 }
 
 // GetContextOptions configures Store.GetContext.
@@ -72,6 +83,49 @@ type GetContextOptions struct {
 	Before    int
 	After     int
 	Scope     Scope
+}
+
+// ListLinksOptions configures Store.ListSharedLinks.
+type ListLinksOptions struct {
+	Chat  string
+	Query string
+	Since *int64
+	Until *int64
+	Limit int
+	Scope Scope
+}
+
+// SharedLink represents a URL shared in a readable message.
+type SharedLink struct {
+	MessageID string `json:"message_id"`
+	Chat      string `json:"chat"`
+	Sender    string `json:"sender"`
+	Timestamp int64  `json:"timestamp"`
+	URL       string `json:"url"`
+	Context   string `json:"context"`
+}
+
+// ChatStats summarizes activity for a single whitelisted chat.
+type ChatStats struct {
+	Chat          string           `json:"chat"`
+	TotalMessages int64            `json:"total_messages"`
+	OldestTS      int64            `json:"oldest_ts,omitempty"`
+	NewestTS      int64            `json:"newest_ts,omitempty"`
+	ByType        map[string]int64 `json:"by_type"`
+	TopSenders    []SenderStat     `json:"top_senders"`
+	DailyCounts   []DailyStat      `json:"daily_counts"`
+}
+
+// SenderStat represents per-sender message volume.
+type SenderStat struct {
+	Sender string `json:"sender"`
+	Count  int64  `json:"count"`
+}
+
+// DailyStat represents per-day message volume.
+type DailyStat struct {
+	Date  string `json:"date"`
+	Count int64  `json:"count"`
 }
 
 func clampLimit(limit, def, max int) int {
@@ -114,6 +168,32 @@ func (s Scope) minTimestamp(now time.Time) *int64 {
 	}
 	ts := now.Add(-time.Duration(s.MaxAgeDays) * 24 * time.Hour).Unix()
 	return &ts
+}
+
+func parseURLsJSON(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	var out []string
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		return nil
+	}
+	return out
+}
+
+func appendMsgTypeFilter(where []string, args []any, msgType string) ([]string, []any) {
+	mt := strings.ToLower(strings.TrimSpace(msgType))
+	if mt == "" || mt == "all" {
+		return where, args
+	}
+	if mt == "link" {
+		where = append(where, `COALESCE(r.urls, '') != ''`)
+		return where, args
+	}
+	where = append(where, `r.msg_type = ?`)
+	args = append(args, mt)
+	return where, args
 }
 
 // ResolveChat resolves a JID or label against allowed_chats and the caller's Scope.
@@ -160,7 +240,9 @@ func (s *Store) ListChats(ctx context.Context, query string, limit int, scope Sc
 	}
 
 	sqlStr := `
-		SELECT a.label, COALESCE(c.is_group, 0), COALESCE(c.last_message_at, 0)
+		SELECT a.label, a.jid, COALESCE(c.is_group, CASE WHEN a.jid LIKE '%@g.us' THEN 1 ELSE 0 END),
+		       COALESCE(c.last_message_at, 0),
+		       (SELECT COUNT(*) FROM readable_messages r WHERE r.chat_jid = a.jid)
 		FROM allowed_chats a
 		LEFT JOIN chats c ON c.jid = a.jid`
 	if len(where) > 0 {
@@ -179,7 +261,7 @@ func (s *Store) ListChats(ctx context.Context, query string, limit int, scope Sc
 	for rows.Next() {
 		var item ChatSummary
 		var isGroup int
-		if err := rows.Scan(&item.Label, &isGroup, &item.LastMessageAt); err != nil {
+		if err := rows.Scan(&item.Label, &item.JID, &isGroup, &item.LastMessageAt, &item.MessageCount); err != nil {
 			return nil, fmt.Errorf("scan chat: %w", err)
 		}
 		item.IsGroup = isGroup != 0
@@ -199,6 +281,8 @@ func (s *Store) GetMessages(ctx context.Context, opts GetMessagesOptions) ([]Mes
 	where := []string{`r.chat_jid = ?`}
 	args := []any{chatJID}
 
+	where, args = appendMsgTypeFilter(where, args, opts.MsgType)
+
 	if opts.Before != nil {
 		where = append(where, `r.ts < ?`)
 		args = append(args, *opts.Before)
@@ -213,7 +297,10 @@ func (s *Store) GetMessages(ctx context.Context, opts GetMessagesOptions) ([]Mes
 	}
 
 	sqlStr := `
-		SELECT r.id, COALESCE(NULLIF(r.sender_name, ''), ?), r.is_from_me, r.ts, r.msg_type, COALESCE(r.text, ''), COALESCE(r.reply_to_id, '')
+		SELECT r.id, COALESCE(NULLIF(r.sender_name, ''), ?), r.is_from_me, r.ts, r.msg_type,
+		       COALESCE(r.text, ''), COALESCE(r.reply_to_id, ''),
+		       COALESCE(r.media_filename, ''), COALESCE(r.media_mimetype, ''), COALESCE(r.media_size, 0),
+		       COALESCE(r.media_local_path, ''), COALESCE(r.urls, '')
 		FROM readable_messages r
 		WHERE ` + strings.Join(where, " AND ") + `
 		ORDER BY r.ts DESC, r.rid DESC
@@ -231,11 +318,17 @@ func (s *Store) GetMessages(ctx context.Context, opts GetMessagesOptions) ([]Mes
 	for rows.Next() {
 		var m MessageView
 		var fromMe int
-		if err := rows.Scan(&m.ID, &m.Sender, &fromMe, &m.Timestamp, &m.Type, &m.Text, &m.ReplyToID); err != nil {
+		var urlsJSON string
+		if err := rows.Scan(
+			&m.ID, &m.Sender, &fromMe, &m.Timestamp, &m.Type, &m.Text, &m.ReplyToID,
+			&m.MediaFilename, &m.MediaMimetype, &m.MediaSize, &m.MediaLocalPath, &urlsJSON,
+		); err != nil {
 			return nil, fmt.Errorf("scan message: %w", err)
 		}
 		m.Chat = chatLabel
+		m.ChatJID = chatJID
 		m.FromMe = fromMe != 0
+		m.URLs = parseURLsJSON(urlsJSON)
 		out = append(out, m)
 	}
 	return out, rows.Err()
@@ -272,6 +365,7 @@ func (s *Store) Search(ctx context.Context, opts SearchOptions) ([]SearchResult,
 		where = append(where, `LOWER(COALESCE(r.sender_name, '')) LIKE '%' || LOWER(?) || '%'`)
 		args = append(args, from)
 	}
+	where, args = appendMsgTypeFilter(where, args, opts.MsgType)
 	if opts.Since != nil {
 		where = append(where, `r.ts >= ?`)
 		args = append(args, *opts.Since)
@@ -286,8 +380,10 @@ func (s *Store) Search(ctx context.Context, opts SearchOptions) ([]SearchResult,
 	}
 
 	sqlStr := `
-		SELECT r.id, a.label, COALESCE(NULLIF(r.sender_name, ''), a.label), r.is_from_me,
+		SELECT r.id, a.label, r.chat_jid, COALESCE(NULLIF(r.sender_name, ''), a.label), r.is_from_me,
 		       r.ts, r.msg_type, COALESCE(r.text, ''), COALESCE(r.reply_to_id, ''),
+		       COALESCE(r.media_filename, ''), COALESCE(r.media_mimetype, ''), COALESCE(r.media_size, 0),
+		       COALESCE(r.media_local_path, ''), COALESCE(r.urls, ''),
 		       snippet(messages_fts, 0, '[', ']', '…', 12)
 		FROM messages_fts
 		JOIN readable_messages r ON r.rid = messages_fts.rowid
@@ -307,13 +403,17 @@ func (s *Store) Search(ctx context.Context, opts SearchOptions) ([]SearchResult,
 	for rows.Next() {
 		var res SearchResult
 		var fromMe int
+		var urlsJSON string
 		if err := rows.Scan(
-			&res.ID, &res.Chat, &res.Sender, &fromMe,
-			&res.Timestamp, &res.Type, &res.Text, &res.ReplyToID, &res.Snippet,
+			&res.ID, &res.Chat, &res.ChatJID, &res.Sender, &fromMe,
+			&res.Timestamp, &res.Type, &res.Text, &res.ReplyToID,
+			&res.MediaFilename, &res.MediaMimetype, &res.MediaSize, &res.MediaLocalPath, &urlsJSON,
+			&res.Snippet,
 		); err != nil {
 			return nil, fmt.Errorf("scan search result: %w", err)
 		}
 		res.FromMe = fromMe != 0
+		res.URLs = parseURLsJSON(urlsJSON)
 		out = append(out, res)
 	}
 	return out, rows.Err()
@@ -337,6 +437,7 @@ func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]Messa
 	var targetRID int64
 	var target MessageView
 	var fromMe int
+	var urlsJSON string
 	var minAgeClause string
 	targetArgs := []any{opts.MessageID, chatJID}
 	if minTS := opts.Scope.minTimestamp(time.Now()); minTS != nil {
@@ -345,12 +446,19 @@ func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]Messa
 	}
 
 	err = s.db.QueryRowContext(ctx, `
-		SELECT r.rid, r.id, COALESCE(NULLIF(r.sender_name, ''), ?), r.is_from_me, r.ts, r.msg_type, COALESCE(r.text, ''), COALESCE(r.reply_to_id, '')
+		SELECT r.rid, r.id, COALESCE(NULLIF(r.sender_name, ''), ?), r.is_from_me, r.ts, r.msg_type,
+		       COALESCE(r.text, ''), COALESCE(r.reply_to_id, ''),
+		       COALESCE(r.media_filename, ''), COALESCE(r.media_mimetype, ''), COALESCE(r.media_size, 0),
+		       COALESCE(r.media_local_path, ''), COALESCE(r.urls, '')
 		FROM readable_messages r
 		WHERE r.id = ? AND r.chat_jid = ?`+minAgeClause+`
 		LIMIT 1`,
 		append([]any{chatLabel}, targetArgs...)...,
-	).Scan(&targetRID, &target.ID, &target.Sender, &fromMe, &target.Timestamp, &target.Type, &target.Text, &target.ReplyToID)
+	).Scan(
+		&targetRID, &target.ID, &target.Sender, &fromMe, &target.Timestamp, &target.Type,
+		&target.Text, &target.ReplyToID,
+		&target.MediaFilename, &target.MediaMimetype, &target.MediaSize, &target.MediaLocalPath, &urlsJSON,
+	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -358,7 +466,9 @@ func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]Messa
 		return nil, fmt.Errorf("find target message: %w", err)
 	}
 	target.Chat = chatLabel
+	target.ChatJID = chatJID
 	target.FromMe = fromMe != 0
+	target.URLs = parseURLsJSON(urlsJSON)
 
 	beforeMsgs, err := s.fetchAdjacent(ctx, chatJID, chatLabel, target.Timestamp, targetRID, beforeN, true, opts.Scope)
 	if err != nil {
@@ -396,7 +506,10 @@ func (s *Store) fetchAdjacent(ctx context.Context, chatJID, chatLabel string, ts
 	args = append(args, limit)
 
 	sqlStr := fmt.Sprintf(`
-		SELECT r.id, COALESCE(NULLIF(r.sender_name, ''), ?), r.is_from_me, r.ts, r.msg_type, COALESCE(r.text, ''), COALESCE(r.reply_to_id, '')
+		SELECT r.id, COALESCE(NULLIF(r.sender_name, ''), ?), r.is_from_me, r.ts, r.msg_type,
+		       COALESCE(r.text, ''), COALESCE(r.reply_to_id, ''),
+		       COALESCE(r.media_filename, ''), COALESCE(r.media_mimetype, ''), COALESCE(r.media_size, 0),
+		       COALESCE(r.media_local_path, ''), COALESCE(r.urls, '')
 		FROM readable_messages r
 		WHERE r.chat_jid = ? AND (r.ts %s ? OR (r.ts = ? AND r.rid %s ?))%s
 		ORDER BY r.ts %s, r.rid %s
@@ -412,11 +525,17 @@ func (s *Store) fetchAdjacent(ctx context.Context, chatJID, chatLabel string, ts
 	for rows.Next() {
 		var m MessageView
 		var fromMe int
-		if err := rows.Scan(&m.ID, &m.Sender, &fromMe, &m.Timestamp, &m.Type, &m.Text, &m.ReplyToID); err != nil {
+		var urlsJSON string
+		if err := rows.Scan(
+			&m.ID, &m.Sender, &fromMe, &m.Timestamp, &m.Type, &m.Text, &m.ReplyToID,
+			&m.MediaFilename, &m.MediaMimetype, &m.MediaSize, &m.MediaLocalPath, &urlsJSON,
+		); err != nil {
 			return nil, fmt.Errorf("scan adjacent message: %w", err)
 		}
 		m.Chat = chatLabel
+		m.ChatJID = chatJID
 		m.FromMe = fromMe != 0
+		m.URLs = parseURLsJSON(urlsJSON)
 		msgs = append(msgs, m)
 	}
 	if err := rows.Err(); err != nil {
@@ -429,4 +548,244 @@ func (s *Store) fetchAdjacent(ctx context.Context, chatJID, chatLabel string, ts
 		}
 	}
 	return msgs, nil
+}
+
+// GetChatStats computes summary statistics for a whitelisted chat via readable_messages.
+func (s *Store) GetChatStats(ctx context.Context, chatRef string, scope Scope) (ChatStats, error) {
+	chatJID, chatLabel, err := s.ResolveChat(ctx, chatRef, scope)
+	if err != nil {
+		return ChatStats{}, err
+	}
+
+	stats := ChatStats{
+		Chat:        chatLabel,
+		ByType:      make(map[string]int64),
+		TopSenders:  []SenderStat{},
+		DailyCounts: []DailyStat{},
+	}
+
+	where := `r.chat_jid = ?`
+	args := []any{chatJID}
+	if minTS := scope.minTimestamp(time.Now()); minTS != nil {
+		where += ` AND r.ts >= ?`
+		args = append(args, *minTS)
+	}
+
+	if err := s.db.QueryRowContext(ctx, `
+		SELECT COUNT(*), COALESCE(MIN(r.ts), 0), COALESCE(MAX(r.ts), 0)
+		FROM readable_messages r
+		WHERE `+where, args...,
+	).Scan(&stats.TotalMessages, &stats.OldestTS, &stats.NewestTS); err != nil {
+		return ChatStats{}, fmt.Errorf("chat stats summary: %w", err)
+	}
+
+	// By type
+	typeRows, err := s.db.QueryContext(ctx, `
+		SELECT r.msg_type, COUNT(*)
+		FROM readable_messages r
+		WHERE `+where+`
+		GROUP BY r.msg_type
+	`, args...)
+	if err != nil {
+		return ChatStats{}, fmt.Errorf("chat stats by type: %w", err)
+	}
+	for typeRows.Next() {
+		var t string
+		var cnt int64
+		if err := typeRows.Scan(&t, &cnt); err != nil {
+			_ = typeRows.Close()
+			return ChatStats{}, err
+		}
+		stats.ByType[t] = cnt
+	}
+	_ = typeRows.Close()
+
+	// Top 10 senders
+	senderRows, err := s.db.QueryContext(ctx, `
+		SELECT COALESCE(NULLIF(r.sender_name, ''), CASE WHEN r.is_from_me = 1 THEN 'Saya' ELSE ? END) AS sname, COUNT(*) AS cnt
+		FROM readable_messages r
+		WHERE `+where+`
+		GROUP BY sname
+		ORDER BY cnt DESC
+		LIMIT 10
+	`, append([]any{chatLabel}, args...)...)
+	if err != nil {
+		return ChatStats{}, fmt.Errorf("chat stats senders: %w", err)
+	}
+	for senderRows.Next() {
+		var ss SenderStat
+		if err := senderRows.Scan(&ss.Sender, &ss.Count); err != nil {
+			_ = senderRows.Close()
+			return ChatStats{}, err
+		}
+		stats.TopSenders = append(stats.TopSenders, ss)
+	}
+	_ = senderRows.Close()
+
+	// Daily counts (last 30 days)
+	thirtyDaysAgo := time.Now().AddDate(0, 0, -30).Unix()
+	dailyArgs := append([]any{}, args...)
+	dailyWhere := where + ` AND r.ts >= ?`
+	dailyArgs = append(dailyArgs, thirtyDaysAgo)
+
+	dailyRows, err := s.db.QueryContext(ctx, `
+		SELECT date(r.ts, 'unixepoch', 'localtime') AS d, COUNT(*)
+		FROM readable_messages r
+		WHERE `+dailyWhere+`
+		GROUP BY d
+		ORDER BY d ASC
+	`, dailyArgs...)
+	if err != nil {
+		return ChatStats{}, fmt.Errorf("chat stats daily: %w", err)
+	}
+	for dailyRows.Next() {
+		var ds DailyStat
+		if err := dailyRows.Scan(&ds.Date, &ds.Count); err != nil {
+			_ = dailyRows.Close()
+			return ChatStats{}, err
+		}
+		stats.DailyCounts = append(stats.DailyCounts, ds)
+	}
+	_ = dailyRows.Close()
+
+	return stats, nil
+}
+
+// ListSharedLinks returns URLs extracted from readable_messages matching optional filters.
+func (s *Store) ListSharedLinks(ctx context.Context, opts ListLinksOptions) ([]SharedLink, error) {
+	limit := clampLimit(opts.Limit, 20, 100)
+
+	where := []string{`COALESCE(r.urls, '') != ''`}
+	var args []any
+
+	if strings.TrimSpace(opts.Chat) != "" {
+		chatJID, _, err := s.ResolveChat(ctx, opts.Chat, opts.Scope)
+		if err != nil {
+			return nil, err
+		}
+		where = append(where, `r.chat_jid = ?`)
+		args = append(args, chatJID)
+	} else if !opts.Scope.isUnrestricted() {
+		placeholders := make([]string, 0, len(opts.Scope.AllowedChats))
+		for _, c := range opts.Scope.AllowedChats {
+			placeholders = append(placeholders, `LOWER(a.label) = LOWER(?) OR a.jid = ?`)
+			args = append(args, c, c)
+		}
+		where = append(where, "("+strings.Join(placeholders, " OR ")+")")
+	}
+
+	if q := strings.TrimSpace(opts.Query); q != "" {
+		where = append(where, `(LOWER(r.urls) LIKE '%' || LOWER(?) || '%' OR LOWER(COALESCE(r.text, '')) LIKE '%' || LOWER(?) || '%')`)
+		args = append(args, q, q)
+	}
+	if opts.Since != nil {
+		where = append(where, `r.ts >= ?`)
+		args = append(args, *opts.Since)
+	}
+	if minTS := opts.Scope.minTimestamp(time.Now()); minTS != nil {
+		where = append(where, `r.ts >= ?`)
+		args = append(args, *minTS)
+	}
+	if opts.Until != nil {
+		where = append(where, `r.ts <= ?`)
+		args = append(args, *opts.Until)
+	}
+
+	sqlStr := `
+		SELECT r.id, a.label, COALESCE(NULLIF(r.sender_name, ''), a.label), r.ts, r.urls, COALESCE(r.text, '')
+		FROM readable_messages r
+		JOIN allowed_chats a ON a.jid = r.chat_jid
+		WHERE ` + strings.Join(where, " AND ") + `
+		ORDER BY r.ts DESC, r.rid DESC
+		LIMIT ?`
+	args = append(args, limit)
+
+	rows, err := s.db.QueryContext(ctx, sqlStr, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list shared links: %w", err)
+	}
+	defer rows.Close()
+
+	var out []SharedLink
+	for rows.Next() {
+		var msgID, chatLabel, sender, urlsJSON, text string
+		var ts int64
+		if err := rows.Scan(&msgID, &chatLabel, &sender, &ts, &urlsJSON, &text); err != nil {
+			return nil, fmt.Errorf("scan shared link: %w", err)
+		}
+		for _, u := range parseURLsJSON(urlsJSON) {
+			out = append(out, SharedLink{
+				MessageID: msgID,
+				Chat:      chatLabel,
+				Sender:    sender,
+				Timestamp: ts,
+				URL:       u,
+				Context:   text,
+			})
+			if len(out) >= limit {
+				return out, nil
+			}
+		}
+	}
+	return out, rows.Err()
+}
+
+// ExportMessages returns chronological messages for one chat (or all allowed chats if chatRef is empty or "*").
+func (s *Store) ExportMessages(ctx context.Context, chatRef string, since, until *int64) ([]MessageView, string, error) {
+	where := []string{"1=1"}
+	var args []any
+	exportLabel := "all-whitelisted-chats"
+
+	ref := strings.TrimSpace(chatRef)
+	if ref != "" && ref != "*" {
+		chatJID, chatLabel, err := s.ResolveChat(ctx, ref, Scope{})
+		if err != nil {
+			return nil, "", err
+		}
+		exportLabel = chatLabel
+		where = append(where, `r.chat_jid = ?`)
+		args = append(args, chatJID)
+	}
+	if since != nil {
+		where = append(where, `r.ts >= ?`)
+		args = append(args, *since)
+	}
+	if until != nil {
+		where = append(where, `r.ts <= ?`)
+		args = append(args, *until)
+	}
+
+	sqlStr := `
+		SELECT r.id, a.label, r.chat_jid, COALESCE(NULLIF(r.sender_name, ''), a.label), r.is_from_me,
+		       r.ts, r.msg_type, COALESCE(r.text, ''), COALESCE(r.reply_to_id, ''),
+		       COALESCE(r.media_filename, ''), COALESCE(r.media_mimetype, ''), COALESCE(r.media_size, 0),
+		       COALESCE(r.media_local_path, ''), COALESCE(r.urls, '')
+		FROM readable_messages r
+		JOIN allowed_chats a ON a.jid = r.chat_jid
+		WHERE ` + strings.Join(where, " AND ") + `
+		ORDER BY a.label ASC, r.ts ASC, r.rid ASC`
+
+	rows, err := s.db.QueryContext(ctx, sqlStr, args...)
+	if err != nil {
+		return nil, "", fmt.Errorf("export messages: %w", err)
+	}
+	defer rows.Close()
+
+	var out []MessageView
+	for rows.Next() {
+		var m MessageView
+		var fromMe int
+		var urlsJSON string
+		if err := rows.Scan(
+			&m.ID, &m.Chat, &m.ChatJID, &m.Sender, &fromMe,
+			&m.Timestamp, &m.Type, &m.Text, &m.ReplyToID,
+			&m.MediaFilename, &m.MediaMimetype, &m.MediaSize, &m.MediaLocalPath, &urlsJSON,
+		); err != nil {
+			return nil, "", fmt.Errorf("scan export message: %w", err)
+		}
+		m.FromMe = fromMe != 0
+		m.URLs = parseURLsJSON(urlsJSON)
+		out = append(out, m)
+	}
+	return out, exportLabel, rows.Err()
 }

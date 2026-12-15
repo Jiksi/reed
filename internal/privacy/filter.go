@@ -3,6 +3,7 @@ package privacy
 import (
 	"context"
 	"strings"
+	"sync"
 
 	"go.mau.fi/whatsmeow/types"
 )
@@ -21,6 +22,7 @@ type ChatEntry struct {
 
 // Filter enforces Lapis 1 (ingestion-time) privacy rules.
 type Filter struct {
+	mu               sync.RWMutex
 	Mode             string // "allowlist" | "denylist"
 	AllowGroups      bool
 	AllowStatus      bool
@@ -30,11 +32,7 @@ type Filter struct {
 	resolver LIDResolver
 }
 
-// NewFilter builds a Filter from config values and an optional LIDResolver.
-func NewFilter(mode string, allowGroups, allowStatus, allowNewsletters bool, entries []ChatEntry, resolver LIDResolver) *Filter {
-	if mode == "" {
-		mode = "allowlist"
-	}
+func buildChatsMap(entries []ChatEntry) map[string]string {
 	chats := make(map[string]string, len(entries))
 	for _, e := range entries {
 		parsed, err := types.ParseJID(strings.TrimSpace(e.JID))
@@ -44,14 +42,33 @@ func NewFilter(mode string, allowGroups, allowStatus, allowNewsletters bool, ent
 		norm := parsed.ToNonAD().String()
 		chats[norm] = e.Label
 	}
+	return chats
+}
+
+// NewFilter builds a Filter from config values and an optional LIDResolver.
+func NewFilter(mode string, allowGroups, allowStatus, allowNewsletters bool, entries []ChatEntry, resolver LIDResolver) *Filter {
+	if mode == "" {
+		mode = "allowlist"
+	}
 	return &Filter{
 		Mode:             mode,
 		AllowGroups:      allowGroups,
 		AllowStatus:      allowStatus,
 		AllowNewsletters: allowNewsletters,
-		chats:            chats,
+		chats:            buildChatsMap(entries),
 		resolver:         resolver,
 	}
+}
+
+// UpdateChats hot-reloads the allowed/denied chat list without restarting the service.
+func (f *Filter) UpdateChats(entries []ChatEntry) {
+	if f == nil {
+		return
+	}
+	next := buildChatsMap(entries)
+	f.mu.Lock()
+	f.chats = next
+	f.mu.Unlock()
 }
 
 // Allowed reports whether messages from chat should be ingested.
@@ -68,21 +85,30 @@ func (f *Filter) ResolveAllowed(ctx context.Context, chat types.JID) (string, bo
 	}
 	chat = chat.ToNonAD()
 
+	f.mu.RLock()
+	mode := f.Mode
+	allowGroups := f.AllowGroups
+	allowStatus := f.AllowStatus
+	allowNewsletters := f.AllowNewsletters
+	chats := f.chats
+	resolver := f.resolver
+	f.mu.RUnlock()
+
 	switch chat.Server {
 	case types.BroadcastServer:
 		if chat.User == "status" {
-			return chat.String(), f.AllowStatus
+			return chat.String(), allowStatus
 		}
 		return "", false
 	case types.NewsletterServer:
-		return chat.String(), f.AllowNewsletters
+		return chat.String(), allowNewsletters
 	}
 
-	canonical, listed := f.lookupListed(ctx, chat)
-	if chat.Server == types.GroupServer && !f.AllowGroups {
+	canonical, listed := lookupListed(ctx, chat, chats, resolver)
+	if chat.Server == types.GroupServer && !allowGroups {
 		return canonical, listed
 	}
-	if f.Mode == "allowlist" {
+	if mode == "allowlist" {
 		return canonical, listed
 	}
 	// denylist
@@ -92,24 +118,24 @@ func (f *Filter) ResolveAllowed(ctx context.Context, chat types.JID) (string, bo
 	return canonical, true
 }
 
-func (f *Filter) lookupListed(ctx context.Context, chat types.JID) (string, bool) {
+func lookupListed(ctx context.Context, chat types.JID, chats map[string]string, resolver LIDResolver) (string, bool) {
 	norm := chat.String()
-	if _, ok := f.chats[norm]; ok {
+	if _, ok := chats[norm]; ok {
 		return norm, true
 	}
 
-	if f.resolver != nil {
+	if resolver != nil {
 		if chat.Server == types.HiddenUserServer {
-			if pn, err := f.resolver.GetPNForLID(ctx, chat); err == nil && !pn.IsEmpty() {
+			if pn, err := resolver.GetPNForLID(ctx, chat); err == nil && !pn.IsEmpty() {
 				pnNorm := pn.ToNonAD().String()
-				if _, ok := f.chats[pnNorm]; ok {
+				if _, ok := chats[pnNorm]; ok {
 					return pnNorm, true
 				}
 			}
 		} else if chat.Server == types.DefaultUserServer {
-			if lid, err := f.resolver.GetLIDForPN(ctx, chat); err == nil && !lid.IsEmpty() {
+			if lid, err := resolver.GetLIDForPN(ctx, chat); err == nil && !lid.IsEmpty() {
 				lidNorm := lid.ToNonAD().String()
-				if _, ok := f.chats[lidNorm]; ok {
+				if _, ok := chats[lidNorm]; ok {
 					return lidNorm, true
 				}
 			}

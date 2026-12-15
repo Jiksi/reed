@@ -3,14 +3,18 @@ package api
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/Jiksi/reed/internal/privacy"
 	"github.com/Jiksi/reed/internal/store"
+	"github.com/Jiksi/reed/internal/wa"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 )
@@ -35,17 +39,45 @@ type WAStatusProvider interface {
 	IsConnected() bool
 }
 
-// ServerConfig configures the read-only HTTP API server.
+// WAController provides full WhatsApp lifecycle and directory operations for Admin APIs.
+type WAController interface {
+	WAStatusProvider
+	Status() wa.StatusSnapshot
+	Reconnect(ctx context.Context) error
+	Logout(ctx context.Context) error
+	ResetSession(ctx context.Context) error
+	RefreshDirectory(ctx context.Context, st *store.Store) (int, error)
+	GetGroupMembers(ctx context.Context, groupJID string) ([]wa.GroupMemberInfo, error)
+}
+
+// SyncController manages on-demand history backfill jobs.
+type SyncController interface {
+	StartChatSync(ctx context.Context, chatJID string, maxChunks int) (store.SyncJob, error)
+	StartSyncAll(ctx context.Context, maxChunksPerChat int, onlyGaps bool) ([]store.SyncJob, error)
+	CancelJob(ctx context.Context, jobID int64) bool
+}
+
+// ServerConfig configures the HTTP API, MCP HTTP, Admin API, and Web UI server.
 type ServerConfig struct {
 	Listen         string
 	Store          *store.Store
+	Filter         *privacy.Filter
 	Redactor       *privacy.Redactor
 	WAStatus       WAStatusProvider
+	WAControl      WAController
+	SyncManager    SyncController
+	EventHub       *wa.EventHub
+	LogBuffer      *wa.LogBuffer
 	Logger         *slog.Logger
 	RateLimitPerMn int
 	AuthMiddleware func(http.Handler) http.Handler
+	DynamicAuth    *DynamicAuth
+	MCPHandler     http.Handler
+	WebFS          fs.FS
+	MediaDir       string
 	PauseChecker   func() bool
 	AuditEnabled   bool
+	AuditChecker   func() bool
 }
 
 type auditCountKey struct{}
@@ -86,7 +118,8 @@ func ValidateListenAddr(addr string) error {
 	return nil
 }
 
-// NewServer constructs a Server with GET-only guard, rate limiting, and routes.
+// NewServer constructs a Server with strict GET-only AI endpoints, Streamable HTTP MCP,
+// loopback-protected Admin APIs, and optional embedded Web UI.
 func NewServer(cfg ServerConfig) (*Server, error) {
 	if err := ValidateListenAddr(cfg.Listen); err != nil {
 		return nil, err
@@ -97,38 +130,123 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	if cfg.RateLimitPerMn <= 0 {
 		cfg.RateLimitPerMn = 60
 	}
+	if cfg.WAControl == nil && cfg.WAStatus != nil {
+		if wc, ok := cfg.WAStatus.(WAController); ok {
+			cfg.WAControl = wc
+		}
+	}
 
 	s := &Server{
 		cfg:     cfg,
 		limiter: newRateLimiter(cfg.RateLimitPerMn, time.Minute),
 	}
 
+	authMW := cfg.AuthMiddleware
+	if authMW == nil && cfg.DynamicAuth != nil {
+		authMW = cfg.DynamicAuth.Middleware()
+	}
+
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
-	r.Use(s.methodGuard)
 	r.Use(s.safeLogger)
-	r.Use(s.rateLimitMiddleware)
 
-	r.Get("/health", s.handleHealth)
+	// 1. AI Read-Only API (strictly GET-only + rate-limited)
+	aiGroup := func(gr chi.Router) {
+		gr.Use(s.methodGuard)
+		gr.Use(s.rateLimitMiddleware)
+		gr.Get("/health", s.handleHealth)
 
-	r.Group(func(pr chi.Router) {
-		if cfg.AuthMiddleware != nil {
-			pr.Use(cfg.AuthMiddleware)
-		}
-		if cfg.AuditEnabled && cfg.Store != nil {
-			pr.Use(s.auditMiddleware)
-		}
-		pr.Use(s.pauseGuard)
-		pr.Get("/chats", s.handleListChats)
-		pr.Get("/chats/{chat}/messages", s.handleGetMessages)
-		pr.Get("/search", s.handleSearch)
-		pr.Get("/messages/{id}/context", s.handleGetContext)
+		gr.Group(func(pr chi.Router) {
+			if authMW != nil {
+				pr.Use(authMW)
+			}
+			if cfg.Store != nil && (cfg.AuditEnabled || cfg.AuditChecker != nil) {
+				pr.Use(s.auditMiddleware)
+			}
+			pr.Use(s.pauseGuard)
+			pr.Get("/chats", s.handleListChats)
+			pr.Get("/chats/{chat}/messages", s.handleGetMessages)
+			pr.Get("/chats/{chat}/stats", s.handleGetChatStats)
+			pr.Get("/search", s.handleSearch)
+			pr.Get("/messages/{id}/context", s.handleGetContext)
+			pr.Get("/links", s.handleListLinks)
+		})
+	}
+	r.Group(aiGroup)
+
+	// Ensure non-GET on AI read routes returns 405 consistently.
+	for _, p := range []string{"/health", "/chats", "/chats/{chat}/messages", "/chats/{chat}/stats", "/search", "/messages/{id}/context", "/links"} {
+		path := p
+		r.MethodNotAllowed(func(w http.ResponseWriter, req *http.Request) {
+			_ = path
+			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "only GET is allowed")
+		})
+	}
+
+	// 2. Streamable HTTP MCP Endpoint (/mcp)
+	if cfg.MCPHandler != nil {
+		r.Route("/mcp", func(mr chi.Router) {
+			if authMW != nil {
+				mr.Use(authMW)
+			}
+			mr.Use(s.pauseGuard)
+			mr.Handle("/", cfg.MCPHandler)
+			mr.Handle("/*", cfg.MCPHandler)
+		})
+	}
+
+	// 3. Local Admin API for the shadcn/ui Web App (/api/admin/...)
+	r.Route("/api/admin", func(ar chi.Router) {
+		ar.Use(s.adminOriginGuard)
+
+		ar.Get("/overview", s.handleAdminOverview)
+		ar.Get("/events", s.handleAdminEvents)
+
+		ar.Get("/wa/status", s.handleAdminWAStatus)
+		ar.Post("/wa/connect", s.handleAdminWAConnect)
+		ar.Post("/wa/logout", s.handleAdminWALogout)
+		ar.Post("/wa/refresh-directory", s.handleAdminWARefreshDirectory)
+
+		ar.Get("/directory", s.handleAdminDirectory)
+		ar.Put("/whitelist", s.handleAdminUpdateWhitelist)
+		ar.Post("/whitelist/group-members", s.handleAdminWhitelistGroupMembers)
+		ar.Delete("/chats/{jid}/purge", s.handleAdminPurgeChat)
+
+		ar.Post("/sync/chat", s.handleAdminSyncChat)
+		ar.Post("/sync/all", s.handleAdminSyncAll)
+		ar.Get("/sync/jobs", s.handleAdminListSyncJobs)
+		ar.Post("/sync/jobs/{id}/cancel", s.handleAdminCancelSyncJob)
+
+		ar.Post("/import", s.handleAdminImport)
+
+		ar.Get("/messages", s.handleAdminGetMessages)
+		ar.Get("/search", s.handleAdminSearch)
+		ar.Get("/chats/{chat}/stats", s.handleAdminChatStats)
+		ar.Get("/media/{chat}/{id}", s.handleAdminMedia)
+		ar.Get("/export", s.handleAdminExport)
+
+		ar.Get("/tokens", s.handleAdminListTokens)
+		ar.Post("/tokens", s.handleAdminCreateToken)
+		ar.Delete("/tokens/{name}", s.handleAdminRevokeToken)
+
+		ar.Get("/settings", s.handleAdminGetSettings)
+		ar.Put("/settings", s.handleAdminUpdateSettings)
+		ar.Post("/pause", s.handleAdminSetPaused(true))
+		ar.Post("/resume", s.handleAdminSetPaused(false))
+		ar.Post("/redaction/test", s.handleAdminTestRedaction)
+
+		ar.Get("/audit", s.handleAdminAudit)
+		ar.Get("/logs", s.handleAdminLogs)
+		ar.Post("/reset/session", s.handleAdminResetSession)
+		ar.Post("/reset/account", s.handleAdminResetAccount)
+		ar.Post("/reset/all", s.handleAdminResetAll)
 	})
 
-	// Ensure non-GET on unknown or known routes still returns 405 consistently.
-	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "only GET is allowed")
-	})
+	// 4. Embedded SPA Web App (served on /, /ui/*, /assets/*)
+	if cfg.WebFS != nil {
+		spaHandler := s.handleEmbeddedSPA(cfg.WebFS)
+		r.NotFound(spaHandler)
+	}
 
 	s.router = r
 	return s, nil
@@ -149,8 +267,42 @@ func (s *Server) methodGuard(next http.Handler) http.Handler {
 	})
 }
 
+func (s *Server) adminOriginGuard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" && !isLoopbackOrigin(origin) {
+			writeError(w, http.StatusForbidden, "forbidden_origin", "cross-origin admin requests are not allowed")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func isLoopbackOrigin(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	host := u.Hostname()
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func (s *Server) isAuditEnabled() bool {
+	if s.cfg.AuditChecker != nil {
+		return s.cfg.AuditChecker()
+	}
+	return s.cfg.AuditEnabled
+}
+
 func (s *Server) auditMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.isAuditEnabled() {
+			next.ServeHTTP(w, r)
+			return
+		}
 		var nResults int
 		ctx := withAuditCounter(r.Context(), &nResults)
 		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
@@ -181,6 +333,10 @@ func (s *Server) pauseGuard(next http.Handler) http.Handler {
 
 func (s *Server) safeLogger(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/assets/") || r.URL.Path == "/api/admin/events" {
+			next.ServeHTTP(w, r)
+			return
+		}
 		start := time.Now()
 		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 		next.ServeHTTP(ww, r)

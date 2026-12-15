@@ -40,6 +40,10 @@ func TestMCPToolHandlers(t *testing.T) {
 			_, _ = w.Write([]byte(`{"error":{"code":"not_found","message":"chat not found"}}`))
 		case "/messages/m1/context":
 			_, _ = w.Write([]byte(`{"chat":"Klien A","message_id":"m1","count":1,"messages":[{"id":"m1"}]}`))
+		case "/chats/Klien A/stats":
+			_, _ = w.Write([]byte(`{"chat":"Klien A","total_messages":5}`))
+		case "/links":
+			_, _ = w.Write([]byte(`{"count":1,"links":[{"url":"https://example.com","chat":"Klien A"}]}`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -106,5 +110,27 @@ func TestMCPToolHandlers(t *testing.T) {
 	})
 	if err != nil || res.IsError {
 		t.Fatalf("get_message_context failed: err=%v res=%+v", err, res)
+	}
+
+	// get_chat_stats
+	res, err = handleGetChatStats(client)(ctx, mcplib.CallToolRequest{
+		Params: mcplib.CallToolParams{
+			Name:      "get_chat_stats",
+			Arguments: map[string]any{"chat": "Klien A"},
+		},
+	})
+	if err != nil || res.IsError {
+		t.Fatalf("get_chat_stats failed: err=%v res=%+v", err, res)
+	}
+
+	// list_shared_links
+	res, err = handleListSharedLinks(client)(ctx, mcplib.CallToolRequest{
+		Params: mcplib.CallToolParams{
+			Name:      "list_shared_links",
+			Arguments: map[string]any{"chat": "Klien A"},
+		},
+	})
+	if err != nil || res.IsError {
+		t.Fatalf("list_shared_links failed: err=%v res=%+v", err, res)
 	}
 }

@@ -1,6 +1,9 @@
-.PHONY: build test check-readonly
+.PHONY: build build-web test check-readonly
 
-build:
+build-web:
+	cd web && npm install && npm run build
+
+build: build-web
 	go build -o bin/reed ./cmd/reed
 
 test:

@@ -23,14 +23,17 @@ type errorBody struct {
 }
 
 type apiMessage struct {
-	ID        string `json:"id"`
-	Chat      string `json:"chat"`
-	Sender    string `json:"sender"`
-	FromMe    bool   `json:"from_me"`
-	Timestamp string `json:"timestamp"`
-	Type      string `json:"type"`
-	Text      string `json:"text"`
-	ReplyToID string `json:"reply_to_id,omitempty"`
+	ID            string   `json:"id"`
+	Chat          string   `json:"chat"`
+	Sender        string   `json:"sender"`
+	FromMe        bool     `json:"from_me"`
+	Timestamp     string   `json:"timestamp"`
+	Type          string   `json:"type"`
+	Text          string   `json:"text"`
+	ReplyToID     string   `json:"reply_to_id,omitempty"`
+	MediaFilename string   `json:"media_filename,omitempty"`
+	MediaMimetype string   `json:"media_mimetype,omitempty"`
+	URLs          []string `json:"urls,omitempty"`
 }
 
 type apiSearchResult struct {
@@ -56,20 +59,25 @@ func (s *Server) toAPIMessage(m store.MessageView) apiMessage {
 		text = s.cfg.Redactor.SanitizeOutput(text)
 	}
 	return apiMessage{
-		ID:        m.ID,
-		Chat:      m.Chat,
-		Sender:    m.Sender,
-		FromMe:    m.FromMe,
-		Timestamp: time.Unix(m.Timestamp, 0).Format(time.RFC3339),
-		Type:      m.Type,
-		Text:      text,
-		ReplyToID: m.ReplyToID,
+		ID:            m.ID,
+		Chat:          m.Chat,
+		Sender:        m.Sender,
+		FromMe:        m.FromMe,
+		Timestamp:     time.Unix(m.Timestamp, 0).Format(time.RFC3339),
+		Type:          m.Type,
+		Text:          text,
+		ReplyToID:     m.ReplyToID,
+		MediaFilename: m.MediaFilename,
+		MediaMimetype: m.MediaMimetype,
+		URLs:          m.URLs,
 	}
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	connected := false
-	if s.cfg.WAStatus != nil {
+	if s.cfg.WAControl != nil {
+		connected = s.cfg.WAControl.IsConnected()
+	} else if s.cfg.WAStatus != nil {
 		connected = s.cfg.WAStatus.IsConnected()
 	}
 	if r.URL.Query().Get("detail") == "1" && !connected {
@@ -129,11 +137,12 @@ func (s *Server) handleGetMessages(w http.ResponseWriter, r *http.Request) {
 	}
 
 	msgs, err := s.cfg.Store.GetMessages(r.Context(), store.GetMessagesOptions{
-		Chat:   chatParam,
-		Limit:  limit,
-		Before: before,
-		After:  after,
-		Scope:  ScopeFromContext(r.Context()),
+		Chat:    chatParam,
+		MsgType: r.URL.Query().Get("msg_type"),
+		Limit:   limit,
+		Before:  before,
+		After:   after,
+		Scope:   ScopeFromContext(r.Context()),
 	})
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "chat not found")
@@ -154,6 +163,26 @@ func (s *Server) handleGetMessages(w http.ResponseWriter, r *http.Request) {
 		"count":    len(out),
 		"messages": out,
 	})
+}
+
+func (s *Server) handleGetChatStats(w http.ResponseWriter, r *http.Request) {
+	chatParam, err := url.PathUnescape(chi.URLParam(r, "chat"))
+	if err != nil || strings.TrimSpace(chatParam) == "" {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid chat parameter")
+		return
+	}
+
+	stats, err := s.cfg.Store.GetChatStats(r.Context(), chatParam, ScopeFromContext(r.Context()))
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "chat not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "failed to compute stats")
+		return
+	}
+	setAuditCount(r.Context(), 1)
+	writeJSON(w, http.StatusOK, stats)
 }
 
 func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
@@ -179,13 +208,14 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	results, err := s.cfg.Store.Search(r.Context(), store.SearchOptions{
-		Query: q,
-		Chat:  r.URL.Query().Get("chat"),
-		From:  r.URL.Query().Get("from"),
-		Since: since,
-		Until: until,
-		Limit: limit,
-		Scope: ScopeFromContext(r.Context()),
+		Query:   q,
+		Chat:    r.URL.Query().Get("chat"),
+		From:    r.URL.Query().Get("from"),
+		MsgType: r.URL.Query().Get("msg_type"),
+		Since:   since,
+		Until:   until,
+		Limit:   limit,
+		Scope:   ScopeFromContext(r.Context()),
 	})
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "chat not found")
@@ -259,6 +289,55 @@ func (s *Server) handleGetContext(w http.ResponseWriter, r *http.Request) {
 		"message_id": msgID,
 		"count":      len(out),
 		"messages":   out,
+	})
+}
+
+func (s *Server) handleListLinks(w http.ResponseWriter, r *http.Request) {
+	limit, err := parseOptionalInt(r.URL.Query().Get("limit"), 20)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid limit")
+		return
+	}
+	since, err := parseOptionalTime(r.URL.Query().Get("since"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid since parameter")
+		return
+	}
+	until, err := parseOptionalTime(r.URL.Query().Get("until"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid until parameter")
+		return
+	}
+
+	links, err := s.cfg.Store.ListSharedLinks(r.Context(), store.ListLinksOptions{
+		Chat:  r.URL.Query().Get("chat"),
+		Query: r.URL.Query().Get("q"),
+		Since: since,
+		Until: until,
+		Limit: limit,
+		Scope: ScopeFromContext(r.Context()),
+	})
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "chat not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list links")
+		return
+	}
+	if links == nil {
+		links = []store.SharedLink{}
+	}
+	for i := range links {
+		if s.cfg.Redactor != nil {
+			links[i].Context = s.cfg.Redactor.SanitizeOutput(links[i].Context)
+			links[i].URL = s.cfg.Redactor.Redact(links[i].URL)
+		}
+	}
+	setAuditCount(r.Context(), len(links))
+	writeJSON(w, http.StatusOK, map[string]any{
+		"count": len(links),
+		"links": links,
 	})
 }
 

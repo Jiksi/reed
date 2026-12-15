@@ -10,6 +10,8 @@ config.local.yaml
 /reed
 /bin/
 *.exe
+*.tsbuildinfo
+web/node_modules/
 
 # OS/Editor
 .DS_Store

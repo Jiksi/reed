@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -22,12 +24,16 @@ import (
 	"github.com/Jiksi/reed/internal/privacy"
 	"github.com/Jiksi/reed/internal/store"
 	"github.com/Jiksi/reed/internal/wa"
+	"github.com/Jiksi/reed/web"
+	"go.mau.fi/whatsmeow/types/events"
 )
 
 func main() {
-	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
+	logBuf := wa.NewLogBuffer(200)
+	textHandler := slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
 		Level: slog.LevelInfo,
-	}))
+	})
+	logger := slog.New(wa.NewTeeHandler(textHandler, logBuf))
 
 	if len(os.Args) < 2 {
 		printUsage()
@@ -38,7 +44,7 @@ func main() {
 	var err error
 	switch subcmd {
 	case "run":
-		err = runCmd(os.Args[2:], logger)
+		err = runCmd(os.Args[2:], logger, logBuf)
 	case "mcp":
 		err = mcpCmd()
 	case "tokens":
@@ -51,6 +57,8 @@ func main() {
 		err = setPausedCmd(os.Args[2:], false)
 	case "status":
 		err = statusCmd(os.Args[2:])
+	case "groups":
+		err = groupsCmd(os.Args[2:], logger)
 	case "help", "-h", "--help":
 		printUsage()
 		return
@@ -66,7 +74,7 @@ func main() {
 	}
 }
 
-func runCmd(args []string, logger *slog.Logger) error {
+func runCmd(args []string, logger *slog.Logger, logBuf *wa.LogBuffer) error {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	cfgPath := fs.String("config", "config.yaml", "path to config.yaml")
 	if err := fs.Parse(args); err != nil {
@@ -75,7 +83,12 @@ func runCmd(args []string, logger *slog.Logger) error {
 
 	cfg, err := config.Load(*cfgPath)
 	if err != nil {
-		return err
+		if errors.Is(err, os.ErrNotExist) {
+			cfg = config.Default()
+			logger.Warn("config file not found; starting with defaults", "path", *cfgPath)
+		} else {
+			return err
+		}
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -87,25 +100,40 @@ func runCmd(args []string, logger *slog.Logger) error {
 	}
 	defer st.Close()
 
-	chatEntries := make([]privacy.ChatEntry, 0, len(cfg.Privacy.Chats))
-	for _, c := range cfg.Privacy.Chats {
-		chatEntries = append(chatEntries, privacy.ChatEntry{JID: c.JID, Label: c.Label})
+	if err := st.SeedFromConfigIfNeeded(ctx, cfg); err != nil {
+		return err
 	}
-	if err := st.SyncConfig(ctx, chatEntries, cfg.Privacy.MaxAgeDays); err != nil {
+	_ = st.MarkInterruptedJobsFailed(ctx)
+
+	appSettings, err := st.GetAppSettings(ctx)
+	if err != nil {
 		return err
 	}
 
-	// Run retention at startup and then every 24h.
-	if err := st.RunRetention(ctx, cfg.Privacy.MaxAgeDays, cfg.Audit.RetentionDays); err != nil {
+	allowedChats, err := st.GetAllowedChats(ctx)
+	if err != nil {
+		return err
+	}
+	chatEntries := make([]privacy.ChatEntry, 0, len(allowedChats))
+	for _, c := range allowedChats {
+		chatEntries = append(chatEntries, privacy.ChatEntry{JID: c.JID, Label: c.Label})
+	}
+
+	// Run retention at startup and then every 24h using live settings.
+	if err := st.RunRetention(ctx, appSettings.MaxAgeDays, appSettings.AuditRetentionDays); err != nil {
 		logger.Warn("initial retention run failed", "err", err)
 	}
-	go startRetentionLoop(ctx, st, cfg.Privacy.MaxAgeDays, cfg.Audit.RetentionDays, logger)
+	go startRetentionLoop(ctx, st, logger)
+
+	hub := wa.NewEventHub()
 
 	waSvc, err := wa.NewService(ctx, cfg.Storage.SessionDB, logger)
 	if err != nil {
 		return err
 	}
 	defer waSvc.Disconnect()
+	waSvc.SetEventHub(hub)
+	waSvc.SetStore(st)
 
 	filter := privacy.NewFilter(
 		cfg.Privacy.Mode,
@@ -113,24 +141,58 @@ func runCmd(args []string, logger *slog.Logger) error {
 		cfg.Privacy.AllowStatus,
 		cfg.Privacy.AllowNewsletters,
 		chatEntries,
-		waSvc.Client.Store.LIDs,
+		waSvc,
 	)
-	wa.RegisterIngestionHandler(ctx, waSvc, filter, st, logger)
+
+	syncMgr := wa.NewSyncManager(waSvc, st, hub, logger)
+	mediaDir := filepath.Join(filepath.Dir(cfg.Storage.MessagesDB), "media")
+	wa.RegisterIngestionHandler(ctx, waSvc, filter, st, logger, wa.HandlerOptions{
+		Hub:      hub,
+		SyncMgr:  syncMgr,
+		MediaDir: mediaDir,
+	})
 
 	redactor := privacy.NewRedactor(
-		cfg.Privacy.Redact.CardNumbers,
-		cfg.Privacy.Redact.OTP,
-		cfg.Privacy.Redact.Keywords,
-		cfg.Privacy.MaxTextLen,
+		appSettings.RedactCardNumbers,
+		appSettings.RedactOTP,
+		appSettings.RedactKeywords,
+		appSettings.MaxTextLen,
 	)
+
+	dynAuth, err := api.NewDynamicAuth(ctx, st)
+	if err != nil {
+		return err
+	}
+
+	mcpHandler := mcp.NewStreamableHTTPHandler(st, redactor, true, func(rCtx context.Context) (string, store.Scope) {
+		return api.TokenNameFromContext(rCtx), api.ScopeFromContext(rCtx)
+	})
+
+	webFS, err := web.DistFS()
+	if err != nil {
+		logger.Warn("embedded web UI unavailable", "err", err)
+	}
+
 	apiSrv, err := api.NewServer(api.ServerConfig{
-		Listen:         cfg.Server.Listen,
-		Store:          st,
-		Redactor:       redactor,
-		WAStatus:       waSvc,
-		Logger:         logger,
-		AuthMiddleware: api.NewAuthMiddleware(cfg.Tokens),
-		AuditEnabled:   cfg.Audit.Enabled,
+		Listen:      cfg.Server.Listen,
+		Store:       st,
+		Filter:      filter,
+		Redactor:    redactor,
+		WAStatus:    waSvc,
+		WAControl:   waSvc,
+		SyncManager: syncMgr,
+		EventHub:    hub,
+		LogBuffer:   logBuf,
+		Logger:      logger,
+		DynamicAuth: dynAuth,
+		MCPHandler:  mcpHandler,
+		WebFS:       webFS,
+		MediaDir:    mediaDir,
+		AuditEnabled: appSettings.AuditEnabled,
+		AuditChecker: func() bool {
+			s, err := st.GetAppSettings(ctx)
+			return err == nil && s.AuditEnabled
+		},
 		PauseChecker: func() bool {
 			paused, err := st.IsPaused(ctx)
 			return err == nil && paused
@@ -146,19 +208,23 @@ func runCmd(args []string, logger *slog.Logger) error {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	if err := waSvc.Connect(ctx); err != nil {
-		return err
-	}
-
 	errCh := make(chan error, 1)
 	go func() {
-		logger.Info("REST API listening", "addr", cfg.Server.Listen)
+		logger.Info("HTTP server listening",
+			"web_ui", "http://"+cfg.Server.Listen,
+			"mcp_http", "http://"+cfg.Server.Listen+"/mcp",
+		)
 		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
 	}()
 
-	logger.Info("reed running; press Ctrl+C to stop")
+	// Start WhatsApp asynchronously so Web UI is immediately reachable for QR pairing.
+	if err := waSvc.Start(ctx); err != nil {
+		return err
+	}
+
+	logger.Info("reed v2 running; press Ctrl+C to stop")
 	select {
 	case <-ctx.Done():
 		logger.Info("shutdown signal received; disconnecting")
@@ -172,7 +238,7 @@ func runCmd(args []string, logger *slog.Logger) error {
 	return nil
 }
 
-func startRetentionLoop(ctx context.Context, st *store.Store, maxAgeDays, auditRetentionDays int, logger *slog.Logger) {
+func startRetentionLoop(ctx context.Context, st *store.Store, logger *slog.Logger) {
 	ticker := time.NewTicker(24 * time.Hour)
 	defer ticker.Stop()
 	for {
@@ -180,19 +246,65 @@ func startRetentionLoop(ctx context.Context, st *store.Store, maxAgeDays, auditR
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if err := st.RunRetention(ctx, maxAgeDays, auditRetentionDays); err != nil {
+			settings, err := st.GetAppSettings(ctx)
+			if err != nil {
+				logger.Warn("load settings for retention failed", "err", err)
+				continue
+			}
+			if err := st.RunRetention(ctx, settings.MaxAgeDays, settings.AuditRetentionDays); err != nil {
 				logger.Warn("scheduled retention failed", "err", err)
 			}
 		}
 	}
 }
 
+func openStoreWithSeed(cfgPath string) (*config.Config, *store.Store, error) {
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			cfg = config.Default()
+		} else {
+			return nil, nil, err
+		}
+	}
+	ctx := context.Background()
+	st, err := store.Open(ctx, cfg.Storage.MessagesDB)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := st.SeedFromConfigIfNeeded(ctx, cfg); err != nil {
+		_ = st.Close()
+		return nil, nil, err
+	}
+	return cfg, st, nil
+}
+
 func tokensCmd(args []string) error {
 	if len(args) < 1 {
-		return fmt.Errorf("usage: reed tokens <new|revoke> [flags]")
+		return fmt.Errorf("usage: reed tokens <new|revoke|list> [flags]")
 	}
 	sub := args[0]
 	switch sub {
+	case "list":
+		fs := flag.NewFlagSet("tokens list", flag.ContinueOnError)
+		cfgPath := fs.String("config", "config.yaml", "path to config.yaml")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		_, st, err := openStoreWithSeed(*cfgPath)
+		if err != nil {
+			return err
+		}
+		defer st.Close()
+		tokens, err := st.ListTokens(context.Background())
+		if err != nil {
+			return err
+		}
+		for _, t := range tokens {
+			fmt.Printf("%s\tchats=%s\tmax_age_days=%d\n", t.Name, strings.Join(t.Chats, ","), t.MaxAgeDays)
+		}
+		return nil
+
 	case "new":
 		fs := flag.NewFlagSet("tokens new", flag.ContinueOnError)
 		cfgPath := fs.String("config", "config.yaml", "path to config.yaml")
@@ -206,15 +318,11 @@ func tokensCmd(args []string) error {
 			return fmt.Errorf("--name is required")
 		}
 
-		cfg, err := config.Load(*cfgPath)
+		_, st, err := openStoreWithSeed(*cfgPath)
 		if err != nil {
 			return err
 		}
-		for _, t := range cfg.Tokens {
-			if t.Name == *name {
-				return fmt.Errorf("token %q already exists", *name)
-			}
-		}
+		defer st.Close()
 
 		rawBytes := make([]byte, 32)
 		if _, err := rand.Read(rawBytes); err != nil {
@@ -231,17 +339,11 @@ func tokensCmd(args []string) error {
 			}
 		}
 
-		cfg.Tokens = append(cfg.Tokens, config.TokenConfig{
-			Name:       *name,
-			SHA256:     hashHex,
-			Chats:      chatList,
-			MaxAgeDays: *maxAge,
-		})
-		if err := config.Save(*cfgPath, cfg); err != nil {
+		if _, err := st.CreateToken(context.Background(), *name, hashHex, chatList, *maxAge); err != nil {
 			return err
 		}
 
-		fmt.Printf("Token %q created and saved to %s (hash only).\n", *name, *cfgPath)
+		fmt.Printf("Token %q created and saved.\n", *name)
 		fmt.Printf("Raw token (save now, will not be shown again):\n%s\n", rawToken)
 		return nil
 
@@ -256,31 +358,24 @@ func tokensCmd(args []string) error {
 			return fmt.Errorf("--name is required")
 		}
 
-		cfg, err := config.Load(*cfgPath)
+		_, st, err := openStoreWithSeed(*cfgPath)
 		if err != nil {
 			return err
 		}
-		kept := cfg.Tokens[:0]
-		found := false
-		for _, t := range cfg.Tokens {
-			if t.Name == *name {
-				found = true
-				continue
-			}
-			kept = append(kept, t)
-		}
-		if !found {
-			return fmt.Errorf("token %q not found", *name)
-		}
-		cfg.Tokens = kept
-		if err := config.Save(*cfgPath, cfg); err != nil {
+		defer st.Close()
+
+		removed, err := st.RevokeToken(context.Background(), *name)
+		if err != nil {
 			return err
 		}
-		fmt.Printf("Token %q revoked from %s.\n", *name, *cfgPath)
+		if !removed {
+			return fmt.Errorf("token %q not found", *name)
+		}
+		fmt.Printf("Token %q revoked.\n", *name)
 		return nil
 
 	default:
-		return fmt.Errorf("unknown tokens subcommand %q (expected new or revoke)", sub)
+		return fmt.Errorf("unknown tokens subcommand %q (expected new, revoke, or list)", sub)
 	}
 }
 
@@ -295,18 +390,13 @@ func purgeCmd(args []string) error {
 		return fmt.Errorf("--chat is required")
 	}
 
-	cfg, err := config.Load(*cfgPath)
-	if err != nil {
-		return err
-	}
-	ctx := context.Background()
-	st, err := store.Open(ctx, cfg.Storage.MessagesDB)
+	_, st, err := openStoreWithSeed(*cfgPath)
 	if err != nil {
 		return err
 	}
 	defer st.Close()
 
-	deleted, err := st.PurgeChat(ctx, *chat)
+	deleted, err := st.PurgeChat(context.Background(), *chat)
 	if err != nil {
 		return err
 	}
@@ -320,18 +410,13 @@ func setPausedCmd(args []string, paused bool) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	cfg, err := config.Load(*cfgPath)
-	if err != nil {
-		return err
-	}
-	ctx := context.Background()
-	st, err := store.Open(ctx, cfg.Storage.MessagesDB)
+	_, st, err := openStoreWithSeed(*cfgPath)
 	if err != nil {
 		return err
 	}
 	defer st.Close()
 
-	if err := st.SetPaused(ctx, paused); err != nil {
+	if err := st.SetPaused(context.Background(), paused); err != nil {
 		return err
 	}
 	if paused {
@@ -348,24 +433,22 @@ func statusCmd(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	cfg, err := config.Load(*cfgPath)
-	if err != nil {
-		return err
-	}
-	ctx := context.Background()
-	st, err := store.Open(ctx, cfg.Storage.MessagesDB)
+	_, st, err := openStoreWithSeed(*cfgPath)
 	if err != nil {
 		return err
 	}
 	defer st.Close()
 
-	stats, err := st.GetStats(ctx)
+	stats, err := st.GetStats(context.Background())
 	if err != nil {
 		return err
 	}
 	fmt.Printf("Paused:            %v\n", stats.Paused)
 	fmt.Printf("Allowed chats:     %d\n", stats.AllowedChats)
+	fmt.Printf("Discovered chats:  %d\n", stats.DiscoveredChats)
 	fmt.Printf("Readable messages: %d\n", stats.ReadableMessages)
+	fmt.Printf("Total messages:    %d\n", stats.TotalMessages)
+	fmt.Printf("Active tokens:     %d\n", stats.ActiveTokens)
 	fmt.Printf("Audit entries:     %d\n", stats.AuditEntries)
 	return nil
 }
@@ -374,13 +457,74 @@ func mcpCmd() error {
 	return mcp.ServeStdio(os.Getenv("REED_URL"), os.Getenv("REED_TOKEN"))
 }
 
+func groupsCmd(args []string, logger *slog.Logger) error {
+	fs := flag.NewFlagSet("groups", flag.ContinueOnError)
+	cfgPath := fs.String("config", "config.yaml", "path to config.yaml")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	cfg, err := config.Load(*cfgPath)
+	if err != nil {
+		return err
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	waSvc, err := wa.NewService(ctx, cfg.Storage.SessionDB, logger)
+	if err != nil {
+		return err
+	}
+	defer waSvc.Disconnect()
+
+	if waSvc.Client.Store.ID == nil {
+		return fmt.Errorf("no WhatsApp session found; run 'reed run' first and scan QR")
+	}
+
+	connectedCh := make(chan struct{}, 1)
+	waSvc.Client.AddEventHandler(func(evt any) {
+		if _, ok := evt.(*events.Connected); ok {
+			select {
+			case connectedCh <- struct{}{}:
+			default:
+			}
+		}
+	})
+
+	if err := waSvc.Client.Connect(); err != nil {
+		return fmt.Errorf("connect whatsapp: %w", err)
+	}
+
+	select {
+	case <-connectedCh:
+	case <-ctx.Done():
+		return fmt.Errorf("timed out waiting for WhatsApp connection: %w", ctx.Err())
+	}
+
+	groups, err := waSvc.Client.GetJoinedGroups(ctx)
+	if err != nil {
+		return fmt.Errorf("get joined groups: %w", err)
+	}
+
+	sort.Slice(groups, func(i, j int) bool {
+		return strings.ToLower(groups[i].Name) < strings.ToLower(groups[j].Name)
+	})
+
+	for _, g := range groups {
+		fmt.Printf("%s\t%s\n", g.JID.String(), g.Name)
+	}
+	fmt.Fprintf(os.Stderr, "Total: %d groups\n", len(groups))
+	return nil
+}
+
 func printUsage() {
 	fmt.Fprintln(os.Stderr, "Usage: reed <command> [flags]")
 	fmt.Fprintln(os.Stderr, "")
 	fmt.Fprintln(os.Stderr, "Commands:")
-	fmt.Fprintln(os.Stderr, "  run      Start WhatsApp reader & REST API service")
+	fmt.Fprintln(os.Stderr, "  run      Start WhatsApp reader, Web UI, MCP HTTP & REST API service")
 	fmt.Fprintln(os.Stderr, "  mcp      Start stdio MCP server wrapping local REST API")
-	fmt.Fprintln(os.Stderr, "  tokens   Manage API bearer tokens (new, revoke)")
+	fmt.Fprintln(os.Stderr, "  groups   List joined WhatsApp groups and their JIDs")
+	fmt.Fprintln(os.Stderr, "  tokens   Manage API bearer tokens (new, revoke, list)")
 	fmt.Fprintln(os.Stderr, "  purge    Delete all stored messages for a chat (--chat)")
 	fmt.Fprintln(os.Stderr, "  pause    Emergency kill switch: stop ingestion and API (503)")
 	fmt.Fprintln(os.Stderr, "  resume   Resume ingestion and API")

@@ -1,0 +1,728 @@
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useSearchParams } from "react-router-dom"
+import { Bar, BarChart, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from "recharts"
+import {
+  BarChart3,
+  Download,
+  ExternalLink,
+  Eye,
+  FileText,
+  History,
+  Image as ImageIcon,
+  Link2,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  Users,
+} from "lucide-react"
+import { toast } from "sonner"
+import { AdminMessage, AdminSearchResult, api, ChatStats, DirectoryEntry, WAStatus } from "@/lib/api"
+import { cn, formatBytes, formatRelativeTime, formatUnixDate } from "@/lib/utils"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Input } from "@/components/ui/input"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+
+interface ChatsPageProps {
+  waStatus: WAStatus
+}
+
+export function ChatsPage({ waStatus }: ChatsPageProps) {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [tab, setTab] = useState<"viewer" | "search">("viewer")
+  const [chats, setChats] = useState<DirectoryEntry[]>([])
+  const [chatFilter, setChatFilter] = useState("")
+  const [selectedChat, setSelectedChat] = useState<string>(searchParams.get("chat") || "")
+  const [msgType, setMsgType] = useState("all")
+  const [aiView, setAiView] = useState(true)
+
+  const [messages, setMessages] = useState<AdminMessage[]>([])
+  const [loadingMsgs, setLoadingMsgs] = useState(false)
+  const [hasMoreOlder, setHasMoreOlder] = useState(false)
+  const scrollAreaRef = useRef<HTMLDivElement>(null)
+  const scrollActionRef = useRef<{ type: "bottom" | "preserve"; prevHeight: number }>({
+    type: "bottom",
+    prevHeight: 0,
+  })
+
+  // Stats dialog
+  const [statsOpen, setStatsOpen] = useState(false)
+  const [chatStats, setChatStats] = useState<ChatStats | null>(null)
+  const [loadingStats, setLoadingStats] = useState(false)
+
+  // Global search
+  const [searchQuery, setSearchQuery] = useState("")
+  const [searchChat, setSearchChat] = useState("all")
+  const [searchType, setSearchType] = useState("all")
+  const [searchResults, setSearchResults] = useState<AdminSearchResult[]>([])
+  const [searching, setSearching] = useState(false)
+  const [syncingAll, setSyncingAll] = useState(false)
+
+  useEffect(() => {
+    api
+      .directory({ whitelisted: "true" })
+      .then((res) => {
+        setChats(res.entries)
+        if (!selectedChat && res.entries.length > 0) {
+          setSelectedChat(res.entries[0].label || res.entries[0].jid)
+        }
+      })
+      .catch((err: any) => toast.error(err.message))
+  }, [])
+
+  const currentChatEntry = chats.find(
+    (c) => c.label === selectedChat || c.jid === selectedChat
+  )
+
+  const loadMessages = async (chatRef: string, typeFilter: string, beforeTS?: number) => {
+    if (!chatRef) return
+    setLoadingMsgs(true)
+    const viewport = scrollAreaRef.current?.querySelector(
+      "[data-radix-scroll-area-viewport]"
+    ) as HTMLElement | null
+    const prevHeight = viewport ? viewport.scrollHeight : 0
+
+    try {
+      const res = await api.messages({
+        chat: chatRef,
+        msg_type: typeFilter,
+        limit: 50,
+        before: beforeTS,
+      })
+      const chronological = [...res.messages].reverse()
+      if (beforeTS) {
+        scrollActionRef.current = { type: "preserve", prevHeight }
+        setMessages((prev) => [...chronological, ...prev])
+      } else {
+        scrollActionRef.current = { type: "bottom", prevHeight: 0 }
+        setMessages(chronological)
+      }
+      setHasMoreOlder(res.messages.length === 50)
+    } catch (err: any) {
+      toast.error(err.message || "Gagal memuat pesan")
+    } finally {
+      setLoadingMsgs(false)
+    }
+  }
+
+  useLayoutEffect(() => {
+    if (messages.length === 0) return
+    const viewport = scrollAreaRef.current?.querySelector(
+      "[data-radix-scroll-area-viewport]"
+    ) as HTMLElement | null
+    if (!viewport) return
+
+    const action = scrollActionRef.current
+    if (action.type === "preserve") {
+      const diff = viewport.scrollHeight - action.prevHeight
+      if (diff > 0) {
+        viewport.scrollTop += diff
+      }
+    } else {
+      viewport.scrollTop = viewport.scrollHeight
+      requestAnimationFrame(() => {
+        viewport.scrollTop = viewport.scrollHeight
+      })
+    }
+  }, [messages, selectedChat])
+
+  useEffect(() => {
+    if (selectedChat) {
+      loadMessages(selectedChat, msgType)
+    }
+  }, [selectedChat, msgType])
+
+  const handleSelectChat = (labelOrJID: string) => {
+    setSelectedChat(labelOrJID)
+    setSearchParams({ chat: labelOrJID })
+  }
+
+  const handleOpenStats = async () => {
+    if (!selectedChat) return
+    setStatsOpen(true)
+    setLoadingStats(true)
+    try {
+      const st = await api.chatStats(selectedChat)
+      setChatStats(st)
+    } catch (err: any) {
+      toast.error(err.message)
+    } finally {
+      setLoadingStats(false)
+    }
+  }
+
+  const handleSyncOlder = async () => {
+    if (!currentChatEntry) return
+    try {
+      await api.syncChat(currentChatEntry.jid, 10)
+      toast.success("Penarikan pesan lama dimulai di background")
+    } catch (err: any) {
+      toast.error(err.message)
+    }
+  }
+
+  const handleSyncAll = async (onlyGaps = false) => {
+    setSyncingAll(true)
+    try {
+      const res = await api.syncAll(10, onlyGaps)
+      if (res.count > 0) {
+        toast.success(
+          onlyGaps
+            ? `Sync pesan terbaru dimulai untuk ${res.count} chat`
+            : `Sync All dimulai untuk ${res.count} chat whitelisted`
+        )
+      } else {
+        toast.info("Semua chat sudah tersinkron atau antrean sync sedang berjalan.")
+      }
+    } catch (err: any) {
+      toast.error(err.message)
+    } finally {
+      setSyncingAll(false)
+    }
+  }
+
+  const handleGlobalSearch = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!searchQuery.trim()) return
+    setSearching(true)
+    try {
+      const res = await api.search({
+        q: searchQuery.trim(),
+        chat: searchChat,
+        msg_type: searchType,
+        limit: 50,
+      })
+      setSearchResults(res.results)
+    } catch (err: any) {
+      toast.error(err.message)
+    } finally {
+      setSearching(false)
+    }
+  }
+
+  const visibleChats = chats.filter((c) => {
+    const q = chatFilter.trim().toLowerCase()
+    if (!q) return true
+    return (c.label || c.name).toLowerCase().includes(q) || c.jid.toLowerCase().includes(q)
+  })
+
+  const gapCount = chats.filter((c) => c.has_recent_gap).length
+  const syncableCount = chats.filter(
+    (c) => Boolean(c.anchor_msg_id) || c.message_count > 0
+  ).length
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Chat Explorer & Search</h1>
+          <p className="text-sm text-muted-foreground">
+            Baca riwayat chat read-only, bandingkan AI View (ter-redaksi) vs Raw View, dan export arsip.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 rounded-lg border px-3 py-1.5 bg-card">
+            {aiView ? (
+              <ShieldCheck className="h-4 w-4 text-primary" />
+            ) : (
+              <Eye className="h-4 w-4 text-amber-500" />
+            )}
+            <span className="text-xs font-medium">{aiView ? "AI View (Redacted)" : "Raw View"}</span>
+            <Switch checked={aiView} onCheckedChange={setAiView} />
+          </div>
+
+          {gapCount > 0 && (
+            <Button
+              size="sm"
+              onClick={() => handleSyncAll(true)}
+              disabled={syncingAll || waStatus.state !== "connected"}
+            >
+              <History className="h-3.5 w-3.5" />
+              Sync Semua Terbaru ({gapCount})
+            </Button>
+          )}
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => handleSyncAll(false)}
+            disabled={syncingAll || waStatus.state !== "connected" || syncableCount === 0}
+          >
+            <History className="h-3.5 w-3.5" />
+            Sync All
+          </Button>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm">
+                <Download className="h-3.5 w-3.5" /> Export All
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem asChild>
+                <a href={api.exportUrl("*", "json", aiView)} download>
+                  JSON ({aiView ? "Redacted" : "Raw"})
+                </a>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <a href={api.exportUrl("*", "md", aiView)} download>
+                  Markdown ({aiView ? "Redacted" : "Raw"})
+                </a>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <a href={api.exportUrl("*", "csv", aiView)} download>
+                  CSV ({aiView ? "Redacted" : "Raw"})
+                </a>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <a href={api.exportUrl("*", "txt", aiView)} download>
+                  TXT ({aiView ? "Redacted" : "Raw"})
+                </a>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+
+      <Tabs value={tab} onValueChange={(v) => setTab(v as any)}>
+        <TabsList>
+          <TabsTrigger value="viewer">Chat Viewer</TabsTrigger>
+          <TabsTrigger value="search">Global Search (FTS5)</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="viewer" className="mt-4">
+          <div className="grid gap-4 lg:grid-cols-12 h-[calc(100vh-15rem)] min-h-[540px]">
+            {/* Chat list pane */}
+            <Card className="lg:col-span-4 flex flex-col overflow-hidden">
+              <div className="p-3 border-b">
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    placeholder="Filter chat whitelisted…"
+                    value={chatFilter}
+                    onChange={(e) => setChatFilter(e.target.value)}
+                    className="pl-8 h-9"
+                  />
+                </div>
+              </div>
+              <ScrollArea className="flex-1">
+                <div className="divide-y">
+                  {visibleChats.length === 0 ? (
+                    <div className="p-6 text-center text-xs text-muted-foreground">
+                      Belum ada chat whitelisted.
+                    </div>
+                  ) : (
+                    visibleChats.map((c) => {
+                      const label = c.label || c.name || c.jid
+                      const active = selectedChat === label || selectedChat === c.jid
+                      return (
+                        <button
+                          key={c.jid}
+                          onClick={() => handleSelectChat(label)}
+                          className={cn(
+                            "w-full text-left px-4 py-3 transition-colors hover:bg-muted/50",
+                            active && "bg-primary/10 border-l-2 border-l-primary"
+                          )}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium text-sm truncate">{label}</span>
+                            <span className="text-[11px] text-muted-foreground shrink-0">
+                              {formatRelativeTime(c.newest_message_at || c.last_message_at)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between mt-1 text-xs text-muted-foreground">
+                            <span>{c.is_group ? "Grup" : "DM"}</span>
+                            <div className="flex items-center gap-1.5">
+                              {c.has_recent_gap && (
+                                <Badge variant="warning" className="text-[10px] px-1.5 py-0">
+                                  Belum terbaru
+                                </Badge>
+                              )}
+                              <span>{c.message_count.toLocaleString("id-ID")} pesan</span>
+                            </div>
+                          </div>
+                        </button>
+                      )
+                    })
+                  )}
+                </div>
+              </ScrollArea>
+            </Card>
+
+            {/* Message timeline pane */}
+            <Card className="lg:col-span-8 flex flex-col overflow-hidden">
+              {selectedChat ? (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+                    <div>
+                      <div className="font-semibold flex items-center gap-2">
+                        {currentChatEntry?.is_group && <Users className="h-4 w-4 text-muted-foreground" />}
+                        {selectedChat}
+                      </div>
+                      <div className="text-xs text-muted-foreground font-mono">
+                        {currentChatEntry?.jid}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Select value={msgType} onValueChange={setMsgType}>
+                        <SelectTrigger className="h-8 w-[125px] text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">Semua Tipe</SelectItem>
+                          <SelectItem value="text">Teks</SelectItem>
+                          <SelectItem value="image">Gambar</SelectItem>
+                          <SelectItem value="video">Video</SelectItem>
+                          <SelectItem value="document">Dokumen</SelectItem>
+                          <SelectItem value="audio">Audio</SelectItem>
+                          <SelectItem value="link">Ada Link</SelectItem>
+                        </SelectContent>
+                      </Select>
+
+                      <Button variant="outline" size="sm" className="h-8 text-xs" onClick={handleOpenStats}>
+                        <BarChart3 className="h-3.5 w-3.5" /> Stats
+                      </Button>
+
+                      <Button
+                        variant={currentChatEntry?.has_recent_gap ? "default" : "outline"}
+                        size="sm"
+                        className="h-8 text-xs"
+                        disabled={waStatus.state !== "connected"}
+                        onClick={handleSyncOlder}
+                      >
+                        <History className="h-3.5 w-3.5" />
+                        {currentChatEntry?.has_recent_gap ? "Sync Terbaru" : "Sync Older"}
+                      </Button>
+
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="outline" size="sm" className="h-8 text-xs">
+                            <Download className="h-3.5 w-3.5" /> Export
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem asChild>
+                            <a href={api.exportUrl(selectedChat, "json", aiView)} download>
+                              JSON ({aiView ? "Redacted" : "Raw"})
+                            </a>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem asChild>
+                            <a href={api.exportUrl(selectedChat, "md", aiView)} download>
+                              Markdown ({aiView ? "Redacted" : "Raw"})
+                            </a>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem asChild>
+                            <a href={api.exportUrl(selectedChat, "csv", aiView)} download>
+                              CSV ({aiView ? "Redacted" : "Raw"})
+                            </a>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem asChild>
+                            <a href={api.exportUrl(selectedChat, "txt", aiView)} download>
+                              TXT ({aiView ? "Redacted" : "Raw"})
+                            </a>
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </div>
+
+                  {currentChatEntry?.has_recent_gap && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-amber-500/10 px-4 py-2 text-xs">
+                      <span className="text-amber-800 dark:text-amber-300">
+                        Pesan terbaru s.d.{" "}
+                        <strong>
+                          {formatRelativeTime(currentChatEntry.last_message_at || currentChatEntry.anchor_ts)}
+                        </strong>{" "}
+                        belum ditarik ke database lokal. Klik <strong>Sync Terbaru</strong> untuk mengisi jeda tersebut.
+                      </span>
+                      <Button
+                        size="sm"
+                        className="h-7 text-xs"
+                        disabled={waStatus.state !== "connected"}
+                        onClick={handleSyncOlder}
+                      >
+                        <History className="h-3.5 w-3.5" /> Sync Terbaru
+                      </Button>
+                    </div>
+                  )}
+
+                  <ScrollArea ref={scrollAreaRef} className="flex-1 p-4">
+                    <div className="space-y-3">
+                      {hasMoreOlder && messages.length > 0 && (
+                        <div className="text-center pb-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={loadingMsgs}
+                            onClick={() => loadMessages(selectedChat, msgType, messages[0].ts)}
+                          >
+                            Muat pesan lebih lama
+                          </Button>
+                        </div>
+                      )}
+
+                      {loadingMsgs && messages.length === 0 ? (
+                        <div className="py-12 text-center text-sm text-muted-foreground">Memuat pesan…</div>
+                      ) : messages.length === 0 ? (
+                        <div className="py-12 text-center text-sm text-muted-foreground">
+                          Belum ada pesan yang sesuai filter di rentang retensi aktif.
+                        </div>
+                      ) : (
+                        messages.map((m) => {
+                          const displayText = aiView ? m.redacted_text : m.text
+                          return (
+                            <div
+                              key={m.id}
+                              className={cn(
+                                "flex flex-col max-w-[85%] rounded-xl border px-3.5 py-2.5 text-sm space-y-1",
+                                m.from_me
+                                  ? "ml-auto bg-primary/10 border-primary/25"
+                                  : "mr-auto bg-card"
+                              )}
+                            >
+                              <div className="flex items-center justify-between gap-3 text-xs">
+                                <span className="font-semibold text-primary">
+                                  {m.from_me ? "Saya" : m.sender}
+                                </span>
+                                <div className="flex items-center gap-1.5 text-muted-foreground">
+                                  {m.is_redacted && (
+                                    <Badge variant="warning" className="text-[10px] py-0 px-1.5 gap-1">
+                                      <ShieldAlert className="h-2.5 w-2.5" />
+                                      {aiView ? "Redacted for AI" : "Contains Redacted Data"}
+                                    </Badge>
+                                  )}
+                                  <span>{formatUnixDate(m.ts)}</span>
+                                </div>
+                              </div>
+
+                              {m.type !== "text" && (
+                                <div className="flex items-center gap-2 text-xs text-muted-foreground pt-0.5">
+                                  {m.type === "image" ? (
+                                    <ImageIcon className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <FileText className="h-3.5 w-3.5" />
+                                  )}
+                                  <span className="uppercase font-medium">{m.type}</span>
+                                  {m.media_filename && <span>· {m.media_filename}</span>}
+                                  {m.media_size ? <span>({formatBytes(m.media_size)})</span> : null}
+                                  {m.has_media && (
+                                    <a
+                                      href={`/api/admin/media/${encodeURIComponent(m.chat_jid)}/${encodeURIComponent(m.id)}`}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="text-primary hover:underline inline-flex items-center gap-0.5"
+                                    >
+                                      Buka <ExternalLink className="h-3 w-3" />
+                                    </a>
+                                  )}
+                                </div>
+                              )}
+
+                              {m.has_media && m.type === "image" && (
+                                <img
+                                  src={`/api/admin/media/${encodeURIComponent(m.chat_jid)}/${encodeURIComponent(m.id)}`}
+                                  alt={m.media_filename || "image"}
+                                  className="max-h-60 rounded-md border object-contain bg-black/5 mt-1"
+                                  loading="lazy"
+                                />
+                              )}
+
+                              {displayText && (
+                                <div className="whitespace-pre-wrap break-words leading-relaxed">
+                                  {displayText}
+                                </div>
+                              )}
+
+                              {m.urls && m.urls.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5 pt-1">
+                                  {m.urls.map((u) => (
+                                    <a
+                                      key={u}
+                                      href={u}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1 rounded bg-secondary px-2 py-0.5 text-[11px] text-primary hover:underline max-w-full truncate"
+                                    >
+                                      <Link2 className="h-3 w-3 shrink-0" />
+                                      <span className="truncate">{u}</span>
+                                    </a>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })
+                      )}
+                    </div>
+                  </ScrollArea>
+                </>
+              ) : (
+                <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
+                  Pilih chat whitelisted di sebelah kiri untuk membaca pesan.
+                </div>
+              )}
+            </Card>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="search" className="mt-4 space-y-4">
+          <Card>
+            <CardContent className="pt-5">
+              <form onSubmit={handleGlobalSearch} className="flex flex-col gap-3 sm:flex-row">
+                <div className="relative flex-1">
+                  <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    placeholder="Cari kata kunci di seluruh chat whitelisted (FTS5)…"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pl-8"
+                  />
+                </div>
+                <Select value={searchChat} onValueChange={setSearchChat}>
+                  <SelectTrigger className="w-full sm:w-48">
+                    <SelectValue placeholder="Semua chat" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Semua Chat</SelectItem>
+                    {chats.map((c) => (
+                      <SelectItem key={c.jid} value={c.label || c.jid}>
+                        {c.label || c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select value={searchType} onValueChange={setSearchType}>
+                  <SelectTrigger className="w-full sm:w-36">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Semua Tipe</SelectItem>
+                    <SelectItem value="text">Teks</SelectItem>
+                    <SelectItem value="document">Dokumen</SelectItem>
+                    <SelectItem value="image">Gambar</SelectItem>
+                    <SelectItem value="link">Link</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button type="submit" disabled={searching}>
+                  {searching ? "Mencari…" : "Cari"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          <div className="space-y-2.5">
+            {searchResults.map((hit) => (
+              <Card key={`${hit.chat_jid}-${hit.id}`}>
+                <CardContent className="p-4 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline">{hit.chat}</Badge>
+                      <span className="font-semibold">{hit.from_me ? "Saya" : hit.sender}</span>
+                      {hit.is_redacted && <Badge variant="warning">Redacted</Badge>}
+                    </div>
+                    <div className="flex items-center gap-3 text-muted-foreground">
+                      <span>{formatUnixDate(hit.ts)}</span>
+                      <Button
+                        variant="link"
+                        size="sm"
+                        className="h-auto p-0 text-xs"
+                        onClick={() => {
+                          handleSelectChat(hit.chat)
+                          setTab("viewer")
+                        }}
+                      >
+                        Buka Chat →
+                      </Button>
+                    </div>
+                  </div>
+                  <p className="text-sm whitespace-pre-wrap">
+                    {aiView ? hit.redacted_text : hit.text}
+                  </p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </TabsContent>
+      </Tabs>
+
+      {/* Chat Stats Dialog */}
+      <Dialog open={statsOpen} onOpenChange={setStatsOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Statistik Chat: {selectedChat}</DialogTitle>
+            <DialogDescription>Ringkasan aktivitas pesan dalam jendela retensi aktif.</DialogDescription>
+          </DialogHeader>
+          {loadingStats ? (
+            <div className="py-8 text-center text-sm text-muted-foreground">Menghitung statistik…</div>
+          ) : chatStats ? (
+            <div className="space-y-5">
+              <div className="grid grid-cols-3 gap-3">
+                <div className="rounded-lg border p-3">
+                  <div className="text-xs text-muted-foreground">Total Pesan</div>
+                  <div className="text-xl font-bold">{chatStats.total_messages.toLocaleString("id-ID")}</div>
+                </div>
+                <div className="rounded-lg border p-3">
+                  <div className="text-xs text-muted-foreground">Pesan Tertua</div>
+                  <div className="text-xs font-medium mt-1">{formatUnixDate(chatStats.oldest_ts)}</div>
+                </div>
+                <div className="rounded-lg border p-3">
+                  <div className="text-xs text-muted-foreground">Pesan Terbaru</div>
+                  <div className="text-xs font-medium mt-1">{formatUnixDate(chatStats.newest_ts)}</div>
+                </div>
+              </div>
+
+              {chatStats.daily_counts.length > 0 && (
+                <div>
+                  <div className="text-xs font-medium mb-2">Aktivitas Harian (30 Hari Terakhir)</div>
+                  <div className="h-44">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={chatStats.daily_counts}>
+                        <XAxis dataKey="date" tick={{ fontSize: 10 }} />
+                        <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
+                        <RechartsTooltip />
+                        <Bar dataKey="count" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              )}
+
+              {chatStats.top_senders.length > 0 && (
+                <div>
+                  <div className="text-xs font-medium mb-2">Pengirim Paling Aktif</div>
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                    {chatStats.top_senders.map((s) => (
+                      <div key={s.sender} className="flex items-center justify-between text-xs border-b pb-1">
+                        <span className="truncate">{s.sender}</span>
+                        <Badge variant="secondary">{s.count}</Badge>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

@@ -1,0 +1,365 @@
+export interface WAStatus {
+  state: "disconnected" | "connecting" | "qr_pending" | "connected" | "logged_out" | "error"
+  qr_code?: string
+  phone?: string
+  push_name?: string
+  last_error?: string
+  connected_at?: number
+}
+
+export interface Stats {
+  allowed_chats: number
+  discovered_chats: number
+  readable_messages: number
+  total_messages: number
+  audit_entries: number
+  active_tokens: number
+  paused: boolean
+  oldest_message_ts?: number
+  newest_message_ts?: number
+}
+
+export interface SyncJob {
+  id: number
+  chat_jid: string
+  chat_label?: string
+  status: "queued" | "running" | "completed" | "cancelled" | "failed"
+  requested_chunks: number
+  completed_chunks: number
+  messages_added: number
+  oldest_ts?: number
+  error_msg?: string
+  started_at: number
+  updated_at: number
+}
+
+export interface AuditDailyBucket {
+  date: string
+  count: number
+}
+
+export interface AuditEndpointStat {
+  endpoint: string
+  count: number
+}
+
+export interface AuditSummary {
+  last_24h: number
+  daily: AuditDailyBucket[]
+  top_endpoints: AuditEndpointStat[]
+}
+
+export interface OverviewResponse {
+  wa_status: WAStatus
+  stats: Stats
+  recent_jobs: SyncJob[]
+  audit_summary: AuditSummary
+}
+
+export interface DirectoryEntry {
+  jid: string
+  name: string
+  phone?: string
+  is_group: boolean
+  participant_count: number
+  last_message_at?: number
+  anchor_msg_id?: string
+  anchor_ts?: number
+  source: string
+  updated_at: number
+  whitelisted: boolean
+  label: string
+  max_age_days: number
+  download_media: boolean
+  auto_whitelist_members?: boolean
+  added_at?: number
+  message_count: number
+  oldest_message_at?: number
+  newest_message_at?: number
+  has_recent_gap?: boolean
+}
+
+export interface WhitelistUpdateItem {
+  jid: string
+  whitelisted: boolean
+  label: string
+  max_age_days: number
+  download_media: boolean
+  auto_whitelist_members?: boolean
+}
+
+export interface AdminMessage {
+  id: string
+  chat: string
+  chat_jid: string
+  sender: string
+  from_me: boolean
+  timestamp: string
+  ts: number
+  type: string
+  text: string
+  redacted_text: string
+  is_redacted: boolean
+  reply_to_id?: string
+  media_filename?: string
+  media_mimetype?: string
+  media_size?: number
+  has_media: boolean
+  urls?: string[]
+}
+
+export interface AdminSearchResult extends AdminMessage {
+  snippet: string
+  redacted_snippet: string
+}
+
+export interface ChatStats {
+  chat: string
+  total_messages: number
+  oldest_ts?: number
+  newest_ts?: number
+  by_type: Record<string, number>
+  top_senders: { sender: string; count: number }[]
+  daily_counts: { date: string; count: number }[]
+}
+
+export interface TokenRecord {
+  name: string
+  chats: string[]
+  max_age_days: number
+  created_at: number
+  last_used_at?: number
+}
+
+export interface AppSettings {
+  max_age_days: number
+  max_text_len: number
+  redact_card_numbers: boolean
+  redact_otp: boolean
+  redact_keywords: string[]
+  download_media_global: boolean
+  media_max_mb: number
+  audit_enabled: boolean
+  audit_retention_days: number
+  auto_whitelist_group_members: boolean
+  paused: boolean
+}
+
+export interface AuditEntry {
+  id: number
+  ts: number
+  token: string
+  endpoint: string
+  params: string
+  n_results: number
+  status: number
+}
+
+export interface ImportResult {
+  chat_jid: string
+  chat_label: string
+  parsed_count: number
+  inserted_count: number
+  skipped_duplicates: number
+  oldest_ts?: number
+  newest_ts?: number
+}
+
+export interface LogEntry {
+  ts: number
+  level: string
+  msg: string
+  attrs?: Record<string, string>
+}
+
+async function reqJSON<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    headers: {
+      ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+      ...init?.headers,
+    },
+    ...init,
+  })
+  const text = await res.text()
+  let parsed: any = null
+  try {
+    parsed = text ? JSON.parse(text) : {}
+  } catch {
+    throw new Error(text || `HTTP ${res.status}`)
+  }
+  if (!res.ok) {
+    throw new Error(parsed?.error?.message || `HTTP ${res.status}`)
+  }
+  return parsed as T
+}
+
+export const api = {
+  overview: () => reqJSON<OverviewResponse>("/api/admin/overview"),
+  waStatus: () => reqJSON<WAStatus>("/api/admin/wa/status"),
+  waConnect: () => reqJSON<WAStatus>("/api/admin/wa/connect", { method: "POST" }),
+  waLogout: () => reqJSON<WAStatus>("/api/admin/wa/logout", { method: "POST" }),
+  waRefreshDirectory: () =>
+    reqJSON<{ updated: number }>("/api/admin/wa/refresh-directory", { method: "POST" }),
+
+  directory: (params?: { q?: string; type?: string; whitelisted?: string }) => {
+    const sp = new URLSearchParams()
+    if (params?.q) sp.set("q", params.q)
+    if (params?.type && params.type !== "all") sp.set("type", params.type)
+    if (params?.whitelisted && params.whitelisted !== "all") sp.set("whitelisted", params.whitelisted)
+    const qs = sp.toString()
+    return reqJSON<{ count: number; entries: DirectoryEntry[] }>(
+      `/api/admin/directory${qs ? `?${qs}` : ""}`
+    )
+  },
+
+  updateWhitelist: (updates: WhitelistUpdateItem[]) =>
+    reqJSON<{ updated: number; added_members?: number }>("/api/admin/whitelist", {
+      method: "PUT",
+      body: JSON.stringify({ updates }),
+    }),
+
+  whitelistGroupMembers: (groupJID: string) =>
+    reqJSON<{ group_jid: string; added_members: number; total_members: number }>(
+      "/api/admin/whitelist/group-members",
+      {
+        method: "POST",
+        body: JSON.stringify({ group_jid: groupJID }),
+      }
+    ),
+
+  purgeChat: (jid: string) =>
+    reqJSON<{ deleted: number }>(`/api/admin/chats/${encodeURIComponent(jid)}/purge`, {
+      method: "DELETE",
+    }),
+
+  syncChat: (chatJID: string, maxChunks = 10) =>
+    reqJSON<SyncJob>("/api/admin/sync/chat", {
+      method: "POST",
+      body: JSON.stringify({ chat_jid: chatJID, max_chunks: maxChunks }),
+    }),
+
+  syncAll: (maxChunks = 10, onlyGaps = false) =>
+    reqJSON<{ count: number; only_gaps?: boolean; jobs: SyncJob[] }>("/api/admin/sync/all", {
+      method: "POST",
+      body: JSON.stringify({ max_chunks: maxChunks, only_gaps: onlyGaps }),
+    }),
+
+  syncJobs: () => reqJSON<{ count: number; jobs: SyncJob[] }>("/api/admin/sync/jobs"),
+
+  cancelSyncJob: (id: number) =>
+    reqJSON<{ cancelled: boolean }>(`/api/admin/sync/jobs/${id}/cancel`, { method: "POST" }),
+
+  importExport: (file: File, chatJID: string, chatLabel: string, autoWhitelist = true) => {
+    const fd = new FormData()
+    fd.append("file", file)
+    fd.append("chat_jid", chatJID)
+    fd.append("chat_label", chatLabel)
+    fd.append("auto_whitelist", String(autoWhitelist))
+    return reqJSON<ImportResult>("/api/admin/import", {
+      method: "POST",
+      body: fd,
+    })
+  },
+
+  messages: (params: { chat: string; msg_type?: string; limit?: number; before?: number }) => {
+    const sp = new URLSearchParams({ chat: params.chat })
+    if (params.msg_type && params.msg_type !== "all") sp.set("msg_type", params.msg_type)
+    if (params.limit) sp.set("limit", String(params.limit))
+    if (params.before) sp.set("before", String(params.before))
+    return reqJSON<{ chat: string; count: number; messages: AdminMessage[] }>(
+      `/api/admin/messages?${sp.toString()}`
+    )
+  },
+
+  search: (params: { q: string; chat?: string; msg_type?: string; limit?: number }) => {
+    const sp = new URLSearchParams({ q: params.q })
+    if (params.chat && params.chat !== "all") sp.set("chat", params.chat)
+    if (params.msg_type && params.msg_type !== "all") sp.set("msg_type", params.msg_type)
+    if (params.limit) sp.set("limit", String(params.limit))
+    return reqJSON<{ query: string; count: number; results: AdminSearchResult[] }>(
+      `/api/admin/search?${sp.toString()}`
+    )
+  },
+
+  chatStats: (chat: string) =>
+    reqJSON<ChatStats>(`/api/admin/chats/${encodeURIComponent(chat)}/stats`),
+
+  exportUrl: (chat: string, format: "json" | "md" | "csv" | "txt", redact: boolean) => {
+    const sp = new URLSearchParams({
+      chat,
+      format,
+      redact: String(redact),
+    })
+    return `/api/admin/export?${sp.toString()}`
+  },
+
+  tokens: () => reqJSON<{ count: number; tokens: TokenRecord[] }>("/api/admin/tokens"),
+
+  createToken: (data: { name: string; chats: string[]; max_age_days: number }) =>
+    reqJSON<{ token: string; record: TokenRecord }>("/api/admin/tokens", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  revokeToken: (name: string) =>
+    reqJSON<{ revoked: boolean }>(`/api/admin/tokens/${encodeURIComponent(name)}`, {
+      method: "DELETE",
+    }),
+
+  getSettings: () => reqJSON<AppSettings>("/api/admin/settings"),
+
+  updateSettings: (settings: AppSettings) =>
+    reqJSON<AppSettings>("/api/admin/settings", {
+      method: "PUT",
+      body: JSON.stringify(settings),
+    }),
+
+  pause: () => reqJSON<{ paused: boolean }>("/api/admin/pause", { method: "POST" }),
+  resume: () => reqJSON<{ paused: boolean }>("/api/admin/resume", { method: "POST" }),
+
+  testRedaction: (payload: {
+    sample: string
+    card_numbers?: boolean
+    otp?: boolean
+    keywords?: string[]
+    max_text_len?: number
+  }) =>
+    reqJSON<{ raw: string; redacted: string; changed: boolean; truncated: boolean }>(
+      "/api/admin/redaction/test",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  audit: (params?: { token?: string; endpoint?: string; limit?: number; offset?: number }) => {
+    const sp = new URLSearchParams()
+    if (params?.token) sp.set("token", params.token)
+    if (params?.endpoint) sp.set("endpoint", params.endpoint)
+    if (params?.limit) sp.set("limit", String(params.limit))
+    if (params?.offset) sp.set("offset", String(params.offset))
+    const qs = sp.toString()
+    return reqJSON<{ total: number; entries: AuditEntry[]; summary: AuditSummary }>(
+      `/api/admin/audit${qs ? `?${qs}` : ""}`
+    )
+  },
+
+  logs: (limit = 120) =>
+    reqJSON<{ count: number; entries: LogEntry[] }>(`/api/admin/logs?limit=${limit}`),
+
+  resetSession: () =>
+    reqJSON<{ reset: string; wa_status: WAStatus }>("/api/admin/reset/session", {
+      method: "POST",
+    }),
+
+  resetAccount: () =>
+    reqJSON<{ reset: string; wa_status: WAStatus }>("/api/admin/reset/account", {
+      method: "POST",
+    }),
+
+  resetAll: (confirm: string) =>
+    reqJSON<{ reset: string; wa_status: WAStatus }>("/api/admin/reset/all", {
+      method: "POST",
+      body: JSON.stringify({ confirm }),
+    }),
+}

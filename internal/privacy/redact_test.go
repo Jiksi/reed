@@ -40,6 +40,21 @@ func TestRedactor(t *testing.T) {
 			in:   "Alamat kantor di Jl. Jenderal Sudirman No. 12",
 			want: "Alamat kantor di Jl. Jenderal Sudirman No. 12",
 		},
+		{
+			name: "whatsapp LID mention preserved",
+			in:   "@100000000000001 piye",
+			want: "@100000000000001 piye",
+		},
+		{
+			name: "whatsapp phone mention preserved",
+			in:   "halo @6281234567890 ya",
+			want: "halo @6281234567890 ya",
+		},
+		{
+			name: "mixed mention and card number",
+			in:   "tolong @100000000000001 cek kartu 4111-2222-3333-4444",
+			want: "tolong @100000000000001 cek kartu [REDACTED-CARD]",
+		},
 	}
 
 	for _, tc := range tests {
