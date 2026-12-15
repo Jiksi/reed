@@ -4,6 +4,7 @@ import { Toaster } from "sonner"
 import { api, SyncJob, WAStatus } from "@/lib/api"
 import { ReedEventType, useReedEvents } from "@/hooks/useReedEvents"
 import { AppShell } from "@/components/AppShell"
+import { LanguageProvider } from "@/components/LanguageProvider"
 import { ThemeProvider } from "@/components/ThemeProvider"
 import { AuditPage } from "@/pages/AuditPage"
 import { ChatsPage } from "@/pages/ChatsPage"
@@ -56,44 +57,46 @@ export function App() {
 
   return (
     <ThemeProvider>
-      <BrowserRouter>
-        <AppShell
-          waStatus={waStatus}
-          paused={paused}
-          activeJobs={activeJobs}
-          onPausedChange={setPaused}
-        >
-          <Routes>
-            <Route
-              path="/"
-              element={
-                <DashboardPage
-                  waStatus={waStatus}
-                  syncJobs={syncJobs}
-                  onJobsUpdated={setSyncJobs}
-                  onWAStatusUpdated={setWAStatus}
-                />
-              }
-            />
-            <Route
-              path="/ui/whitelist"
-              element={
-                <WhitelistPage
-                  waStatus={waStatus}
-                  syncJobs={syncJobs}
-                  onJobsUpdated={setSyncJobs}
-                />
-              }
-            />
-            <Route path="/ui/chats" element={<ChatsPage waStatus={waStatus} />} />
-            <Route path="/ui/mcp" element={<McpPage />} />
-            <Route path="/ui/privacy" element={<PrivacyPage />} />
-            <Route path="/ui/audit" element={<AuditPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </AppShell>
-      </BrowserRouter>
-      <Toaster richColors position="bottom-right" />
+      <LanguageProvider>
+        <BrowserRouter>
+          <AppShell
+            waStatus={waStatus}
+            paused={paused}
+            activeJobs={activeJobs}
+            onPausedChange={setPaused}
+          >
+            <Routes>
+              <Route
+                path="/"
+                element={
+                  <DashboardPage
+                    waStatus={waStatus}
+                    syncJobs={syncJobs}
+                    onJobsUpdated={setSyncJobs}
+                    onWAStatusUpdated={setWAStatus}
+                  />
+                }
+              />
+              <Route
+                path="/ui/whitelist"
+                element={
+                  <WhitelistPage
+                    waStatus={waStatus}
+                    syncJobs={syncJobs}
+                    onJobsUpdated={setSyncJobs}
+                  />
+                }
+              />
+              <Route path="/ui/chats" element={<ChatsPage waStatus={waStatus} />} />
+              <Route path="/ui/mcp" element={<McpPage />} />
+              <Route path="/ui/privacy" element={<PrivacyPage />} />
+              <Route path="/ui/audit" element={<AuditPage />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </AppShell>
+        </BrowserRouter>
+        <Toaster richColors position="bottom-right" />
+      </LanguageProvider>
     </ThemeProvider>
   )
 }

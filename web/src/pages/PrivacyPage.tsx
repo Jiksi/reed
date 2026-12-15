@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react"
 import { AlertTriangle, FlaskConical, Plus, RefreshCw, RotateCcw, Save, ShieldCheck, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 import { api, AppSettings } from "@/lib/api"
+import { translate } from "@/lib/i18n"
+import { useLanguage } from "@/components/LanguageProvider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -18,6 +20,7 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 
 export function PrivacyPage() {
+  const { language, t } = useLanguage()
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [newKeyword, setNewKeyword] = useState("")
   const [saving, setSaving] = useState(false)
@@ -26,8 +29,8 @@ export function PrivacyPage() {
   const [confirmText, setConfirmText] = useState("")
 
   // Live redaction tester
-  const [sampleText, setSampleText] = useState(
-    "Halo, OTP kamu 482910. Password: rahasia123. Kartu 4532-1122-3344-5566. Link: https://app.test/?token=abc123xyz"
+  const [sampleText, setSampleText] = useState(() =>
+    translate(language, "privacy.defaultSampleText")
   )
   const [testResult, setTestResult] = useState<{
     raw: string
@@ -35,6 +38,17 @@ export function PrivacyPage() {
     changed: boolean
     truncated: boolean
   } | null>(null)
+
+  useEffect(() => {
+    const idSample = translate("id", "privacy.defaultSampleText")
+    const enSample = translate("en", "privacy.defaultSampleText")
+    setSampleText((prev) => {
+      if (prev === idSample || prev === enSample) {
+        return translate(language, "privacy.defaultSampleText")
+      }
+      return prev
+    })
+  }, [language])
 
   useEffect(() => {
     api
@@ -76,7 +90,7 @@ export function PrivacyPage() {
     try {
       const updated = await api.updateSettings(settings)
       setSettings(updated)
-      toast.success("Pengaturan privasi & redaksi diperbarui secara live")
+      toast.success(t("privacy.savedToast"))
     } catch (err: any) {
       toast.error(err.message)
     } finally {
@@ -97,13 +111,13 @@ export function PrivacyPage() {
   }
 
   const handleResetSession = async () => {
-    if (!confirm("Reset sesi WhatsApp (hapus session.db) dan scan QR ulang? Pesan, whitelist, & token MCP tetap tersimpan.")) {
+    if (!confirm(t("privacy.resetSessionConfirm"))) {
       return
     }
     setResetBusy("session")
     try {
       await api.resetSession()
-      toast.success("Sesi WhatsApp di-reset. Buka Dashboard untuk scan QR baru.")
+      toast.success(t("privacy.resetSessionSuccess"))
     } catch (err: any) {
       toast.error(err.message)
     } finally {
@@ -112,17 +126,13 @@ export function PrivacyPage() {
   }
 
   const handleSwitchAccount = async () => {
-    if (
-      !confirm(
-        "Ganti akun WhatsApp? Sesi WA, seluruh pesan tersimpan, direktori chat, dan whitelist akan dihapus. Token MCP & aturan redaksi tetap dipertahankan."
-      )
-    ) {
+    if (!confirm(t("privacy.switchAccountConfirm"))) {
       return
     }
     setResetBusy("account")
     try {
       await api.resetAccount()
-      toast.success("Data akun & pesan lama dibersihkan. Silakan scan QR akun WhatsApp baru di Dashboard.")
+      toast.success(t("privacy.switchAccountSuccess"))
     } catch (err: any) {
       toast.error(err.message)
     } finally {
@@ -133,7 +143,7 @@ export function PrivacyPage() {
   const handleFactoryReset = async (e: React.FormEvent) => {
     e.preventDefault()
     if (confirmText.trim() !== "RESET") {
-      toast.error("Ketik RESET untuk konfirmasi")
+      toast.error(t("privacy.typeResetError"))
       return
     }
     setResetBusy("all")
@@ -143,7 +153,7 @@ export function PrivacyPage() {
       setSettings(fresh)
       setFactoryDialogOpen(false)
       setConfirmText("")
-      toast.success("Factory reset selesai — semua database & sesi dikosongkan.")
+      toast.success(t("privacy.factoryResetSuccess"))
     } catch (err: any) {
       toast.error(err.message)
     } finally {
@@ -152,33 +162,33 @@ export function PrivacyPage() {
   }
 
   if (!settings) {
-    return <div className="py-12 text-center text-sm text-muted-foreground">Memuat pengaturan…</div>
+    return (
+      <div className="py-12 text-center text-sm text-muted-foreground">
+        {t("privacy.loadingSettings")}
+      </div>
+    )
   }
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Privacy & Redaction</h1>
-        <p className="text-sm text-muted-foreground">
-          Atur retensi pesan, penyensoran data sensitif sebelum dikirim ke AI, dan penyimpanan media lokal.
-        </p>
+        <h1 className="text-2xl font-bold tracking-tight">{t("privacy.title")}</h1>
+        <p className="text-sm text-muted-foreground">{t("privacy.subtitle")}</p>
       </div>
 
       <form onSubmit={handleSave} className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-primary" /> Aturan Redaksi AI
+              <ShieldCheck className="h-4 w-4 text-primary" /> {t("privacy.redactionCardTitle")}
             </CardTitle>
-            <CardDescription>
-              Diterapkan otomatis saat AI membaca pesan via REST API atau MCP.
-            </CardDescription>
+            <CardDescription>{t("privacy.redactionCardDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
             <div className="flex items-center justify-between">
               <div>
-                <Label>Sensor Nomor Kartu (13–19 digit)</Label>
-                <p className="text-xs text-muted-foreground">Diganti menjadi [REDACTED-CARD]</p>
+                <Label>{t("privacy.redactCardLabel")}</Label>
+                <p className="text-xs text-muted-foreground">{t("privacy.redactCardDesc")}</p>
               </div>
               <Switch
                 checked={settings.redact_card_numbers}
@@ -188,8 +198,8 @@ export function PrivacyPage() {
 
             <div className="flex items-center justify-between">
               <div>
-                <Label>Sensor Kode OTP / Verifikasi</Label>
-                <p className="text-xs text-muted-foreground">Diganti menjadi [REDACTED-OTP]</p>
+                <Label>{t("privacy.redactOtpLabel")}</Label>
+                <p className="text-xs text-muted-foreground">{t("privacy.redactOtpDesc")}</p>
               </div>
               <Switch
                 checked={settings.redact_otp}
@@ -198,10 +208,10 @@ export function PrivacyPage() {
             </div>
 
             <div className="space-y-2">
-              <Label>Keyword Sensitif (nilai setelah keyword disensor)</Label>
+              <Label>{t("privacy.keywordsLabel")}</Label>
               <div className="flex gap-2">
                 <Input
-                  placeholder="Tambah keyword, mis: token, secret, nik"
+                  placeholder={t("privacy.keywordsPlaceholder")}
                   value={newKeyword}
                   onChange={(e) => setNewKeyword(e.target.value)}
                   onKeyDown={(e) => {
@@ -237,7 +247,7 @@ export function PrivacyPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label>Maksimal Panjang Teks per Pesan (karakter)</Label>
+              <Label>{t("privacy.maxTextLenLabel")}</Label>
               <Input
                 type="number"
                 min={100}
@@ -251,29 +261,25 @@ export function PrivacyPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Retensi, Media & Audit</CardTitle>
-            <CardDescription>Pengaturan global penyimpanan SQLite lokal.</CardDescription>
+            <CardTitle className="text-base">{t("privacy.retentionCardTitle")}</CardTitle>
+            <CardDescription>{t("privacy.retentionCardDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
-              <Label>Retensi Global Pesan (hari, 0 = tanpa batas)</Label>
+              <Label>{t("privacy.globalRetentionLabel")}</Label>
               <Input
                 type="number"
                 min={0}
                 value={settings.max_age_days}
                 onChange={(e) => setSettings({ ...settings, max_age_days: Number(e.target.value) })}
               />
-              <p className="text-xs text-muted-foreground">
-                Chat tertentu dapat meng-override nilai ini di halaman Whitelist.
-              </p>
+              <p className="text-xs text-muted-foreground">{t("privacy.globalRetentionHint")}</p>
             </div>
 
             <div className="flex items-center justify-between pt-2">
               <div>
-                <Label>Otomatis Whitelist Anggota Grup</Label>
-                <p className="text-xs text-muted-foreground">
-                  Saat mencentang grup di Whitelist, seluruh anggota grup otomatis ikut di-whitelist.
-                </p>
+                <Label>{t("privacy.autoWhitelistLabel")}</Label>
+                <p className="text-xs text-muted-foreground">{t("privacy.autoWhitelistDesc")}</p>
               </div>
               <Switch
                 checked={settings.auto_whitelist_group_members}
@@ -285,10 +291,8 @@ export function PrivacyPage() {
 
             <div className="flex items-center justify-between pt-2">
               <div>
-                <Label>Unduh Media Global (Gambar / Dokumen)</Label>
-                <p className="text-xs text-muted-foreground">
-                  Jika mati, hanya metadata filename/mimetype yang disimpan.
-                </p>
+                <Label>{t("privacy.downloadMediaLabel")}</Label>
+                <p className="text-xs text-muted-foreground">{t("privacy.downloadMediaDesc")}</p>
               </div>
               <Switch
                 checked={settings.download_media_global}
@@ -297,7 +301,7 @@ export function PrivacyPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label>Batas Ukuran File Media (MB)</Label>
+              <Label>{t("privacy.mediaMaxMbLabel")}</Label>
               <Input
                 type="number"
                 min={1}
@@ -309,8 +313,8 @@ export function PrivacyPage() {
 
             <div className="flex items-center justify-between pt-2">
               <div>
-                <Label>Aktifkan Audit Log MCP & API</Label>
-                <p className="text-xs text-muted-foreground">Mencatat endpoint & query tanpa isi pesan.</p>
+                <Label>{t("privacy.auditEnabledLabel")}</Label>
+                <p className="text-xs text-muted-foreground">{t("privacy.auditEnabledDesc")}</p>
               </div>
               <Switch
                 checked={settings.audit_enabled}
@@ -319,7 +323,7 @@ export function PrivacyPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label>Retensi Audit Log (hari)</Label>
+              <Label>{t("privacy.auditRetentionLabel")}</Label>
               <Input
                 type="number"
                 min={1}
@@ -333,7 +337,7 @@ export function PrivacyPage() {
             <div className="pt-2">
               <Button type="submit" disabled={saving} className="w-full">
                 <Save className="h-4 w-4" />
-                {saving ? "Menyimpan…" : "Simpan & Terapkan Live"}
+                {saving ? t("privacy.saving") : t("privacy.saveAndApply")}
               </Button>
             </div>
           </CardContent>
@@ -344,15 +348,13 @@ export function PrivacyPage() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
-            <FlaskConical className="h-4 w-4 text-primary" /> Live Redaction Preview
+            <FlaskConical className="h-4 w-4 text-primary" /> {t("privacy.testerTitle")}
           </CardTitle>
-          <CardDescription>
-            Uji teks contoh untuk melihat persis apa yang diterima AI setelah aturan di atas diterapkan.
-          </CardDescription>
+          <CardDescription>{t("privacy.testerDesc")}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2">
           <div className="space-y-1.5">
-            <Label>Teks Mentah (Raw Input)</Label>
+            <Label>{t("privacy.rawInputLabel")}</Label>
             <Textarea
               rows={5}
               value={sampleText}
@@ -361,8 +363,10 @@ export function PrivacyPage() {
           </div>
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <Label>Output untuk AI (Redacted)</Label>
-              {testResult?.changed && <Badge variant="success">Sensitive Data Masked</Badge>}
+              <Label>{t("privacy.redactedOutputLabel")}</Label>
+              {testResult?.changed && (
+                <Badge variant="success">{t("privacy.sensitiveMaskedBadge")}</Badge>
+              )}
             </div>
             <div className="min-h-[116px] rounded-md border bg-muted/50 p-3 text-sm whitespace-pre-wrap break-words">
               {testResult?.redacted ?? "…"}
@@ -375,32 +379,26 @@ export function PrivacyPage() {
       <Card id="danger-zone" className="border-destructive/40">
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2 text-destructive">
-            <AlertTriangle className="h-4 w-4" /> Manajemen Akun & Reset Database
+            <AlertTriangle className="h-4 w-4" /> {t("privacy.dangerZoneTitle")}
           </CardTitle>
-          <CardDescription>
-            Gunakan opsi ini jika ingin mengganti nomor WhatsApp tertaut, memperbaiki sesi rusak, atau mengosongkan database lokal.
-          </CardDescription>
+          <CardDescription>{t("privacy.dangerZoneDesc")}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-3">
           <div className="rounded-lg border p-4 flex flex-col justify-between gap-3">
             <div className="space-y-1">
-              <div className="font-medium text-sm">1. Reset Sesi WA Saja</div>
-              <p className="text-xs text-muted-foreground">
-                Menghapus <code>session.db</code> dan memunculkan QR baru. Semua pesan, whitelist, dan token MCP tetap aman.
-              </p>
+              <div className="font-medium text-sm">{t("privacy.resetSessionTitle")}</div>
+              <p className="text-xs text-muted-foreground">{t("privacy.resetSessionDesc")}</p>
             </div>
             <Button variant="outline" size="sm" disabled={resetBusy !== null} onClick={handleResetSession}>
               <RotateCcw className="h-3.5 w-3.5" />
-              {resetBusy === "session" ? "Memproses…" : "Reset Sesi WA"}
+              {resetBusy === "session" ? t("privacy.processing") : t("privacy.resetSessionBtn")}
             </Button>
           </div>
 
           <div className="rounded-lg border border-amber-500/40 p-4 flex flex-col justify-between gap-3">
             <div className="space-y-1">
-              <div className="font-medium text-sm">2. Ganti Akun WhatsApp</div>
-              <p className="text-xs text-muted-foreground">
-                Menghapus sesi WA, pesan, direktori chat, media, dan whitelist. Token MCP & aturan redaksi tetap disimpan.
-              </p>
+              <div className="font-medium text-sm">{t("privacy.switchAccountTitle")}</div>
+              <p className="text-xs text-muted-foreground">{t("privacy.switchAccountDesc")}</p>
             </div>
             <Button
               variant="outline"
@@ -410,16 +408,16 @@ export function PrivacyPage() {
               onClick={handleSwitchAccount}
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              {resetBusy === "account" ? "Membersihkan…" : "Ganti Akun WA"}
+              {resetBusy === "account" ? t("privacy.cleaning") : t("privacy.switchAccountBtn")}
             </Button>
           </div>
 
           <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 flex flex-col justify-between gap-3">
             <div className="space-y-1">
-              <div className="font-medium text-sm text-destructive">3. Factory Reset Total</div>
-              <p className="text-xs text-muted-foreground">
-                Menghapus permanen sesi WA, semua pesan, whitelist, audit log, dan seluruh token MCP.
-              </p>
+              <div className="font-medium text-sm text-destructive">
+                {t("privacy.factoryResetTitle")}
+              </div>
+              <p className="text-xs text-muted-foreground">{t("privacy.factoryResetDesc")}</p>
             </div>
             <Button
               variant="destructive"
@@ -427,7 +425,7 @@ export function PrivacyPage() {
               disabled={resetBusy !== null}
               onClick={() => setFactoryDialogOpen(true)}
             >
-              <Trash2 className="h-3.5 w-3.5" /> Hapus Semua Data
+              <Trash2 className="h-3.5 w-3.5" /> {t("privacy.factoryResetBtn")}
             </Button>
           </div>
         </CardContent>
@@ -436,15 +434,15 @@ export function PrivacyPage() {
       <Dialog open={factoryDialogOpen} onOpenChange={setFactoryDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="text-destructive">Konfirmasi Factory Reset Total</DialogTitle>
-            <DialogDescription>
-              Tindakan ini akan menghapus seluruh pesan, whitelist, media, token MCP, dan sesi WhatsApp secara permanen.
-            </DialogDescription>
+            <DialogTitle className="text-destructive">{t("privacy.factoryDialogTitle")}</DialogTitle>
+            <DialogDescription>{t("privacy.factoryDialogDesc")}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleFactoryReset} className="space-y-4">
             <div className="space-y-1.5">
               <Label>
-                Ketik <code>RESET</code> untuk melanjutkan
+                {t("privacy.typeResetBefore")}
+                <code>RESET</code>
+                {t("privacy.typeResetAfter")}
               </Label>
               <Input
                 placeholder="RESET"
@@ -455,10 +453,10 @@ export function PrivacyPage() {
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setFactoryDialogOpen(false)}>
-                Batal
+                {t("common.cancel")}
               </Button>
               <Button type="submit" variant="destructive" disabled={resetBusy !== null}>
-                {resetBusy === "all" ? "Menghapus…" : "Hapus Semua Permanen"}
+                {resetBusy === "all" ? t("privacy.deleting") : t("privacy.deleteAllPermanent")}
               </Button>
             </DialogFooter>
           </form>

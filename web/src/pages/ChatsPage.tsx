@@ -17,10 +17,11 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { AdminMessage, AdminSearchResult, api, ChatStats, DirectoryEntry, WAStatus } from "@/lib/api"
-import { cn, formatBytes, formatRelativeTime, formatUnixDate } from "@/lib/utils"
+import { cn, formatBytes, formatNumber, formatRelativeTime, formatUnixDate } from "@/lib/utils"
+import { useLanguage } from "@/components/LanguageProvider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import {
   Dialog,
   DialogContent,
@@ -45,6 +46,7 @@ interface ChatsPageProps {
 }
 
 export function ChatsPage({ waStatus }: ChatsPageProps) {
+  const { language, t } = useLanguage()
   const [searchParams, setSearchParams] = useSearchParams()
   const [tab, setTab] = useState<"viewer" | "search">("viewer")
   const [chats, setChats] = useState<DirectoryEntry[]>([])
@@ -116,7 +118,7 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
       }
       setHasMoreOlder(res.messages.length === 50)
     } catch (err: any) {
-      toast.error(err.message || "Gagal memuat pesan")
+      toast.error(err.message || t("chats.loadMsgsError"))
     } finally {
       setLoadingMsgs(false)
     }
@@ -172,7 +174,7 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
     if (!currentChatEntry) return
     try {
       await api.syncChat(currentChatEntry.jid, 10)
-      toast.success("Penarikan pesan lama dimulai di background")
+      toast.success(t("chats.syncOlderToast"))
     } catch (err: any) {
       toast.error(err.message)
     }
@@ -185,11 +187,11 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
       if (res.count > 0) {
         toast.success(
           onlyGaps
-            ? `Sync pesan terbaru dimulai untuk ${res.count} chat`
-            : `Sync All dimulai untuk ${res.count} chat whitelisted`
+            ? t("chats.syncRecentStartedToast", { count: res.count })
+            : t("chats.syncAllStartedToast", { count: res.count })
         )
       } else {
-        toast.info("Semua chat sudah tersinkron atau antrean sync sedang berjalan.")
+        toast.info(t("chats.alreadySyncedInfoToast"))
       }
     } catch (err: any) {
       toast.error(err.message)
@@ -228,14 +230,14 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
     (c) => Boolean(c.anchor_msg_id) || c.message_count > 0
   ).length
 
+  const viewModeLabel = aiView ? t("chats.redactedLabel") : t("chats.rawLabel")
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Chat Explorer & Search</h1>
-          <p className="text-sm text-muted-foreground">
-            Baca riwayat chat read-only, bandingkan AI View (ter-redaksi) vs Raw View, dan export arsip.
-          </p>
+          <h1 className="text-2xl font-bold tracking-tight">{t("chats.title")}</h1>
+          <p className="text-sm text-muted-foreground">{t("chats.subtitle")}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -245,7 +247,9 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
             ) : (
               <Eye className="h-4 w-4 text-amber-500" />
             )}
-            <span className="text-xs font-medium">{aiView ? "AI View (Redacted)" : "Raw View"}</span>
+            <span className="text-xs font-medium">
+              {aiView ? t("chats.aiViewRedacted") : t("chats.rawView")}
+            </span>
             <Switch checked={aiView} onCheckedChange={setAiView} />
           </div>
 
@@ -256,7 +260,7 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
               disabled={syncingAll || waStatus.state !== "connected"}
             >
               <History className="h-3.5 w-3.5" />
-              Sync Semua Terbaru ({gapCount})
+              {t("chats.syncAllRecent", { count: gapCount })}
             </Button>
           )}
 
@@ -267,34 +271,34 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
             disabled={syncingAll || waStatus.state !== "connected" || syncableCount === 0}
           >
             <History className="h-3.5 w-3.5" />
-            Sync All
+            {t("chats.syncAll")}
           </Button>
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="sm">
-                <Download className="h-3.5 w-3.5" /> Export All
+                <Download className="h-3.5 w-3.5" /> {t("chats.exportAll")}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem asChild>
                 <a href={api.exportUrl("*", "json", aiView)} download>
-                  JSON ({aiView ? "Redacted" : "Raw"})
+                  JSON ({viewModeLabel})
                 </a>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <a href={api.exportUrl("*", "md", aiView)} download>
-                  Markdown ({aiView ? "Redacted" : "Raw"})
+                  Markdown ({viewModeLabel})
                 </a>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <a href={api.exportUrl("*", "csv", aiView)} download>
-                  CSV ({aiView ? "Redacted" : "Raw"})
+                  CSV ({viewModeLabel})
                 </a>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <a href={api.exportUrl("*", "txt", aiView)} download>
-                  TXT ({aiView ? "Redacted" : "Raw"})
+                  TXT ({viewModeLabel})
                 </a>
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -304,8 +308,8 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as any)}>
         <TabsList>
-          <TabsTrigger value="viewer">Chat Viewer</TabsTrigger>
-          <TabsTrigger value="search">Global Search (FTS5)</TabsTrigger>
+          <TabsTrigger value="viewer">{t("chats.tabViewer")}</TabsTrigger>
+          <TabsTrigger value="search">{t("chats.tabSearch")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="viewer" className="mt-4">
@@ -316,7 +320,7 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                 <div className="relative">
                   <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                   <Input
-                    placeholder="Filter chat whitelisted…"
+                    placeholder={t("chats.filterWhitelistedPlaceholder")}
                     value={chatFilter}
                     onChange={(e) => setChatFilter(e.target.value)}
                     className="pl-8 h-9"
@@ -327,7 +331,7 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                 <div className="divide-y">
                   {visibleChats.length === 0 ? (
                     <div className="p-6 text-center text-xs text-muted-foreground">
-                      Belum ada chat whitelisted.
+                      {t("chats.noWhitelistedChats")}
                     </div>
                   ) : (
                     visibleChats.map((c) => {
@@ -345,18 +349,22 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-medium text-sm truncate">{label}</span>
                             <span className="text-[11px] text-muted-foreground shrink-0">
-                              {formatRelativeTime(c.newest_message_at || c.last_message_at)}
+                              {formatRelativeTime(c.newest_message_at || c.last_message_at, language)}
                             </span>
                           </div>
                           <div className="flex items-center justify-between mt-1 text-xs text-muted-foreground">
-                            <span>{c.is_group ? "Grup" : "DM"}</span>
+                            <span>{c.is_group ? t("chats.groupBadge") : t("chats.dmBadge")}</span>
                             <div className="flex items-center gap-1.5">
                               {c.has_recent_gap && (
                                 <Badge variant="warning" className="text-[10px] px-1.5 py-0">
-                                  Belum terbaru
+                                  {t("chats.notLatestBadge")}
                                 </Badge>
                               )}
-                              <span>{c.message_count.toLocaleString("id-ID")} pesan</span>
+                              <span>
+                                {t("chats.messagesCount", {
+                                  count: formatNumber(c.message_count, language),
+                                })}
+                              </span>
                             </div>
                           </div>
                         </button>
@@ -388,18 +396,18 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="all">Semua Tipe</SelectItem>
-                          <SelectItem value="text">Teks</SelectItem>
-                          <SelectItem value="image">Gambar</SelectItem>
-                          <SelectItem value="video">Video</SelectItem>
-                          <SelectItem value="document">Dokumen</SelectItem>
-                          <SelectItem value="audio">Audio</SelectItem>
-                          <SelectItem value="link">Ada Link</SelectItem>
+                          <SelectItem value="all">{t("chats.typeAll")}</SelectItem>
+                          <SelectItem value="text">{t("chats.typeText")}</SelectItem>
+                          <SelectItem value="image">{t("chats.typeImage")}</SelectItem>
+                          <SelectItem value="video">{t("chats.typeVideo")}</SelectItem>
+                          <SelectItem value="document">{t("chats.typeDocument")}</SelectItem>
+                          <SelectItem value="audio">{t("chats.typeAudio")}</SelectItem>
+                          <SelectItem value="link">{t("chats.typeLink")}</SelectItem>
                         </SelectContent>
                       </Select>
 
                       <Button variant="outline" size="sm" className="h-8 text-xs" onClick={handleOpenStats}>
-                        <BarChart3 className="h-3.5 w-3.5" /> Stats
+                        <BarChart3 className="h-3.5 w-3.5" /> {t("chats.statsBtn")}
                       </Button>
 
                       <Button
@@ -410,34 +418,36 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                         onClick={handleSyncOlder}
                       >
                         <History className="h-3.5 w-3.5" />
-                        {currentChatEntry?.has_recent_gap ? "Sync Terbaru" : "Sync Older"}
+                        {currentChatEntry?.has_recent_gap
+                          ? t("chats.syncRecent")
+                          : t("chats.syncOlder")}
                       </Button>
 
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button variant="outline" size="sm" className="h-8 text-xs">
-                            <Download className="h-3.5 w-3.5" /> Export
+                            <Download className="h-3.5 w-3.5" /> {t("chats.export")}
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem asChild>
                             <a href={api.exportUrl(selectedChat, "json", aiView)} download>
-                              JSON ({aiView ? "Redacted" : "Raw"})
+                              JSON ({viewModeLabel})
                             </a>
                           </DropdownMenuItem>
                           <DropdownMenuItem asChild>
                             <a href={api.exportUrl(selectedChat, "md", aiView)} download>
-                              Markdown ({aiView ? "Redacted" : "Raw"})
+                              Markdown ({viewModeLabel})
                             </a>
                           </DropdownMenuItem>
                           <DropdownMenuItem asChild>
                             <a href={api.exportUrl(selectedChat, "csv", aiView)} download>
-                              CSV ({aiView ? "Redacted" : "Raw"})
+                              CSV ({viewModeLabel})
                             </a>
                           </DropdownMenuItem>
                           <DropdownMenuItem asChild>
                             <a href={api.exportUrl(selectedChat, "txt", aiView)} download>
-                              TXT ({aiView ? "Redacted" : "Raw"})
+                              TXT ({viewModeLabel})
                             </a>
                           </DropdownMenuItem>
                         </DropdownMenuContent>
@@ -448,11 +458,16 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                   {currentChatEntry?.has_recent_gap && (
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-amber-500/10 px-4 py-2 text-xs">
                       <span className="text-amber-800 dark:text-amber-300">
-                        Pesan terbaru s.d.{" "}
+                        {t("chats.gapBannerBefore")}
                         <strong>
-                          {formatRelativeTime(currentChatEntry.last_message_at || currentChatEntry.anchor_ts)}
-                        </strong>{" "}
-                        belum ditarik ke database lokal. Klik <strong>Sync Terbaru</strong> untuk mengisi jeda tersebut.
+                          {formatRelativeTime(
+                            currentChatEntry.last_message_at || currentChatEntry.anchor_ts,
+                            language
+                          )}
+                        </strong>
+                        {t("chats.gapBannerMid")}
+                        <strong>{t("chats.gapBannerStrong")}</strong>
+                        {t("chats.gapBannerAfter")}
                       </span>
                       <Button
                         size="sm"
@@ -460,7 +475,7 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                         disabled={waStatus.state !== "connected"}
                         onClick={handleSyncOlder}
                       >
-                        <History className="h-3.5 w-3.5" /> Sync Terbaru
+                        <History className="h-3.5 w-3.5" /> {t("chats.syncRecent")}
                       </Button>
                     </div>
                   )}
@@ -475,16 +490,18 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                             disabled={loadingMsgs}
                             onClick={() => loadMessages(selectedChat, msgType, messages[0].ts)}
                           >
-                            Muat pesan lebih lama
+                            {t("chats.loadOlderMessages")}
                           </Button>
                         </div>
                       )}
 
                       {loadingMsgs && messages.length === 0 ? (
-                        <div className="py-12 text-center text-sm text-muted-foreground">Memuat pesan…</div>
+                        <div className="py-12 text-center text-sm text-muted-foreground">
+                          {t("chats.loadingMessages")}
+                        </div>
                       ) : messages.length === 0 ? (
                         <div className="py-12 text-center text-sm text-muted-foreground">
-                          Belum ada pesan yang sesuai filter di rentang retensi aktif.
+                          {t("chats.noMatchingMessages")}
                         </div>
                       ) : (
                         messages.map((m) => {
@@ -501,16 +518,18 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                             >
                               <div className="flex items-center justify-between gap-3 text-xs">
                                 <span className="font-semibold text-primary">
-                                  {m.from_me ? "Saya" : m.sender}
+                                  {m.from_me ? t("chats.meSender") : m.sender}
                                 </span>
                                 <div className="flex items-center gap-1.5 text-muted-foreground">
                                   {m.is_redacted && (
                                     <Badge variant="warning" className="text-[10px] py-0 px-1.5 gap-1">
                                       <ShieldAlert className="h-2.5 w-2.5" />
-                                      {aiView ? "Redacted for AI" : "Contains Redacted Data"}
+                                      {aiView
+                                        ? t("chats.redactedForAi")
+                                        : t("chats.containsRedactedData")}
                                     </Badge>
                                   )}
-                                  <span>{formatUnixDate(m.ts)}</span>
+                                  <span>{formatUnixDate(m.ts, language)}</span>
                                 </div>
                               </div>
 
@@ -531,7 +550,7 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                                       rel="noreferrer"
                                       className="text-primary hover:underline inline-flex items-center gap-0.5"
                                     >
-                                      Buka <ExternalLink className="h-3 w-3" />
+                                      {t("chats.openMedia")} <ExternalLink className="h-3 w-3" />
                                     </a>
                                   )}
                                 </div>
@@ -577,7 +596,7 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                 </>
               ) : (
                 <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
-                  Pilih chat whitelisted di sebelah kiri untuk membaca pesan.
+                  {t("chats.selectChatPrompt")}
                 </div>
               )}
             </Card>
@@ -591,7 +610,7 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                 <div className="relative flex-1">
                   <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                   <Input
-                    placeholder="Cari kata kunci di seluruh chat whitelisted (FTS5)…"
+                    placeholder={t("chats.searchPlaceholder")}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className="pl-8"
@@ -599,10 +618,10 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                 </div>
                 <Select value={searchChat} onValueChange={setSearchChat}>
                   <SelectTrigger className="w-full sm:w-48">
-                    <SelectValue placeholder="Semua chat" />
+                    <SelectValue placeholder={t("chats.allChatsOption")} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">Semua Chat</SelectItem>
+                    <SelectItem value="all">{t("chats.allChatsOption")}</SelectItem>
                     {chats.map((c) => (
                       <SelectItem key={c.jid} value={c.label || c.jid}>
                         {c.label || c.name}
@@ -615,15 +634,15 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">Semua Tipe</SelectItem>
-                    <SelectItem value="text">Teks</SelectItem>
-                    <SelectItem value="document">Dokumen</SelectItem>
-                    <SelectItem value="image">Gambar</SelectItem>
-                    <SelectItem value="link">Link</SelectItem>
+                    <SelectItem value="all">{t("chats.typeAll")}</SelectItem>
+                    <SelectItem value="text">{t("chats.typeText")}</SelectItem>
+                    <SelectItem value="document">{t("chats.typeDocument")}</SelectItem>
+                    <SelectItem value="image">{t("chats.typeImage")}</SelectItem>
+                    <SelectItem value="link">{t("chats.typeLink")}</SelectItem>
                   </SelectContent>
                 </Select>
                 <Button type="submit" disabled={searching}>
-                  {searching ? "Mencari…" : "Cari"}
+                  {searching ? t("chats.searching") : t("chats.searchBtn")}
                 </Button>
               </form>
             </CardContent>
@@ -636,11 +655,15 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-2">
                       <Badge variant="outline">{hit.chat}</Badge>
-                      <span className="font-semibold">{hit.from_me ? "Saya" : hit.sender}</span>
-                      {hit.is_redacted && <Badge variant="warning">Redacted</Badge>}
+                      <span className="font-semibold">
+                        {hit.from_me ? t("chats.meSender") : hit.sender}
+                      </span>
+                      {hit.is_redacted && (
+                        <Badge variant="warning">{t("chats.redactedLabel")}</Badge>
+                      )}
                     </div>
                     <div className="flex items-center gap-3 text-muted-foreground">
-                      <span>{formatUnixDate(hit.ts)}</span>
+                      <span>{formatUnixDate(hit.ts, language)}</span>
                       <Button
                         variant="link"
                         size="sm"
@@ -650,7 +673,7 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                           setTab("viewer")
                         }}
                       >
-                        Buka Chat →
+                        {t("chats.openChatBtn")}
                       </Button>
                     </div>
                   </div>
@@ -668,37 +691,51 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
       <Dialog open={statsOpen} onOpenChange={setStatsOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Statistik Chat: {selectedChat}</DialogTitle>
-            <DialogDescription>Ringkasan aktivitas pesan dalam jendela retensi aktif.</DialogDescription>
+            <DialogTitle>{t("chats.statsDialogTitle", { chat: selectedChat })}</DialogTitle>
+            <DialogDescription>{t("chats.statsDialogDesc")}</DialogDescription>
           </DialogHeader>
           {loadingStats ? (
-            <div className="py-8 text-center text-sm text-muted-foreground">Menghitung statistik…</div>
+            <div className="py-8 text-center text-sm text-muted-foreground">
+              {t("chats.calculatingStats")}
+            </div>
           ) : chatStats ? (
             <div className="space-y-5">
               <div className="grid grid-cols-3 gap-3">
                 <div className="rounded-lg border p-3">
-                  <div className="text-xs text-muted-foreground">Total Pesan</div>
-                  <div className="text-xl font-bold">{chatStats.total_messages.toLocaleString("id-ID")}</div>
+                  <div className="text-xs text-muted-foreground">{t("chats.totalMessages")}</div>
+                  <div className="text-xl font-bold">
+                    {formatNumber(chatStats.total_messages, language)}
+                  </div>
                 </div>
                 <div className="rounded-lg border p-3">
-                  <div className="text-xs text-muted-foreground">Pesan Tertua</div>
-                  <div className="text-xs font-medium mt-1">{formatUnixDate(chatStats.oldest_ts)}</div>
+                  <div className="text-xs text-muted-foreground">{t("chats.oldestMessage")}</div>
+                  <div className="text-xs font-medium mt-1">
+                    {formatUnixDate(chatStats.oldest_ts, language)}
+                  </div>
                 </div>
                 <div className="rounded-lg border p-3">
-                  <div className="text-xs text-muted-foreground">Pesan Terbaru</div>
-                  <div className="text-xs font-medium mt-1">{formatUnixDate(chatStats.newest_ts)}</div>
+                  <div className="text-xs text-muted-foreground">{t("chats.newestMessage")}</div>
+                  <div className="text-xs font-medium mt-1">
+                    {formatUnixDate(chatStats.newest_ts, language)}
+                  </div>
                 </div>
               </div>
 
               {chatStats.daily_counts.length > 0 && (
                 <div>
-                  <div className="text-xs font-medium mb-2">Aktivitas Harian (30 Hari Terakhir)</div>
+                  <div className="text-xs font-medium mb-2">{t("chats.dailyActivity30d")}</div>
                   <div className="h-44">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={chatStats.daily_counts}>
                         <XAxis dataKey="date" tick={{ fontSize: 10 }} />
                         <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
-                        <RechartsTooltip />
+                        <RechartsTooltip
+                          contentStyle={{
+                            backgroundColor: "hsl(var(--card))",
+                            borderColor: "hsl(var(--border))",
+                            borderRadius: "8px",
+                          }}
+                        />
                         <Bar dataKey="count" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
@@ -708,12 +745,12 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
 
               {chatStats.top_senders.length > 0 && (
                 <div>
-                  <div className="text-xs font-medium mb-2">Pengirim Paling Aktif</div>
+                  <div className="text-xs font-medium mb-2">{t("chats.topSenders")}</div>
                   <div className="space-y-1.5 max-h-40 overflow-y-auto">
                     {chatStats.top_senders.map((s) => (
                       <div key={s.sender} className="flex items-center justify-between text-xs border-b pb-1">
                         <span className="truncate">{s.sender}</span>
-                        <Badge variant="secondary">{s.count}</Badge>
+                        <Badge variant="secondary">{formatNumber(s.count, language)}</Badge>
                       </div>
                     ))}
                   </div>

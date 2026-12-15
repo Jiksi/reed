@@ -1,27 +1,54 @@
 import React, { useState } from "react"
-import { NavLink } from "react-router-dom"
+import { Link, useLocation } from "react-router-dom"
 import {
-  LayoutDashboard,
-  CheckSquare,
-  MessageSquareText,
-  KeyRound,
-  ShieldCheck,
   Activity,
+  Check,
+  CheckSquare,
+  Globe,
+  KeyRound,
+  LayoutDashboard,
+  Lock,
+  MessageSquareText,
+  Moon,
   Pause,
   Play,
-  Sun,
-  Moon,
   RefreshCw,
-  Menu,
-  X,
-  Lock,
+  ShieldCheck,
+  Sun,
 } from "lucide-react"
 import { toast } from "sonner"
 import { api, SyncJob, WAStatus } from "@/lib/api"
+import { TranslationKey } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
+import { useLanguage } from "@/components/LanguageProvider"
 import { useTheme } from "@/components/ThemeProvider"
-import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Separator } from "@/components/ui/separator"
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarRail,
+  SidebarTrigger,
+  useSidebar,
+} from "@/components/ui/sidebar"
 
 interface AppShellProps {
   waStatus: WAStatus
@@ -31,14 +58,130 @@ interface AppShellProps {
   children: React.ReactNode
 }
 
-const navItems = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
-  { to: "/ui/whitelist", label: "Whitelist & Sync", icon: CheckSquare },
-  { to: "/ui/chats", label: "Chat Explorer", icon: MessageSquareText },
-  { to: "/ui/mcp", label: "MCP & Tokens", icon: KeyRound },
-  { to: "/ui/privacy", label: "Privacy & Redaction", icon: ShieldCheck },
-  { to: "/ui/audit", label: "Audit Log", icon: Activity },
+interface NavItem {
+  to: string
+  labelKey: TranslationKey
+  icon: React.ComponentType<{ className?: string }>
+  end?: boolean
+  showSyncBadge?: boolean
+}
+
+const workspaceNavItems: NavItem[] = [
+  { to: "/", labelKey: "nav.dashboard", icon: LayoutDashboard, end: true },
+  {
+    to: "/ui/whitelist",
+    labelKey: "nav.whitelist",
+    icon: CheckSquare,
+    showSyncBadge: true,
+  },
+  { to: "/ui/chats", labelKey: "nav.chats", icon: MessageSquareText },
 ]
+
+const securityNavItems: NavItem[] = [
+  { to: "/ui/mcp", labelKey: "nav.mcp", icon: KeyRound },
+  { to: "/ui/privacy", labelKey: "nav.privacy", icon: ShieldCheck },
+  { to: "/ui/audit", labelKey: "nav.audit", icon: Activity },
+]
+
+function ReedSidebar({ activeJobsCount }: { activeJobsCount: number }) {
+  const { pathname } = useLocation()
+  const { setOpenMobile } = useSidebar()
+  const { t } = useLanguage()
+
+  const isRouteActive = (item: NavItem) =>
+    item.end ? pathname === item.to : pathname.startsWith(item.to)
+
+  const renderMenuItems = (items: NavItem[]) =>
+    items.map((item) => {
+      const label = t(item.labelKey)
+      const active = isRouteActive(item)
+      return (
+        <SidebarMenuItem key={item.to}>
+          <SidebarMenuButton
+            asChild
+            isActive={active}
+            tooltip={label}
+            className="data-[active=true]:bg-primary/15 data-[active=true]:text-primary"
+          >
+            <Link to={item.to} onClick={() => setOpenMobile(false)}>
+              <item.icon />
+              <span>{label}</span>
+            </Link>
+          </SidebarMenuButton>
+          {item.showSyncBadge && activeJobsCount > 0 && (
+            <SidebarMenuBadge className="bg-primary/15 text-primary">
+              {activeJobsCount}
+            </SidebarMenuBadge>
+          )}
+        </SidebarMenuItem>
+      )
+    })
+
+  return (
+    <Sidebar collapsible="icon">
+      <SidebarHeader className="border-b border-sidebar-border">
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton size="lg" asChild tooltip="reed">
+              <Link to="/" onClick={() => setOpenMobile(false)}>
+                <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold shrink-0">
+                  r
+                </div>
+                <div className="grid flex-1 text-left text-sm leading-tight">
+                  <span className="truncate font-semibold tracking-tight">reed</span>
+                  <span className="truncate text-[11px] text-muted-foreground flex items-center gap-1">
+                    <Lock className="h-3 w-3 shrink-0" />
+                    {t("nav.subtitle")}
+                  </span>
+                </div>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarHeader>
+
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupLabel>{t("nav.workspaceGroup")}</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>{renderMenuItems(workspaceNavItems)}</SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        <SidebarGroup>
+          <SidebarGroupLabel>{t("nav.securityGroup")}</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>{renderMenuItems(securityNavItems)}</SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
+
+      <SidebarFooter className="border-t border-sidebar-border">
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              size="sm"
+              tooltip={t("nav.readOnlyTitle")}
+              className="cursor-default hover:bg-transparent active:bg-transparent h-auto py-1.5"
+            >
+              <Lock className="text-primary shrink-0" />
+              <div className="grid flex-1 text-left text-xs leading-tight group-data-[collapsible=icon]:hidden">
+                <span className="font-medium text-foreground truncate">
+                  {t("nav.readOnlyTitle")}
+                </span>
+                <span className="text-[11px] text-muted-foreground truncate">
+                  {t("nav.readOnlyDesc")}
+                </span>
+              </div>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+
+      <SidebarRail />
+    </Sidebar>
+  )
+}
 
 export function AppShell({
   waStatus,
@@ -48,17 +191,17 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const { theme, toggleTheme } = useTheme()
+  const { language, setLanguage, t } = useLanguage()
   const [togglingPause, setTogglingPause] = useState(false)
-  const [mobileOpen, setMobileOpen] = useState(false)
 
   const handleTogglePause = async () => {
     setTogglingPause(true)
     try {
       const res = paused ? await api.resume() : await api.pause()
       onPausedChange(res.paused)
-      toast.success(res.paused ? "Service paused (AI & ingestion stopped)" : "Service resumed")
+      toast.success(res.paused ? t("header.pausedToast") : t("header.resumedToast"))
     } catch (err: any) {
-      toast.error(err.message || "Gagal mengubah status pause")
+      toast.error(err.message || t("header.pauseErrorToast"))
     } finally {
       setTogglingPause(false)
     }
@@ -67,141 +210,119 @@ export function AppShell({
   const waBadge = () => {
     switch (waStatus.state) {
       case "connected":
-        return <Badge variant="success">WA Connected</Badge>
+        return <Badge variant="success">{t("header.waConnected")}</Badge>
       case "qr_pending":
-        return <Badge variant="warning">Scan QR Needed</Badge>
+        return <Badge variant="warning">{t("header.waQrPending")}</Badge>
       case "connecting":
-        return <Badge variant="secondary">Connecting…</Badge>
+        return <Badge variant="secondary">{t("header.waConnecting")}</Badge>
       case "logged_out":
-        return <Badge variant="destructive">Logged Out</Badge>
+        return <Badge variant="destructive">{t("header.waLoggedOut")}</Badge>
       case "error":
-        return <Badge variant="destructive">WA Error</Badge>
+        return <Badge variant="destructive">{t("header.waError")}</Badge>
       default:
-        return <Badge variant="outline">Disconnected</Badge>
+        return <Badge variant="outline">{t("header.waDisconnected")}</Badge>
     }
   }
 
-  const sidebarContent = (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2.5 px-5 py-4 border-b">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold">
-          r
-        </div>
-        <div className="flex flex-col">
-          <span className="font-semibold tracking-tight leading-none">reed</span>
-          <span className="text-[11px] text-muted-foreground mt-1 flex items-center gap-1">
-            <Lock className="h-3 w-3" /> Read-Only WA MCP
-          </span>
-        </div>
-      </div>
-      <nav className="flex-1 space-y-1 p-3">
-        {navItems.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.end}
-            onClick={() => setMobileOpen(false)}
-            className={({ isActive }) =>
-              cn(
-                "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                isActive
-                  ? "bg-primary/15 text-primary"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
-              )
-            }
-          >
-            <item.icon className="h-4 w-4" />
-            {item.label}
-          </NavLink>
-        ))}
-      </nav>
-      <div className="border-t p-4 text-xs text-muted-foreground space-y-1">
-        <div className="font-medium text-foreground">Mode: Strictly Read-Only</div>
-        <div>Loopback 127.0.0.1 only · No send/reply code</div>
-      </div>
-    </div>
-  )
-
   return (
-    <div className="flex min-h-screen bg-background">
-      {/* Desktop sidebar */}
-      <aside className="hidden w-60 shrink-0 border-r bg-card md:block">{sidebarContent}</aside>
+    <SidebarProvider>
+      <ReedSidebar activeJobsCount={activeJobs.length} />
 
-      {/* Mobile drawer */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex md:hidden">
-          <div className="fixed inset-0 bg-black/60" onClick={() => setMobileOpen(false)} />
-          <aside className="relative z-10 w-64 bg-card border-r h-full">
-            <button
-              onClick={() => setMobileOpen(false)}
-              className="absolute right-3 top-4 p-1 text-muted-foreground"
-            >
-              <X className="h-4 w-4" />
-            </button>
-            {sidebarContent}
-          </aside>
-        </div>
-      )}
-
-      <div className="flex flex-1 flex-col min-w-0">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b bg-background/95 px-4 backdrop-blur md:px-6">
-          <div className="flex items-center gap-2.5">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="md:hidden"
-              onClick={() => setMobileOpen(true)}
-            >
-              <Menu className="h-5 w-5" />
-            </Button>
+      <SidebarInset>
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b bg-background/95 px-4 backdrop-blur md:px-6">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <SidebarTrigger className="-ml-1" />
+            <Separator orientation="vertical" className="h-4" />
             {waBadge()}
             {waStatus.phone && (
-              <span className="hidden text-xs text-muted-foreground sm:inline">
+              <span className="hidden text-xs text-muted-foreground sm:inline truncate">
                 +{waStatus.phone} {waStatus.push_name ? `(${waStatus.push_name})` : ""}
               </span>
             )}
             {activeJobs.length > 0 && (
               <Badge variant="secondary" className="gap-1">
                 <RefreshCw className="h-3 w-3 animate-spin" />
-                Syncing ({activeJobs.length})
+                {t("header.syncing", { count: activeJobs.length })}
               </Badge>
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <Button
               variant={paused ? "default" : "outline"}
               size="sm"
               disabled={togglingPause}
               onClick={handleTogglePause}
               className={cn(
-                !paused && "border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
+                !paused &&
+                  "border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
               )}
             >
               {paused ? (
                 <>
-                  <Play className="h-3.5 w-3.5" /> Resume Service
+                  <Play className="h-3.5 w-3.5" /> {t("header.resumeService")}
                 </>
               ) : (
                 <>
-                  <Pause className="h-3.5 w-3.5" /> Pause Kill-Switch
+                  <Pause className="h-3.5 w-3.5" /> {t("header.pauseKillSwitch")}
                 </>
               )}
             </Button>
-            <Button variant="ghost" size="icon" onClick={toggleTheme} title="Toggle theme">
-              {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 gap-1.5 px-2 text-xs font-medium"
+                  title={t("nav.switchLanguage")}
+                >
+                  <Globe className="h-4 w-4" />
+                  <span className="uppercase">{language}</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  onClick={() => setLanguage("id")}
+                  className="justify-between gap-4"
+                >
+                  <span>{t("nav.langIndonesian")}</span>
+                  {language === "id" && <Check className="h-3.5 w-3.5 text-primary" />}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => setLanguage("en")}
+                  className="justify-between gap-4"
+                >
+                  <span>{t("nav.langEnglish")}</span>
+                  {language === "en" && <Check className="h-3.5 w-3.5 text-primary" />}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              onClick={toggleTheme}
+              title={t("nav.toggleTheme")}
+            >
+              {theme === "dark" ? (
+                <Sun className="h-4 w-4" />
+              ) : (
+                <Moon className="h-4 w-4" />
+              )}
             </Button>
           </div>
         </header>
 
         {paused && (
           <div className="border-b bg-amber-500/15 px-4 py-2 text-xs font-medium text-amber-800 dark:text-amber-200 md:px-6">
-            Service sedang dalam mode PAUSE — ingestion pesan baru dan seluruh endpoint AI/MCP dinonaktifkan (HTTP 503).
+            {t("header.pausedBanner")}
           </div>
         )}
 
-        <main className="flex-1 p-4 md:p-6 max-w-7xl w-full mx-auto">{children}</main>
-      </div>
-    </div>
+        <div className="flex-1 p-4 md:p-6 max-w-7xl w-full mx-auto">{children}</div>
+      </SidebarInset>
+    </SidebarProvider>
   )
 }

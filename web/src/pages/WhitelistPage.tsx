@@ -16,7 +16,8 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { AppSettings, api, DirectoryEntry, SyncJob, WAStatus } from "@/lib/api"
-import { formatRelativeTime, formatUnixDate } from "@/lib/utils"
+import { formatNumber, formatRelativeTime, formatUnixDate } from "@/lib/utils"
+import { useLanguage } from "@/components/LanguageProvider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -50,6 +51,7 @@ interface WhitelistPageProps {
 }
 
 export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPageProps) {
+  const { language, t } = useLanguage()
   const [entries, setEntries] = useState<DirectoryEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [query, setQuery] = useState("")
@@ -78,7 +80,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
       onJobsUpdated(jobsRes.jobs)
       setSettings(settingsRes)
     } catch (err: any) {
-      toast.error(err.message || "Gagal memuat direktori chat")
+      toast.error(err.message || t("whitelist.loadError"))
     } finally {
       setLoading(false)
     }
@@ -147,7 +149,12 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
     try {
       const res = await api.updateWhitelist([next])
       if ((res.added_members ?? 0) > 0) {
-        toast.success(`"${next.label}" + ${res.added_members} anggota grup masuk whitelist`)
+        toast.success(
+          t("whitelist.groupAddedToast", {
+            label: next.label,
+            count: res.added_members ?? 0,
+          })
+        )
         await loadDirectory()
         return
       }
@@ -166,8 +173,8 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
       )
       toast.success(
         next.whitelisted
-          ? `"${next.label}" aktif di whitelist`
-          : `"${entry.label || entry.name}" dihapus dari whitelist`
+          ? t("whitelist.addedToast", { label: next.label })
+          : t("whitelist.removedToast", { label: entry.label || entry.name })
       )
     } catch (err: any) {
       toast.error(err.message)
@@ -181,9 +188,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
     try {
       await api.updateSettings(next)
       toast.success(
-        checked
-          ? "Auto-whitelist anggota grup diaktifkan"
-          : "Auto-whitelist anggota grup dimatikan"
+        checked ? t("whitelist.autoMembersOnToast") : t("whitelist.autoMembersOffToast")
       )
     } catch (err: any) {
       toast.error(err.message)
@@ -195,7 +200,11 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
     try {
       const res = await api.whitelistGroupMembers(entry.jid)
       toast.success(
-        `${res.added_members} anggota baru dari "${entry.label || entry.name}" ditambahkan (total ${res.total_members} anggota)`
+        t("whitelist.groupMembersAddedToast", {
+          added: res.added_members,
+          label: entry.label || entry.name,
+          total: res.total_members,
+        })
       )
       await loadDirectory()
     } catch (err: any) {
@@ -207,7 +216,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
     setRefreshingDir(true)
     try {
       const res = await api.waRefreshDirectory()
-      toast.success(`${res.updated} chat/grup diperbarui dari WhatsApp`)
+      toast.success(t("whitelist.refreshDirToast", { count: res.updated }))
       await loadDirectory()
     } catch (err: any) {
       toast.error(err.message)
@@ -220,7 +229,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
     try {
       const job = await api.syncChat(entry.jid, Number(chunksPerSync))
       onJobsUpdated([job, ...syncJobs])
-      toast.success(`Menarik old chat untuk "${entry.label || entry.name}"…`)
+      toast.success(t("whitelist.syncChatToast", { label: entry.label || entry.name }))
     } catch (err: any) {
       toast.error(err.message)
     }
@@ -234,14 +243,12 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
         onJobsUpdated([...res.jobs, ...syncJobs])
         toast.success(
           onlyGaps
-            ? `Sync pesan terbaru dimulai untuk ${res.count} chat`
-            : `Sync All dimulai untuk ${res.count} chat whitelisted`
+            ? t("whitelist.syncRecentStartedToast", { count: res.count })
+            : t("whitelist.syncAllStartedToast", { count: res.count })
         )
       } else {
         toast.info(
-          onlyGaps
-            ? "Tidak ada chat dengan jeda pesan terbaru (atau masih sedang berjalan)."
-            : "Semua chat sudah tersinkron atau antrean sync sedang berjalan."
+          onlyGaps ? t("whitelist.noGapInfoToast") : t("whitelist.alreadySyncedInfoToast")
         )
       }
     } catch (err: any) {
@@ -254,14 +261,17 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
   const handlePurge = async (entry: DirectoryEntry) => {
     if (
       !confirm(
-        `Hapus permanen semua pesan yang tersimpan untuk "${entry.label || entry.name}" (${entry.message_count} pesan)?`
+        t("whitelist.purgeConfirm", {
+          label: entry.label || entry.name,
+          count: entry.message_count,
+        })
       )
     ) {
       return
     }
     try {
       const res = await api.purgeChat(entry.jid)
-      toast.success(`Berhasil menghapus ${res.deleted} pesan`)
+      toast.success(t("whitelist.purgeSuccess", { count: res.deleted }))
       loadDirectory()
     } catch (err: any) {
       toast.error(err.message)
@@ -271,7 +281,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
   const handleImportSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!importFile || !importJID.trim()) {
-      toast.error("Pilih file .txt/.zip dan chat target")
+      toast.error(t("whitelist.importValidationError"))
       return
     }
     setImporting(true)
@@ -283,7 +293,10 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
         true
       )
       toast.success(
-        `Import selesai: ${res.inserted_count} pesan baru ditambahkan (${res.skipped_duplicates} duplikat dilewati)`
+        t("whitelist.importSuccessToast", {
+          inserted: res.inserted_count,
+          skipped: res.skipped_duplicates,
+        })
       )
       setImportOpen(false)
       setImportFile(null)
@@ -305,25 +318,33 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
     <div className="space-y-6">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Whitelist & Old Chat Sync</h1>
-          <p className="text-sm text-muted-foreground">
-            Centang kontak atau grup yang boleh dibaca AI. Perubahan langsung aktif tanpa restart.
-          </p>
+          <h1 className="text-2xl font-bold tracking-tight">{t("whitelist.title")}</h1>
+          <p className="text-sm text-muted-foreground">{t("whitelist.subtitle")}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5">
-            <span className="text-xs text-muted-foreground">Kedalaman sync:</span>
+            <span className="text-xs text-muted-foreground">{t("whitelist.syncDepth")}</span>
             <Select value={chunksPerSync} onValueChange={setChunksPerSync}>
               <SelectTrigger className="h-8 w-[140px] text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="5">5 chunks (~250)</SelectItem>
-                <SelectItem value="10">10 chunks (~500)</SelectItem>
-                <SelectItem value="25">25 chunks (~1.2k)</SelectItem>
-                <SelectItem value="50">50 chunks (~2.5k)</SelectItem>
-                <SelectItem value="100">100 chunks (~5k)</SelectItem>
+                <SelectItem value="5">
+                  {t("whitelist.chunksOption", { chunks: 5, approx: "250" })}
+                </SelectItem>
+                <SelectItem value="10">
+                  {t("whitelist.chunksOption", { chunks: 10, approx: "500" })}
+                </SelectItem>
+                <SelectItem value="25">
+                  {t("whitelist.chunksOption", { chunks: 25, approx: "1.2k" })}
+                </SelectItem>
+                <SelectItem value="50">
+                  {t("whitelist.chunksOption", { chunks: 50, approx: "2.5k" })}
+                </SelectItem>
+                <SelectItem value="100">
+                  {t("whitelist.chunksOption", { chunks: 100, approx: "5k" })}
+                </SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -335,12 +356,12 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
             disabled={refreshingDir || waStatus.state !== "connected"}
           >
             <RefreshCw className={`h-3.5 w-3.5 ${refreshingDir ? "animate-spin" : ""}`} />
-            Refresh WA
+            {t("whitelist.refreshWa")}
           </Button>
 
           <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
             <Upload className="h-3.5 w-3.5" />
-            Import .txt / .zip
+            {t("whitelist.importExport")}
           </Button>
 
           {gapCount > 0 && (
@@ -350,7 +371,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
               disabled={syncingAll || waStatus.state !== "connected"}
             >
               <History className="h-3.5 w-3.5" />
-              Sync Semua Terbaru ({gapCount})
+              {t("whitelist.syncAllRecent", { count: gapCount })}
             </Button>
           )}
 
@@ -361,7 +382,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
             disabled={syncingAll || waStatus.state !== "connected" || syncableCount === 0}
           >
             <History className="h-3.5 w-3.5" />
-            Sync All ({syncableCount})
+            {t("whitelist.syncAll", { count: syncableCount })}
           </Button>
         </div>
       </div>
@@ -370,10 +391,22 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <Tabs value={filterTab} onValueChange={(v) => setFilterTab(v as any)}>
           <TabsList>
-            <TabsTrigger value="all">Semua ({entries.length})</TabsTrigger>
-            <TabsTrigger value="whitelisted">Whitelist ({whitelistedCount})</TabsTrigger>
-            <TabsTrigger value="group">Grup ({entries.filter((e) => e.is_group).length})</TabsTrigger>
-            <TabsTrigger value="dm">DM ({entries.filter((e) => !e.is_group).length})</TabsTrigger>
+            <TabsTrigger value="all">
+              {t("whitelist.tabAll", { count: entries.length })}
+            </TabsTrigger>
+            <TabsTrigger value="whitelisted">
+              {t("whitelist.tabWhitelisted", { count: whitelistedCount })}
+            </TabsTrigger>
+            <TabsTrigger value="group">
+              {t("whitelist.tabGroups", {
+                count: entries.filter((e) => e.is_group).length,
+              })}
+            </TabsTrigger>
+            <TabsTrigger value="dm">
+              {t("whitelist.tabDms", {
+                count: entries.filter((e) => !e.is_group).length,
+              })}
+            </TabsTrigger>
           </TabsList>
         </Tabs>
 
@@ -384,14 +417,14 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                 checked={settings.auto_whitelist_group_members}
                 onCheckedChange={handleToggleAutoGroupMembers}
               />
-              <span>Auto-whitelist anggota grup</span>
+              <span>{t("whitelist.autoWhitelistMembers")}</span>
             </label>
           )}
 
           <div className="relative w-full sm:w-72">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Cari nama, label, nomor, JID…"
+              placeholder={t("whitelist.searchPlaceholder")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="pl-8"
@@ -407,26 +440,28 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b bg-muted/40 text-left text-xs font-medium text-muted-foreground">
-                  <th className="p-3 w-12 text-center">Allow</th>
-                  <th className="p-3">Chat / Grup</th>
-                  <th className="p-3 min-w-[180px]">Label AI</th>
-                  <th className="p-3">Pesan Tersimpan</th>
-                  <th className="p-3">Retensi</th>
-                  <th className="p-3 text-center">Media</th>
-                  <th className="p-3 text-right">Aksi & Sync</th>
+                  <th className="p-3 w-12 text-center">{t("whitelist.colAllow")}</th>
+                  <th className="p-3">{t("whitelist.colChatGroup")}</th>
+                  <th className="p-3 min-w-[180px]">{t("whitelist.colAiLabel")}</th>
+                  <th className="p-3">{t("whitelist.colStoredMessages")}</th>
+                  <th className="p-3">{t("whitelist.colRetention")}</th>
+                  <th className="p-3 text-center">{t("whitelist.colMedia")}</th>
+                  <th className="p-3 text-right">{t("whitelist.colActionsSync")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
                 {loading ? (
                   <tr>
                     <td colSpan={7} className="p-8 text-center text-muted-foreground">
-                      Memuat daftar chat…
+                      {t("whitelist.loadingChats")}
                     </td>
                   </tr>
                 ) : filtered.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="p-8 text-center text-muted-foreground">
-                      Tidak ada chat yang cocok. Klik <strong>Refresh WA</strong> saat terhubung untuk mengambil daftar grup & kontak.
+                      {t("whitelist.emptyChatsBefore")}
+                      <strong>{t("whitelist.emptyChatsStrong")}</strong>
+                      {t("whitelist.emptyChatsAfter")}
                     </td>
                   </tr>
                 ) : (
@@ -483,35 +518,45 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                               }}
                               onKeyDown={(e) => {
                                 if (e.key === "Enter") {
-                                  (e.target as HTMLInputElement).blur()
+                                  ;(e.target as HTMLInputElement).blur()
                                 }
                               }}
                               className="h-8 text-xs"
                             />
                           ) : (
-                            <span className="text-xs text-muted-foreground">Belum diizinkan</span>
+                            <span className="text-xs text-muted-foreground">
+                              {t("whitelist.notAllowed")}
+                            </span>
                           )}
                         </td>
 
                         <td className="p-3">
                           <div className="flex flex-col gap-0.5">
                             <span className="font-medium">
-                              {entry.message_count.toLocaleString("id-ID")} pesan
+                              {t("whitelist.messagesCount", {
+                                count: formatNumber(entry.message_count, language),
+                              })}
                             </span>
                             <span className="text-[11px] text-muted-foreground">
                               {entry.oldest_message_at
-                                ? `Tertua: ${formatRelativeTime(entry.oldest_message_at)}${
+                                ? `${t("whitelist.oldestPrefix", {
+                                    time: formatRelativeTime(entry.oldest_message_at, language),
+                                  })}${
                                     entry.newest_message_at
-                                      ? ` · Terbaru: ${formatRelativeTime(entry.newest_message_at)}`
+                                      ? t("whitelist.newestPrefix", {
+                                          time: formatRelativeTime(entry.newest_message_at, language),
+                                        })
                                       : ""
                                   }`
                                 : entry.last_message_at
-                                ? `Aktif: ${formatRelativeTime(entry.last_message_at)}`
-                                : "Belum ada pesan"}
+                                ? t("whitelist.activePrefix", {
+                                    time: formatRelativeTime(entry.last_message_at, language),
+                                  })
+                                : t("whitelist.noMessages")}
                             </span>
                             {entry.whitelisted && entry.has_recent_gap && (
                               <Badge variant="warning" className="w-fit text-[10px] px-1.5 py-0 mt-0.5">
-                                Ada pesan terbaru belum ditarik
+                                {t("whitelist.recentGapBadge")}
                               </Badge>
                             )}
                           </div>
@@ -527,12 +572,22 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="0">Ikuti Global</SelectItem>
-                                <SelectItem value="30">30 Hari</SelectItem>
-                                <SelectItem value="90">90 Hari</SelectItem>
-                                <SelectItem value="180">180 Hari</SelectItem>
-                                <SelectItem value="365">365 Hari</SelectItem>
-                                <SelectItem value="-1">Permanen</SelectItem>
+                                <SelectItem value="0">{t("whitelist.retentionGlobal")}</SelectItem>
+                                <SelectItem value="30">
+                                  {t("whitelist.retentionDays", { days: 30 })}
+                                </SelectItem>
+                                <SelectItem value="90">
+                                  {t("whitelist.retentionDays", { days: 90 })}
+                                </SelectItem>
+                                <SelectItem value="180">
+                                  {t("whitelist.retentionDays", { days: 180 })}
+                                </SelectItem>
+                                <SelectItem value="365">
+                                  {t("whitelist.retentionDays", { days: 365 })}
+                                </SelectItem>
+                                <SelectItem value="-1">
+                                  {t("whitelist.retentionPermanent")}
+                                </SelectItem>
                               </SelectContent>
                             </Select>
                           ) : (
@@ -545,7 +600,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                             <Switch
                               checked={entry.download_media}
                               onCheckedChange={(v) => updateRow(entry, { download_media: v })}
-                              title="Simpan lampiran media secara lokal"
+                              title={t("whitelist.mediaTooltip")}
                             />
                           ) : (
                             <span className="text-xs text-muted-foreground">—</span>
@@ -568,7 +623,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                                   size="icon"
                                   className="h-7 w-7 text-destructive"
                                   onClick={() => api.cancelSyncJob(activeJob.id)}
-                                  title="Batalkan sync"
+                                  title={t("whitelist.cancelSyncTooltip")}
                                 >
                                   <XCircle className="h-4 w-4" />
                                 </Button>
@@ -583,7 +638,9 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                                   onClick={() => handleSyncChat(entry)}
                                 >
                                   <History className="h-3.5 w-3.5" />
-                                  {entry.has_recent_gap ? "Sync Terbaru" : "Sync Old"}
+                                  {entry.has_recent_gap
+                                    ? t("whitelist.syncRecent")
+                                    : t("whitelist.syncOld")}
                                 </Button>
                               )
                             )}
@@ -597,14 +654,18 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                               <DropdownMenuContent align="end">
                                 {entry.is_group && (
                                   <DropdownMenuItem onClick={() => handleWhitelistGroupMembers(entry)}>
-                                    <Users className="h-3.5 w-3.5" /> Whitelist Semua Anggota Grup
+                                    <Users className="h-3.5 w-3.5" />{" "}
+                                    {t("whitelist.menuWhitelistGroupMembers")}
                                   </DropdownMenuItem>
                                 )}
                                 {entry.whitelisted && (
                                   <>
                                     <DropdownMenuItem asChild>
-                                      <Link to={`/ui/chats?chat=${encodeURIComponent(entry.label || entry.jid)}`}>
-                                        <ExternalLink className="h-3.5 w-3.5" /> Buka di Chat Explorer
+                                      <Link
+                                        to={`/ui/chats?chat=${encodeURIComponent(entry.label || entry.jid)}`}
+                                      >
+                                        <ExternalLink className="h-3.5 w-3.5" />{" "}
+                                        {t("whitelist.menuOpenInExplorer")}
                                       </Link>
                                     </DropdownMenuItem>
                                     <DropdownMenuItem
@@ -614,22 +675,26 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                                         setImportOpen(true)
                                       }}
                                     >
-                                      <FileArchive className="h-3.5 w-3.5" /> Import Export WA ke Chat Ini
+                                      <FileArchive className="h-3.5 w-3.5" />{" "}
+                                      {t("whitelist.menuImportToChat")}
                                     </DropdownMenuItem>
                                     <DropdownMenuSeparator />
                                     <DropdownMenuItem asChild>
                                       <a href={api.exportUrl(entry.jid, "json", true)} download>
-                                        <Download className="h-3.5 w-3.5" /> Export JSON (Redacted)
+                                        <Download className="h-3.5 w-3.5" />{" "}
+                                        {t("whitelist.menuExportJsonRedacted")}
                                       </a>
                                     </DropdownMenuItem>
                                     <DropdownMenuItem asChild>
                                       <a href={api.exportUrl(entry.jid, "md", false)} download>
-                                        <Download className="h-3.5 w-3.5" /> Export Markdown (Raw)
+                                        <Download className="h-3.5 w-3.5" />{" "}
+                                        {t("whitelist.menuExportMdRaw")}
                                       </a>
                                     </DropdownMenuItem>
                                     <DropdownMenuItem asChild>
                                       <a href={api.exportUrl(entry.jid, "csv", true)} download>
-                                        <Download className="h-3.5 w-3.5" /> Export CSV
+                                        <Download className="h-3.5 w-3.5" />{" "}
+                                        {t("whitelist.menuExportCsv")}
                                       </a>
                                     </DropdownMenuItem>
                                     <DropdownMenuSeparator />
@@ -639,7 +704,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                                   className="text-destructive focus:text-destructive"
                                   onClick={() => handlePurge(entry)}
                                 >
-                                  <Trash2 className="h-3.5 w-3.5" /> Purge Semua Pesan
+                                  <Trash2 className="h-3.5 w-3.5" /> {t("whitelist.menuPurgeAll")}
                                 </DropdownMenuItem>
                               </DropdownMenuContent>
                             </DropdownMenu>
@@ -659,8 +724,8 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
       {syncJobs.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Sync Queue & Riwayat</CardTitle>
-            <CardDescription>Status penarikan pesan lama via WhatsApp On-Demand History Sync.</CardDescription>
+            <CardTitle className="text-base">{t("whitelist.syncQueueTitle")}</CardTitle>
+            <CardDescription>{t("whitelist.syncQueueDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
             {syncJobs.slice(0, 10).map((job) => (
@@ -680,16 +745,25 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                         : "secondary"
                     }
                   >
-                    {job.status}
+                    {t(`syncStatus.${job.status}` as any)}
                   </Badge>
                   <span className="font-medium">{job.chat_label || job.chat_jid}</span>
                 </div>
                 <div className="flex items-center gap-3 text-muted-foreground">
-                  <span>+{job.messages_added} pesan</span>
+                  <span>{t("dashboard.messagesAdded", { count: job.messages_added })}</span>
                   <span>
-                    {job.completed_chunks}/{job.requested_chunks} chunks
+                    {t("dashboard.chunkProgress", {
+                      completed: job.completed_chunks,
+                      requested: job.requested_chunks,
+                    })}
                   </span>
-                  {job.oldest_ts ? <span>Tertua: {formatUnixDate(job.oldest_ts)}</span> : null}
+                  {job.oldest_ts ? (
+                    <span>
+                      {t("dashboard.oldestLabel", {
+                        date: formatUnixDate(job.oldest_ts, language),
+                      })}
+                    </span>
+                  ) : null}
                   {job.error_msg && <span className="text-destructive">{job.error_msg}</span>}
                 </div>
               </div>
@@ -702,14 +776,12 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
       <Dialog open={importOpen} onOpenChange={setImportOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Import WhatsApp Export (.txt / .zip)</DialogTitle>
-            <DialogDescription>
-              Fallback untuk arsip lama bertahun-tahun lalu yang sudah tidak dikirim WhatsApp ke linked device.
-            </DialogDescription>
+            <DialogTitle>{t("whitelist.importDialogTitle")}</DialogTitle>
+            <DialogDescription>{t("whitelist.importDialogDesc")}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleImportSubmit} className="space-y-4">
             <div className="space-y-1.5">
-              <Label>Pilih Chat Target (atau ketik JID)</Label>
+              <Label>{t("whitelist.importTargetLabel")}</Label>
               <Select
                 value={entries.some((e) => e.jid === importJID) ? importJID : ""}
                 onValueChange={(jid) => {
@@ -719,7 +791,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                 }}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Pilih dari daftar chat…" />
+                  <SelectValue placeholder={t("whitelist.importSelectPlaceholder")} />
                 </SelectTrigger>
                 <SelectContent>
                   {entries.map((e) => (
@@ -730,7 +802,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                 </SelectContent>
               </Select>
               <Input
-                placeholder="Atau ketik JID manual, mis: 628123456789@s.whatsapp.net"
+                placeholder={t("whitelist.importManualPlaceholder")}
                 value={importJID}
                 onChange={(e) => setImportJID(e.target.value)}
                 required
@@ -738,16 +810,16 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
             </div>
 
             <div className="space-y-1.5">
-              <Label>Label Chat</Label>
+              <Label>{t("whitelist.importChatLabel")}</Label>
               <Input
-                placeholder="Nama chat untuk AI"
+                placeholder={t("whitelist.importChatLabelPlaceholder")}
                 value={importLabel}
                 onChange={(e) => setImportLabel(e.target.value)}
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label>File Export WhatsApp (.txt atau .zip)</Label>
+              <Label>{t("whitelist.importFileLabel")}</Label>
               <Input
                 type="file"
                 accept=".txt,.zip"
@@ -758,10 +830,10 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setImportOpen(false)}>
-                Batal
+                {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={importing}>
-                {importing ? "Mengimport…" : "Import & Masukkan Whitelist"}
+                {importing ? t("whitelist.importSubmitting") : t("whitelist.importSubmit")}
               </Button>
             </DialogFooter>
           </form>

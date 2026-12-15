@@ -3,13 +3,15 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip as RechartsT
 import { Activity, RefreshCw, Search } from "lucide-react"
 import { toast } from "sonner"
 import { api, AuditEntry, AuditSummary } from "@/lib/api"
-import { formatUnixDate } from "@/lib/utils"
+import { formatNumber, formatUnixDate } from "@/lib/utils"
+import { useLanguage } from "@/components/LanguageProvider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 
 export function AuditPage() {
+  const { language, t } = useLanguage()
   const [entries, setEntries] = useState<AuditEntry[]>([])
   const [total, setTotal] = useState(0)
   const [summary, setSummary] = useState<AuditSummary | null>(null)
@@ -53,13 +55,12 @@ export function AuditPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Audit Log & Analytics</h1>
-          <p className="text-sm text-muted-foreground">
-            Jejak akses MCP & REST API. Isi pesan WhatsApp tidak pernah dicatat di audit log.
-          </p>
+          <h1 className="text-2xl font-bold tracking-tight">{t("audit.title")}</h1>
+          <p className="text-sm text-muted-foreground">{t("audit.subtitle")}</p>
         </div>
         <Button variant="outline" size="sm" onClick={() => load(offset)} disabled={loading}>
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />{" "}
+          {t("common.refresh")}
         </Button>
       </div>
 
@@ -67,7 +68,7 @@ export function AuditPage() {
       <div className="grid gap-6 lg:grid-cols-12">
         <Card className="lg:col-span-8">
           <CardHeader>
-            <CardTitle className="text-base">Volume Panggilan Harian (14 Hari)</CardTitle>
+            <CardTitle className="text-base">{t("audit.dailyVolumeTitle")}</CardTitle>
           </CardHeader>
           <CardContent className="h-56">
             {summary && summary.daily.length > 0 ? (
@@ -88,7 +89,7 @@ export function AuditPage() {
               </ResponsiveContainer>
             ) : (
               <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                Belum ada data aktivitas.
+                {t("audit.noActivityData")}
               </div>
             )}
           </CardContent>
@@ -96,19 +97,23 @@ export function AuditPage() {
 
         <Card className="lg:col-span-4">
           <CardHeader>
-            <CardTitle className="text-base">Top Tools / Endpoints</CardTitle>
-            <CardDescription>Total 24 jam terakhir: {summary?.last_24h ?? 0}</CardDescription>
+            <CardTitle className="text-base">{t("audit.topEndpointsTitle")}</CardTitle>
+            <CardDescription>
+              {t("audit.last24hTotal", {
+                count: formatNumber(summary?.last_24h ?? 0, language),
+              })}
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
             {summary?.top_endpoints.length ? (
               summary.top_endpoints.map((ep) => (
                 <div key={ep.endpoint} className="flex items-center justify-between text-xs border-b pb-1.5">
                   <span className="font-mono truncate">{ep.endpoint}</span>
-                  <Badge variant="secondary">{ep.count}</Badge>
+                  <Badge variant="secondary">{formatNumber(ep.count, language)}</Badge>
                 </div>
               ))
             ) : (
-              <div className="text-xs text-muted-foreground">Belum ada catatan.</div>
+              <div className="text-xs text-muted-foreground">{t("audit.noRecords")}</div>
             )}
           </CardContent>
         </Card>
@@ -121,20 +126,20 @@ export function AuditPage() {
             <div className="relative flex-1">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Filter endpoint / tool (mis. mcp:search_messages, /search)…"
+                placeholder={t("audit.endpointFilterPlaceholder")}
                 value={endpointFilter}
                 onChange={(e) => setEndpointFilter(e.target.value)}
                 className="pl-8"
               />
             </div>
             <Input
-              placeholder="Filter nama token…"
+              placeholder={t("audit.tokenFilterPlaceholder")}
               value={tokenFilter}
               onChange={(e) => setTokenFilter(e.target.value)}
               className="sm:w-52"
             />
             <Button type="submit" size="sm">
-              Filter
+              {t("common.filter")}
             </Button>
           </form>
         </CardHeader>
@@ -143,12 +148,12 @@ export function AuditPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-y bg-muted/40 text-left text-xs font-medium text-muted-foreground">
-                  <th className="p-3">Waktu</th>
-                  <th className="p-3">Token</th>
-                  <th className="p-3">Endpoint / Tool</th>
-                  <th className="p-3">Parameter</th>
-                  <th className="p-3">Hasil</th>
-                  <th className="p-3">Status</th>
+                  <th className="p-3">{t("audit.colTime")}</th>
+                  <th className="p-3">{t("audit.colToken")}</th>
+                  <th className="p-3">{t("audit.colEndpoint")}</th>
+                  <th className="p-3">{t("audit.colParams")}</th>
+                  <th className="p-3">{t("audit.colResults")}</th>
+                  <th className="p-3">{t("audit.colStatus")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -156,14 +161,14 @@ export function AuditPage() {
                   <tr>
                     <td colSpan={6} className="p-8 text-center text-muted-foreground">
                       <Activity className="h-6 w-6 mx-auto mb-2 opacity-40" />
-                      Belum ada entri audit log yang cocok.
+                      {t("audit.emptyEntries")}
                     </td>
                   </tr>
                 ) : (
                   entries.map((entry) => (
                     <tr key={entry.id} className="text-xs">
                       <td className="p-3 whitespace-nowrap text-muted-foreground">
-                        {formatUnixDate(entry.ts)}
+                        {formatUnixDate(entry.ts, language)}
                       </td>
                       <td className="p-3">
                         <Badge variant="outline">{entry.token}</Badge>
@@ -196,7 +201,11 @@ export function AuditPage() {
           {total > limit && (
             <div className="flex items-center justify-between border-t px-4 py-3 text-xs text-muted-foreground">
               <span>
-                Menampilkan {offset + 1}–{Math.min(offset + limit, total)} dari {total}
+                {t("audit.showingRange", {
+                  start: offset + 1,
+                  end: Math.min(offset + limit, total),
+                  total: formatNumber(total, language),
+                })}
               </span>
               <div className="flex gap-2">
                 <Button
@@ -209,7 +218,7 @@ export function AuditPage() {
                     load(next)
                   }}
                 >
-                  Sebelumnya
+                  {t("common.previous")}
                 </Button>
                 <Button
                   variant="outline"
@@ -221,7 +230,7 @@ export function AuditPage() {
                     load(next)
                   }}
                 >
-                  Berikutnya
+                  {t("common.next")}
                 </Button>
               </div>
             </div>

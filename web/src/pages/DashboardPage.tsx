@@ -27,7 +27,8 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { api, LogEntry, OverviewResponse, SyncJob, WAStatus } from "@/lib/api"
-import { formatRelativeTime, formatUnixDate } from "@/lib/utils"
+import { formatNumber, formatRelativeTime, formatUnixDate } from "@/lib/utils"
+import { useLanguage } from "@/components/LanguageProvider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -53,6 +54,7 @@ export function DashboardPage({
   onJobsUpdated,
   onWAStatusUpdated,
 }: DashboardPageProps) {
+  const { language, t } = useLanguage()
   const [overview, setOverview] = useState<OverviewResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [busyAction, setBusyAction] = useState<string | null>(null)
@@ -67,7 +69,7 @@ export function DashboardPage({
       onWAStatusUpdated(res.wa_status)
       onJobsUpdated(res.recent_jobs)
     } catch (err: any) {
-      toast.error(err.message || "Gagal memuat overview")
+      toast.error(err.message || t("dashboard.loadError"))
     } finally {
       setLoading(false)
     }
@@ -82,7 +84,7 @@ export function DashboardPage({
     try {
       const st = await api.waConnect()
       onWAStatusUpdated(st)
-      toast.success("Menghubungkan ke WhatsApp…")
+      toast.success(t("dashboard.connectToast"))
     } catch (err: any) {
       toast.error(err.message)
     } finally {
@@ -91,12 +93,12 @@ export function DashboardPage({
   }
 
   const handleLogout = async () => {
-    if (!confirm("Putuskan perangkat tertaut WhatsApp? Anda perlu scan QR ulang nanti.")) return
+    if (!confirm(t("dashboard.logoutConfirm"))) return
     setBusyAction("logout")
     try {
       const st = await api.waLogout()
       onWAStatusUpdated(st)
-      toast.success("Perangkat WhatsApp berhasil diputus")
+      toast.success(t("dashboard.logoutSuccess"))
     } catch (err: any) {
       toast.error(err.message)
     } finally {
@@ -108,7 +110,7 @@ export function DashboardPage({
     setBusyAction("refresh")
     try {
       const res = await api.waRefreshDirectory()
-      toast.success(`Direktori diperbarui (${res.updated} chat ditemukan)`)
+      toast.success(t("dashboard.refreshDirSuccess", { count: res.updated }))
       load()
     } catch (err: any) {
       toast.error(err.message)
@@ -121,7 +123,7 @@ export function DashboardPage({
     setBusyAction("sync_all")
     try {
       const res = await api.syncAll(10)
-      toast.success(`Sync all dimulai untuk ${res.count} chat whitelisted`)
+      toast.success(t("dashboard.syncAllStarted", { count: res.count }))
       onJobsUpdated(res.jobs)
     } catch (err: any) {
       toast.error(err.message)
@@ -133,7 +135,7 @@ export function DashboardPage({
   const handleCancelJob = async (id: number) => {
     try {
       await api.cancelSyncJob(id)
-      toast.info("Permintaan pembatalan dikirim")
+      toast.info(t("dashboard.cancelRequested"))
       load()
     } catch (err: any) {
       toast.error(err.message)
@@ -141,14 +143,14 @@ export function DashboardPage({
   }
 
   const handleResetSession = async () => {
-    if (!confirm("Reset sesi WhatsApp (hapus session.db) dan buat QR baru? Pesan & whitelist tetap aman.")) {
+    if (!confirm(t("dashboard.resetSessionConfirm"))) {
       return
     }
     setBusyAction("reset_session")
     try {
       const res = await api.resetSession()
       onWAStatusUpdated(res.wa_status)
-      toast.success("Sesi WhatsApp di-reset; menunggu QR baru…")
+      toast.success(t("dashboard.resetSessionSuccess"))
     } catch (err: any) {
       toast.error(err.message)
     } finally {
@@ -176,20 +178,19 @@ export function DashboardPage({
   const stats = overview?.stats
   const jobs = syncJobs.length > 0 ? syncJobs : overview?.recent_jobs ?? []
   const dailyData = overview?.audit_summary?.daily ?? []
+  const waStateLabel = t(`waState.${waStatus.state}` as any)
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
-          <p className="text-sm text-muted-foreground">
-            Monitor koneksi WhatsApp, indeks pesan lokal, dan aktivitas MCP secara real-time.
-          </p>
+          <h1 className="text-2xl font-bold tracking-tight">{t("dashboard.title")}</h1>
+          <p className="text-sm text-muted-foreground">{t("dashboard.subtitle")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" onClick={load} disabled={loading}>
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            Refresh
+            {t("common.refresh")}
           </Button>
           <Button
             size="sm"
@@ -197,7 +198,7 @@ export function DashboardPage({
             disabled={busyAction !== null || waStatus.state !== "connected"}
           >
             <Download className="h-3.5 w-3.5" />
-            Download All Old Chats
+            {t("dashboard.downloadAllOld")}
           </Button>
         </div>
       </div>
@@ -206,55 +207,75 @@ export function DashboardPage({
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Whitelisted Chats</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              {t("dashboard.kpiWhitelisted")}
+            </CardTitle>
             <CheckSquare className="h-4 w-4 text-primary" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{stats?.allowed_chats ?? 0}</div>
+            <div className="text-2xl font-bold">
+              {formatNumber(stats?.allowed_chats ?? 0, language)}
+            </div>
             <p className="text-xs text-muted-foreground mt-1">
-              dari {stats?.discovered_chats ?? 0} chat terdeteksi
+              {t("dashboard.kpiFromDiscovered", {
+                count: formatNumber(stats?.discovered_chats ?? 0, language),
+              })}
             </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Indexed Messages</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              {t("dashboard.kpiIndexedMessages")}
+            </CardTitle>
             <MessageSquare className="h-4 w-4 text-primary" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">
-              {(stats?.readable_messages ?? 0).toLocaleString("id-ID")}
+              {formatNumber(stats?.readable_messages ?? 0, language)}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
-              Total tersimpan: {(stats?.total_messages ?? 0).toLocaleString("id-ID")}
+              {t("dashboard.kpiTotalStored", {
+                count: formatNumber(stats?.total_messages ?? 0, language),
+              })}
             </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">MCP / API Calls (24j)</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              {t("dashboard.kpiMcpCalls24h")}
+            </CardTitle>
             <ShieldCheck className="h-4 w-4 text-primary" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{overview?.audit_summary?.last_24h ?? 0}</div>
+            <div className="text-2xl font-bold">
+              {formatNumber(overview?.audit_summary?.last_24h ?? 0, language)}
+            </div>
             <p className="text-xs text-muted-foreground mt-1">
-              Total audit log: {stats?.audit_entries ?? 0}
+              {t("dashboard.kpiTotalAuditLog", {
+                count: formatNumber(stats?.audit_entries ?? 0, language),
+              })}
             </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Active Tokens</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              {t("dashboard.kpiActiveTokens")}
+            </CardTitle>
             <KeyRound className="h-4 w-4 text-primary" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{stats?.active_tokens ?? 0}</div>
+            <div className="text-2xl font-bold">
+              {formatNumber(stats?.active_tokens ?? 0, language)}
+            </div>
             <p className="text-xs text-muted-foreground mt-1">
               <Link to="/ui/mcp" className="text-primary hover:underline">
-                Kelola token & config →
+                {t("dashboard.kpiManageTokens")}
               </Link>
             </p>
           </CardContent>
@@ -268,14 +289,15 @@ export function DashboardPage({
             <div>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Smartphone className="h-4 w-4 text-primary" />
-                Koneksi WhatsApp (Linked Device)
+                {t("dashboard.waCardTitle")}
               </CardTitle>
               <CardDescription className="mt-1">
-                Sesi lokal <code>data/session.db</code> · strictly read-only.
+                {language === "en" ? "Local session " : "Sesi lokal "}
+                <code>data/session.db</code> · strictly read-only.
               </CardDescription>
             </div>
             <Button variant="ghost" size="sm" className="h-8 text-xs shrink-0" onClick={openLogs}>
-              <ScrollText className="h-3.5 w-3.5" /> Lihat Log
+              <ScrollText className="h-3.5 w-3.5" /> {t("dashboard.viewLogs")}
             </Button>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -284,12 +306,17 @@ export function DashboardPage({
                 <div className="flex flex-col items-center gap-3 rounded-lg border bg-white p-5 text-zinc-900">
                   <QRCodeSVG value={waStatus.qr_code} size={210} includeMargin />
                   <div className="text-center text-xs text-zinc-600">
-                    Buka WhatsApp di HP → <strong>Perangkat Tertaut</strong> → <strong>Tautkan Perangkat</strong>
+                    {t("dashboard.qrInstructions")}
                   </div>
                 </div>
                 <div className="flex justify-end">
-                  <Button variant="ghost" size="sm" onClick={handleResetSession} disabled={busyAction !== null}>
-                    <RotateCcw className="h-3.5 w-3.5" /> Reset Sesi / QR Baru
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleResetSession}
+                    disabled={busyAction !== null}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" /> {t("dashboard.resetSessionQr")}
                   </Button>
                 </div>
               </div>
@@ -303,12 +330,14 @@ export function DashboardPage({
                     <div>
                       <div className="font-semibold">+{waStatus.phone || "Connected"}</div>
                       <div className="text-xs text-muted-foreground">
-                        {waStatus.push_name || "WhatsApp Linked Device"} · Terhubung{" "}
-                        {formatRelativeTime(waStatus.connected_at)}
+                        {waStatus.push_name || t("dashboard.linkedDeviceFallback")} ·{" "}
+                        {t("dashboard.connectedAgo", {
+                          time: formatRelativeTime(waStatus.connected_at, language),
+                        })}
                       </div>
                     </div>
                   </div>
-                  <Badge variant="success">Online</Badge>
+                  <Badge variant="success">{t("dashboard.online")}</Badge>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
@@ -318,14 +347,16 @@ export function DashboardPage({
                     onClick={handleRefreshDirectory}
                     disabled={busyAction !== null}
                   >
-                    <RefreshCw className={`h-3.5 w-3.5 ${busyAction === "refresh" ? "animate-spin" : ""}`} />
-                    Refresh Grup & Kontak
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${busyAction === "refresh" ? "animate-spin" : ""}`}
+                    />
+                    {t("dashboard.refreshGroupsContacts")}
                   </Button>
                   <Button variant="outline" size="sm" asChild>
-                    <Link to="/ui/whitelist">Pilih Whitelist →</Link>
+                    <Link to="/ui/whitelist">{t("dashboard.chooseWhitelist")}</Link>
                   </Button>
                   <Button variant="outline" size="sm" asChild>
-                    <Link to="/ui/privacy#danger-zone">Ganti Akun / Reset</Link>
+                    <Link to="/ui/privacy#danger-zone">{t("dashboard.switchAccountReset")}</Link>
                   </Button>
                   <Button
                     variant="destructive"
@@ -334,7 +365,7 @@ export function DashboardPage({
                     disabled={busyAction !== null}
                   >
                     <LogOut className="h-3.5 w-3.5" />
-                    Unlink / Logout
+                    {t("dashboard.unlinkLogout")}
                   </Button>
                 </div>
               </div>
@@ -343,26 +374,30 @@ export function DashboardPage({
                 <div className="flex items-start gap-3 rounded-lg border border-dashed p-4">
                   <QrCode className="h-8 w-8 text-muted-foreground shrink-0 mt-0.5" />
                   <div className="space-y-1 text-sm min-w-0">
-                    <div className="font-medium capitalize">Status: {waStatus.state.replace("_", " ")}</div>
+                    <div className="font-medium">
+                      {t("dashboard.statusLabel", { state: waStateLabel })}
+                    </div>
                     <p className="text-xs text-muted-foreground break-words">
-                      {waStatus.last_error || "Klik tombol di bawah untuk menghubungkan atau memunculkan QR Code baru."}
+                      {waStatus.last_error || t("dashboard.connectPrompt")}
                     </p>
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button onClick={handleConnect} disabled={busyAction !== null} className="flex-1">
                     <QrCode className="h-4 w-4" />
-                    {busyAction === "connect" ? "Menghubungkan…" : "Connect / Munculkan QR"}
+                    {busyAction === "connect"
+                      ? t("dashboard.connecting")
+                      : t("dashboard.connectShowQr")}
                   </Button>
                   <Button variant="outline" onClick={handleResetSession} disabled={busyAction !== null}>
                     <RotateCcw className="h-4 w-4" />
-                    Reset Sesi WA
+                    {t("dashboard.resetWaSession")}
                   </Button>
                 </div>
                 <div className="text-xs text-muted-foreground text-right">
-                  Mau ganti nomor / hapus DB?{" "}
+                  {t("dashboard.switchNumberHint")}{" "}
                   <Link to="/ui/privacy#danger-zone" className="text-primary hover:underline">
-                    Buka Menu Reset →
+                    {t("dashboard.openResetMenu")}
                   </Link>
                 </div>
               </div>
@@ -372,15 +407,13 @@ export function DashboardPage({
 
         <Card className="lg:col-span-7">
           <CardHeader>
-            <CardTitle className="text-base">Aktivitas Query MCP & API (14 Hari Terakhir)</CardTitle>
-            <CardDescription>
-              Hanya mencatat jumlah akses & endpoint — tidak pernah menyimpan isi pesan.
-            </CardDescription>
+            <CardTitle className="text-base">{t("dashboard.chartTitle")}</CardTitle>
+            <CardDescription>{t("dashboard.chartDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="h-64">
             {dailyData.length === 0 ? (
               <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                Belum ada panggilan MCP / API dalam 14 hari terakhir.
+                {t("dashboard.chartEmpty")}
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
@@ -419,19 +452,21 @@ export function DashboardPage({
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
-            <CardTitle className="text-base">Riwayat Penarikan Old Chat (On-Demand Backfill)</CardTitle>
-            <CardDescription>
-              Progress sinkronisasi pesan lama dari HP utama per chat whitelisted.
-            </CardDescription>
+            <CardTitle className="text-base">{t("dashboard.syncHistoryTitle")}</CardTitle>
+            <CardDescription>{t("dashboard.syncHistoryDesc")}</CardDescription>
           </div>
           <Button variant="ghost" size="sm" asChild>
-            <Link to="/ui/whitelist">Kelola di Whitelist →</Link>
+            <Link to="/ui/whitelist">{t("dashboard.manageInWhitelist")}</Link>
           </Button>
         </CardHeader>
         <CardContent>
           {jobs.length === 0 ? (
             <div className="py-6 text-center text-sm text-muted-foreground">
-              Belum ada sync job. Buka halaman <Link to="/ui/whitelist" className="text-primary underline">Whitelist & Sync</Link> untuk menarik chat lama.
+              {t("dashboard.syncHistoryEmptyBefore")}
+              <Link to="/ui/whitelist" className="text-primary underline">
+                {t("dashboard.syncHistoryEmptyLink")}
+              </Link>
+              {t("dashboard.syncHistoryEmptyAfter")}
             </div>
           ) : (
             <div className="space-y-3">
@@ -456,15 +491,24 @@ export function DashboardPage({
                               : "secondary"
                           }
                         >
-                          {job.status}
+                          {t(`syncStatus.${job.status}` as any)}
                         </Badge>
                       </div>
                       <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                        <span>+{job.messages_added} pesan</span>
+                        <span>{t("dashboard.messagesAdded", { count: job.messages_added })}</span>
                         <span>
-                          Chunk {job.completed_chunks}/{job.requested_chunks}
+                          {t("dashboard.chunkProgress", {
+                            completed: job.completed_chunks,
+                            requested: job.requested_chunks,
+                          })}
                         </span>
-                        {job.oldest_ts ? <span>Tertua: {formatUnixDate(job.oldest_ts)}</span> : null}
+                        {job.oldest_ts ? (
+                          <span>
+                            {t("dashboard.oldestLabel", {
+                              date: formatUnixDate(job.oldest_ts, language),
+                            })}
+                          </span>
+                        ) : null}
                         {(job.status === "running" || job.status === "queued") && (
                           <Button
                             variant="ghost"
@@ -472,7 +516,7 @@ export function DashboardPage({
                             className="h-6 px-2 text-destructive"
                             onClick={() => handleCancelJob(job.id)}
                           >
-                            <XCircle className="h-3.5 w-3.5" /> Batal
+                            <XCircle className="h-3.5 w-3.5" /> {t("dashboard.cancelJob")}
                           </Button>
                         )}
                       </div>
@@ -492,22 +536,25 @@ export function DashboardPage({
         <DialogContent className="max-w-3xl">
           <DialogHeader className="flex flex-row items-center justify-between pr-8">
             <div>
-              <DialogTitle>Log Diagnostik Service (Live)</DialogTitle>
-              <DialogDescription>
-                Menampilkan 120 baris log terbaru tanpa isi pesan WhatsApp.
-              </DialogDescription>
+              <DialogTitle>{t("dashboard.logsDialogTitle")}</DialogTitle>
+              <DialogDescription>{t("dashboard.logsDialogDesc")}</DialogDescription>
             </div>
             <Button variant="outline" size="sm" onClick={loadLogs} disabled={loadingLogs}>
-              <RefreshCw className={`h-3.5 w-3.5 ${loadingLogs ? "animate-spin" : ""}`} /> Refresh
+              <RefreshCw className={`h-3.5 w-3.5 ${loadingLogs ? "animate-spin" : ""}`} />{" "}
+              {t("common.refresh")}
             </Button>
           </DialogHeader>
           <div className="max-h-[420px] overflow-y-auto rounded-md border bg-muted/40 p-3 font-mono text-xs space-y-1.5">
             {logs.length === 0 ? (
-              <div className="text-center text-muted-foreground py-6">Belum ada log tercatat.</div>
+              <div className="text-center text-muted-foreground py-6">
+                {t("dashboard.logsEmpty")}
+              </div>
             ) : (
               logs.map((entry, idx) => (
                 <div key={idx} className="border-b border-border/50 pb-1 last:border-0 break-all">
-                  <span className="text-muted-foreground">[{formatUnixDate(entry.ts)}]</span>{" "}
+                  <span className="text-muted-foreground">
+                    [{formatUnixDate(entry.ts, language)}]
+                  </span>{" "}
                   <span
                     className={
                       entry.level === "ERROR"
