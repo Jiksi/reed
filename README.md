@@ -44,16 +44,16 @@ Compiled into the single Go binary via `go:embed`:
 WhatsApp Servers (Read-Only Linked Device via whatsmeow)
         │
         ▼
-[Lapis 1: Allowlist Filter + @lid↔PN Resolver + Mention Resolver]
+[Layer 1: Allowlist Filter + @lid↔PN Resolver + Mention Resolver]
         │  (Non-whitelisted content dropped; metadata-only directory saved)
         ▼
   SQLite + FTS5 (data/messages.db)
         │
         ▼
-[Lapis 2: readable_messages View (allowed_chats + retention)]
+[Layer 2: readable_messages View (allowed_chats + retention)]
         │
         ▼
-[Lapis 3: Redactor (Card / OTP / Keywords / URL Tokens + Truncate)]
+[Layer 3: Redactor (Card / OTP / Keywords / URL Tokens + Truncate)]
         │
         ├──────────────────┬──────────────────┐
         ▼                  ▼                  ▼
