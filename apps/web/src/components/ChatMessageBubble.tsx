@@ -1,0 +1,504 @@
+import React, { memo } from "react"
+import {
+  Calendar,
+  Contact,
+  ExternalLink,
+  FileText,
+  Image as ImageIcon,
+  Link2,
+  ListChecks,
+  MapPin,
+  Mic,
+  Pencil,
+  Phone,
+  Pin,
+  ShieldAlert,
+  ShoppingBag,
+  Smile,
+  UserPlus,
+  Video,
+} from "lucide-react"
+import { AdminMessage, MessageReaction } from "@/lib/api"
+import { Language, TranslationKey } from "@/lib/i18n"
+import { cn, formatBytes, formatUnixDate } from "@/lib/utils"
+import { Badge } from "@/components/ui/badge"
+
+type TranslateFn = (key: TranslationKey, vars?: Record<string, string | number>) => string
+
+export interface ChatMessageBubbleProps {
+  message: AdminMessage
+  replyTarget?: AdminMessage
+  aiView: boolean
+  isGroup: boolean
+  isFirstInGroup: boolean
+  isLastInGroup: boolean
+  language: Language
+  t: TranslateFn
+}
+
+const SENDER_COLOR_CLASSES = [
+  "text-emerald-700 dark:text-[#8CF5BE]",
+  "text-sky-700 dark:text-sky-300",
+  "text-amber-700 dark:text-amber-300",
+  "text-violet-700 dark:text-violet-300",
+  "text-rose-700 dark:text-rose-300",
+  "text-cyan-700 dark:text-cyan-300",
+  "text-orange-700 dark:text-orange-300",
+  "text-pink-700 dark:text-pink-300",
+]
+
+function getSenderColorClass(sender: string): string {
+  let hash = 0
+  for (let i = 0; i < sender.length; i++) {
+    hash = (hash * 31 + sender.charCodeAt(i)) | 0
+  }
+  return SENDER_COLOR_CLASSES[Math.abs(hash) % SENDER_COLOR_CLASSES.length]
+}
+
+function formatTimeHM(ts: number, lang: "id" | "en") {
+  return new Date(ts * 1000).toLocaleTimeString(lang === "en" ? "en-US" : "id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+}
+
+function groupReactions(reactions?: MessageReaction[]) {
+  if (!reactions || reactions.length === 0) return []
+  const map = new Map<string, string[]>()
+  for (const r of reactions) {
+    if (!r.emoji) continue
+    const list = map.get(r.emoji) ?? []
+    list.push(r.sender || r.sender_jid || "")
+    map.set(r.emoji, list)
+  }
+  return Array.from(map.entries()).map(([emoji, senders]) => ({
+    emoji,
+    count: senders.length,
+    senders: senders.filter(Boolean).join(", "),
+  }))
+}
+
+function renderTypeIcon(type: string, className = "h-3.5 w-3.5 shrink-0") {
+  switch (type) {
+    case "image":
+      return <ImageIcon className={className} />
+    case "video":
+      return <Video className={className} />
+    case "audio":
+      return <Mic className={className} />
+    case "sticker":
+      return <Smile className={className} />
+    case "location":
+      return <MapPin className={className} />
+    case "contact":
+      return <Contact className={className} />
+    case "poll":
+      return <ListChecks className={className} />
+    case "event":
+      return <Calendar className={className} />
+    case "call":
+      return <Phone className={className} />
+    case "pin":
+      return <Pin className={className} />
+    case "invite":
+      return <UserPlus className={className} />
+    case "product":
+    case "order":
+      return <ShoppingBag className={className} />
+    default:
+      return <FileText className={className} />
+  }
+}
+
+export function formatMsgTypeLabel(type: string, t: TranslateFn) {
+  switch (type) {
+    case "text":
+      return t("chats.typeText")
+    case "image":
+      return t("chats.typeImage")
+    case "video":
+      return t("chats.typeVideo")
+    case "document":
+      return t("chats.typeDocument")
+    case "audio":
+      return t("chats.typeAudio")
+    case "sticker":
+      return t("chats.typeSticker")
+    case "location":
+      return t("chats.typeLocation")
+    case "contact":
+      return t("chats.typeContact")
+    case "poll":
+      return t("chats.typePoll")
+    case "event":
+      return t("chats.typeEvent")
+    case "call":
+      return t("chats.typeCall")
+    case "pin":
+      return t("chats.typePin")
+    case "invite":
+      return t("chats.typeInvite")
+    case "product":
+      return t("chats.typeProduct")
+    case "order":
+      return t("chats.typeOrder")
+    case "other":
+      return t("chats.typeOther")
+    case "link":
+      return t("chats.typeLink")
+    default:
+      return type
+  }
+}
+
+const TOKEN_RE = /(\[REDACTED-(?:CARD|OTP|SENSITIVE)\]|(?<![A-Za-z0-9_.])@[A-Za-z0-9_.\-\u00C0-\u024F]{2,32})/g
+
+function renderFormattedText(text: string): React.ReactNode {
+  const parts = text.split(TOKEN_RE)
+  if (parts.length === 1) return text
+  return parts.map((part, i) => {
+    if (!part) return null
+    if (
+      part === "[REDACTED-CARD]" ||
+      part === "[REDACTED-OTP]" ||
+      part === "[REDACTED-SENSITIVE]"
+    ) {
+      return (
+        <span
+          key={i}
+          className="mx-0.5 inline-flex items-center rounded bg-amber-500/15 px-1 py-0.5 font-mono text-[11px] font-medium text-amber-800 dark:text-amber-200"
+        >
+          {part}
+        </span>
+      )
+    }
+    if (part.startsWith("@")) {
+      return (
+        <span key={i} className="font-medium text-primary">
+          {part}
+        </span>
+      )
+    }
+    return <React.Fragment key={i}>{part}</React.Fragment>
+  })
+}
+
+export const ChatMessageBubble = memo(function ChatMessageBubble({
+  message: m,
+  replyTarget,
+  aiView,
+  isGroup,
+  isFirstInGroup,
+  isLastInGroup,
+  language,
+  t,
+}: ChatMessageBubbleProps) {
+  const displayText = aiView ? m.redacted_text : m.text
+  const groupedReactions = groupReactions(m.reactions)
+  const hasUrls = Boolean(m.urls && m.urls.length > 0)
+  const inlineTimestamp = Boolean(displayText) && !hasUrls
+
+  const mediaUrl = `/api/admin/media/${encodeURIComponent(m.chat_jid)}/${encodeURIComponent(m.id)}`
+  const showSenderHeader = isGroup && !m.from_me && isFirstInGroup
+  const showTopBadges = Boolean(m.pinned || m.is_redacted)
+
+  const replyPreviewText = replyTarget
+    ? (aiView ? replyTarget.redacted_text : replyTarget.text) ||
+      (replyTarget.media_filename
+        ? `${formatMsgTypeLabel(replyTarget.type, t)} · ${replyTarget.media_filename}`
+        : formatMsgTypeLabel(replyTarget.type, t))
+    : ""
+
+  const timestampMeta = (
+    <span
+      title={formatUnixDate(m.ts, language)}
+      className="inline-flex items-center gap-1 text-[10px] leading-none text-muted-foreground/85 select-none whitespace-nowrap"
+    >
+      {m.edited && (
+        <span
+          title={
+            m.edited_at
+              ? `${t("chats.editedBadge")} · ${formatUnixDate(m.edited_at, language)}`
+              : t("chats.editedBadge")
+          }
+          className="inline-flex items-center gap-0.5 italic"
+        >
+          <Pencil className="h-2.5 w-2.5" />
+          {t("chats.editedBadge")}
+        </span>
+      )}
+      <span>{formatTimeHM(m.ts, language)}</span>
+    </span>
+  )
+
+  return (
+    <div
+      className={cn(
+        "flex w-full",
+        m.from_me ? "justify-end" : "justify-start",
+        isFirstInGroup ? "pt-2.5" : "pt-0.5",
+        groupedReactions.length > 0 && "pb-2.5"
+      )}
+    >
+      <div
+        className={cn(
+          "flex flex-col max-w-[86%] sm:max-w-[74%] lg:max-w-[66%]",
+          m.from_me ? "items-end" : "items-start"
+        )}
+      >
+        <div
+          className={cn(
+            "relative w-fit min-w-[88px] max-w-full rounded-2xl px-3 py-1.5 text-[13.5px] shadow-[0_1px_2px_rgba(0,0,0,0.06)]",
+            m.from_me
+              ? cn(
+                  "bg-[hsl(var(--chat-outgoing))] border border-[hsl(var(--chat-outgoing-border))] text-foreground",
+                  isFirstInGroup && "rounded-tr-[4px]",
+                  !isLastInGroup && "rounded-br-[6px]"
+                )
+              : cn(
+                  "bg-card border border-border/70 text-card-foreground",
+                  isFirstInGroup && "rounded-tl-[4px]",
+                  !isLastInGroup && "rounded-bl-[6px]"
+                )
+          )}
+        >
+          {(showSenderHeader || showTopBadges) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1 text-xs">
+              {showSenderHeader ? (
+                <span className={cn("font-semibold truncate max-w-[240px]", getSenderColorClass(m.sender))}>
+                  {m.sender}
+                </span>
+              ) : (
+                <span />
+              )}
+
+              {showTopBadges && (
+                <div className="flex flex-wrap items-center gap-1 ml-auto">
+                  {m.pinned && (
+                    <Badge variant="secondary" className="text-[10px] py-0 px-1.5 gap-0.5">
+                      <Pin className="h-2.5 w-2.5" />
+                      {t("chats.pinnedBadge")}
+                    </Badge>
+                  )}
+                  {m.is_redacted && (
+                    <Badge variant="warning" className="text-[10px] py-0 px-1.5 gap-0.5">
+                      <ShieldAlert className="h-2.5 w-2.5" />
+                      {aiView ? t("chats.redactedForAi") : t("chats.containsRedactedData")}
+                    </Badge>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {m.reply_to_id && (
+            <div className="mb-1.5 max-w-full rounded-lg border-l-[3px] border-primary/70 bg-black/[0.045] dark:bg-white/[0.06] px-2.5 py-1.5 text-xs">
+              {replyTarget ? (
+                <>
+                  <div className="font-semibold text-primary truncate">
+                    {replyTarget.from_me ? t("chats.meSender") : replyTarget.sender}
+                  </div>
+                  <div className="line-clamp-2 text-[11.5px] text-muted-foreground break-words">
+                    {replyPreviewText}
+                  </div>
+                </>
+              ) : (
+                <div className="text-[11.5px] italic text-muted-foreground">
+                  {t("chats.replyToEarlier")}
+                </div>
+              )}
+            </div>
+          )}
+
+          {m.has_media && m.type === "image" && (
+            <div className="my-1 space-y-1">
+              <img
+                src={mediaUrl}
+                alt={m.media_filename || "image"}
+                className="max-h-64 max-w-full rounded-xl border border-border/50 object-contain bg-black/5"
+                loading="lazy"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                <span className="truncate max-w-[200px]">
+                  {m.media_filename || formatMsgTypeLabel(m.type, t)}
+                  {m.media_size ? ` · ${formatBytes(m.media_size)}` : ""}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {m.media_storage && (
+                    <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                      {m.media_storage === "crate" ? t("chats.storageCrate") : t("chats.storageLocal")}
+                    </Badge>
+                  )}
+                  <a
+                    href={mediaUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-0.5 font-medium text-primary hover:underline"
+                  >
+                    {t("chats.openMedia")} <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {m.has_media && m.type === "video" && (
+            <div className="my-1 space-y-1">
+              <video
+                src={mediaUrl}
+                controls
+                preload="metadata"
+                className="max-h-64 w-full max-w-sm rounded-xl border border-border/50 bg-black"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                <span className="truncate max-w-[200px]">
+                  {m.media_filename || formatMsgTypeLabel(m.type, t)}
+                  {m.media_size ? ` · ${formatBytes(m.media_size)}` : ""}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {m.media_storage && (
+                    <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                      {m.media_storage === "crate" ? t("chats.storageCrate") : t("chats.storageLocal")}
+                    </Badge>
+                  )}
+                  <a
+                    href={mediaUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-0.5 font-medium text-primary hover:underline"
+                  >
+                    {t("chats.openMedia")} <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {m.has_media && m.type === "audio" && (
+            <div className="my-1 rounded-xl border border-border/60 bg-background/60 dark:bg-black/20 p-2 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <Mic className="h-3.5 w-3.5" />
+                </span>
+                <span className="truncate font-medium text-foreground">
+                  {m.media_filename || formatMsgTypeLabel(m.type, t)}
+                </span>
+                {m.media_size ? <span className="shrink-0 text-[11px]">({formatBytes(m.media_size)})</span> : null}
+                <div className="ml-auto flex items-center gap-1.5 shrink-0">
+                  {m.media_storage && (
+                    <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                      {m.media_storage === "crate" ? t("chats.storageCrate") : t("chats.storageLocal")}
+                    </Badge>
+                  )}
+                  <a
+                    href={mediaUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-0.5 text-[11px] font-medium text-primary hover:underline"
+                  >
+                    {t("chats.openMedia")} <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              </div>
+              <audio src={mediaUrl} controls preload="metadata" className="w-64 max-w-full h-8" />
+            </div>
+          )}
+
+          {m.type !== "text" &&
+            !(m.has_media && (m.type === "image" || m.type === "video" || m.type === "audio")) && (
+              <div className="my-1 flex items-center gap-2.5 rounded-xl border border-border/60 bg-background/60 dark:bg-black/20 px-2.5 py-2 text-xs">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  {renderTypeIcon(m.type, "h-4 w-4")}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium text-foreground truncate">
+                    {m.media_filename || formatMsgTypeLabel(m.type, t)}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <span className="uppercase">{formatMsgTypeLabel(m.type, t)}</span>
+                    {m.media_size ? <span>· {formatBytes(m.media_size)}</span> : null}
+                  </div>
+                </div>
+                {m.has_media && (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {m.media_storage && (
+                      <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                        {m.media_storage === "crate"
+                          ? t("chats.storageCrate")
+                          : t("chats.storageLocal")}
+                      </Badge>
+                    )}
+                    <a
+                      href={mediaUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-0.5 font-medium text-primary hover:underline"
+                    >
+                      {t("chats.openMedia")} <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                )}
+              </div>
+            )}
+
+          {displayText && (
+            <div className="whitespace-pre-wrap [overflow-wrap:anywhere] leading-[1.42]">
+              {renderFormattedText(displayText)}
+              {inlineTimestamp && (
+                <>
+                  <span className="float-right ml-3 mt-1.5 inline-flex items-center">
+                    {timestampMeta}
+                  </span>
+                  <span className="block clear-both h-0" aria-hidden="true" />
+                </>
+              )}
+            </div>
+          )}
+
+          {hasUrls && (
+            <div className="flex flex-wrap gap-1.5 pt-1.5">
+              {m.urls!.map((u) => (
+                <a
+                  key={u}
+                  href={u}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md border border-border/50 bg-secondary/75 px-2 py-0.5 text-[11px] text-primary hover:underline max-w-full truncate"
+                >
+                  <Link2 className="h-3 w-3 shrink-0" />
+                  <span className="truncate">{u}</span>
+                </a>
+              ))}
+            </div>
+          )}
+
+          {!inlineTimestamp && (
+            <div className="mt-1 flex justify-end">{timestampMeta}</div>
+          )}
+        </div>
+
+        {groupedReactions.length > 0 && (
+          <div
+            className={cn(
+              "relative z-10 -mt-2 flex flex-wrap gap-1",
+              m.from_me ? "mr-2 justify-end" : "ml-2 justify-start"
+            )}
+          >
+            {groupedReactions.map((gr) => (
+              <span
+                key={gr.emoji}
+                title={gr.senders}
+                className="inline-flex items-center gap-1 rounded-full border border-border/80 bg-card px-1.5 py-0.5 text-[11px] shadow-sm"
+              >
+                <span>{gr.emoji}</span>
+                {gr.count > 1 && (
+                  <span className="text-[10px] font-medium text-muted-foreground">{gr.count}</span>
+                )}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+})

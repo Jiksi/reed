@@ -23,7 +23,9 @@ export function OpenSourceCta() {
               <div className="mt-6 flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
-                  <strong>WhatsApp ToS Notice:</strong> reed uses{" "}
+                  <strong>Experimental Software &amp; WhatsApp ToS Notice:</strong> reed is
+                  currently experimental and under active development — breaking changes may occur,
+                  so back up <code className="font-mono">data/</code> before upgrading. It uses{" "}
                   <code className="font-mono">go.mau.fi/whatsmeow</code> (unofficial WhatsApp Web
                   multi-device protocol). Test with a secondary number first and review WhatsApp&apos;s
                   Terms of Service before linking a primary account.

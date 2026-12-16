@@ -1,4 +1,4 @@
-import { AdminMessage, AppSettings, DirectoryEntry } from "@/lib/api"
+import { AdminMessage, AppSettings, DirectoryCounts, DirectoryEntry } from "@/lib/api"
 
 const cache = new Map<string, unknown>()
 
@@ -16,6 +16,44 @@ export function invalidateCache(prefix: string): void {
       cache.delete(k)
     }
   }
+}
+
+export interface DirectoryPageCache {
+  entries: DirectoryEntry[]
+  total: number
+  counts: DirectoryCounts
+}
+
+export function getDirectoryPageCacheKey(
+  tab: string,
+  query: string,
+  page: number,
+  pageSize: number
+): string {
+  return `directory:page:${tab}:${query}:${page}:${pageSize}`
+}
+
+export function getDirectoryPageCache(
+  tab: string,
+  query: string,
+  page: number,
+  pageSize: number
+): DirectoryPageCache | undefined {
+  return getCached<DirectoryPageCache>(getDirectoryPageCacheKey(tab, query, page, pageSize))
+}
+
+export function setDirectoryPageCache(
+  tab: string,
+  query: string,
+  page: number,
+  pageSize: number,
+  value: DirectoryPageCache
+): void {
+  setCached(getDirectoryPageCacheKey(tab, query, page, pageSize), value)
+}
+
+export function invalidateDirectoryCache(): void {
+  invalidateCache("directory:")
 }
 
 export function setDirectoryCache(entries: DirectoryEntry[]): void {

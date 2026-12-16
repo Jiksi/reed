@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ExternalLink,
+  FlaskConical,
   Github,
   Home,
   Menu,
@@ -106,6 +107,10 @@ export function DocsLayout({ page, theme, onToggleTheme, children }: DocsLayoutP
               <span className="rounded-md bg-primary/15 px-2 py-0.5 text-[11px] font-semibold text-primary">
                 Docs
               </span>
+              <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+                <FlaskConical className="h-3 w-3" />
+                Experimental
+              </span>
             </Link>
           </div>
 
@@ -124,7 +129,7 @@ export function DocsLayout({ page, theme, onToggleTheme, children }: DocsLayoutP
 
             <a
               href={LINKS.landing}
-              className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground hover:bg-secondary"
+              className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary"
             >
               <Home className="h-3.5 w-3.5" />
               Website
@@ -134,7 +139,7 @@ export function DocsLayout({ page, theme, onToggleTheme, children }: DocsLayoutP
               href={LINKS.github}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground hover:bg-secondary"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary"
             >
               <Github className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">GitHub</span>
@@ -144,7 +149,7 @@ export function DocsLayout({ page, theme, onToggleTheme, children }: DocsLayoutP
               type="button"
               onClick={onToggleTheme}
               aria-label="Toggle theme"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
             >
               {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -186,7 +191,7 @@ export function DocsLayout({ page, theme, onToggleTheme, children }: DocsLayoutP
 
       <div className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)_210px]">
         <aside className="hidden lg:block">
-          <div className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto pr-2">
+          <div data-thin-scroll className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto pr-2">
             {renderSidebarNav()}
           </div>
         </aside>

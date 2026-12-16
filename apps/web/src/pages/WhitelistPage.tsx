@@ -1,6 +1,10 @@
-import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import {
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   Download,
   ExternalLink,
   FileArchive,
@@ -15,11 +19,12 @@ import {
   XCircle,
 } from "lucide-react"
 import { toast } from "sonner"
-import { AppSettings, api, DirectoryEntry, SyncJob, WAStatus } from "@/lib/api"
+import { AppSettings, api, DirectoryCounts, DirectoryEntry, SyncJob, WAStatus } from "@/lib/api"
 import {
-  getDirectoryAllCache,
+  getDirectoryPageCache,
   getSettingsCache,
-  setDirectoryCache,
+  invalidateDirectoryCache,
+  setDirectoryPageCache,
   setSettingsCache,
 } from "@/lib/cache"
 import { Language, TranslationKey } from "@/lib/i18n"
@@ -52,7 +57,29 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
-const PAGE_SIZE = 50
+const DEFAULT_PAGE_SIZE = 25
+const EMPTY_COUNTS: DirectoryCounts = {
+  all: 0,
+  whitelisted: 0,
+  group: 0,
+  dm: 0,
+  gap: 0,
+  syncable: 0,
+}
+
+function getPageItems(current: number, totalPages: number): Array<number | "ellipsis"> {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1)
+  }
+  const items: Array<number | "ellipsis"> = [1]
+  const start = Math.max(2, current - 1)
+  const end = Math.min(totalPages - 1, current + 1)
+  if (start > 2) items.push("ellipsis")
+  for (let p = start; p <= end; p++) items.push(p)
+  if (end < totalPages - 1) items.push("ellipsis")
+  items.push(totalPages)
+  return items
+}
 
 interface WhitelistPageProps {
   waStatus: WAStatus
@@ -487,14 +514,20 @@ const WhitelistDesktopRow = memo(function WhitelistDesktopRow({
 export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPageProps) {
   const { language, t } = useLanguage()
   const isMobile = useIsMobile()
-  const cachedDir = getDirectoryAllCache()
 
-  const [entries, setEntries] = useState<DirectoryEntry[]>(() => cachedDir ?? [])
-  const [loading, setLoading] = useState<boolean>(() => cachedDir === undefined)
-  const [query, setQuery] = useState("")
-  const deferredQuery = useDeferredValue(query)
   const [filterTab, setFilterTab] = useState<"all" | "whitelisted" | "group" | "dm">("all")
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
+  const [query, setQuery] = useState("")
+  const [debouncedQuery, setDebouncedQuery] = useState("")
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
+
+  const initialCache = getDirectoryPageCache("all", "", 1, DEFAULT_PAGE_SIZE)
+  const [entries, setEntries] = useState<DirectoryEntry[]>(() => initialCache?.entries ?? [])
+  const [total, setTotal] = useState<number>(() => initialCache?.total ?? 0)
+  const [counts, setCounts] = useState<DirectoryCounts>(() => initialCache?.counts ?? EMPTY_COUNTS)
+  const [loading, setLoading] = useState<boolean>(() => !initialCache)
+  const [fetching, setFetching] = useState(false)
+
   const [chunksPerSync, setChunksPerSync] = useState("10")
   const [refreshingDir, setRefreshingDir] = useState(false)
   const [syncingAll, setSyncingAll] = useState(false)
@@ -505,21 +538,80 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
   const [importLabel, setImportLabel] = useState("")
   const [importFile, setImportFile] = useState<File | null>(null)
   const [importing, setImporting] = useState(false)
+  const [importOptions, setImportOptions] = useState<DirectoryEntry[]>([])
 
-  const sentinelRef = useRef<HTMLDivElement>(null)
+  const listCardRef = useRef<HTMLDivElement>(null)
+  const reqSeqRef = useRef(0)
   const settingsRef = useRef<AppSettings | null>(settings)
   settingsRef.current = settings
 
-  const loadDirectory = useCallback(() => {
-    api
-      .directory()
-      .then((dirRes) => {
-        setEntries(dirRes.entries)
-        setDirectoryCache(dirRes.entries)
-      })
-      .catch((err: any) => toast.error(err.message || t("whitelist.loadError")))
-      .finally(() => setLoading(false))
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(query.trim())
+    }, 200)
+    return () => window.clearTimeout(timer)
+  }, [query])
 
+  const loadDirectoryPage = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      const seq = ++reqSeqRef.current
+      const q = debouncedQuery
+      const cached = getDirectoryPageCache(filterTab, q, page, pageSize)
+      if (cached && !opts?.silent) {
+        setEntries(cached.entries)
+        setTotal(cached.total)
+        setCounts(cached.counts)
+        setLoading(false)
+      } else if (!opts?.silent && entries.length === 0) {
+        setLoading(true)
+      }
+      setFetching(true)
+
+      try {
+        const res = await api.directory({
+          q: q || undefined,
+          type: filterTab === "group" || filterTab === "dm" ? filterTab : undefined,
+          whitelisted: filterTab === "whitelisted" ? "true" : undefined,
+          limit: pageSize,
+          offset: (page - 1) * pageSize,
+        })
+        if (seq !== reqSeqRef.current) return
+
+        const nextTotal = res.total ?? res.entries.length
+        const nextCounts = res.counts ?? EMPTY_COUNTS
+        const maxPage = Math.max(1, Math.ceil(nextTotal / pageSize))
+        if (page > maxPage) {
+          setPage(maxPage)
+          return
+        }
+
+        setEntries(res.entries)
+        setTotal(nextTotal)
+        setCounts(nextCounts)
+        setDirectoryPageCache(filterTab, q, page, pageSize, {
+          entries: res.entries,
+          total: nextTotal,
+          counts: nextCounts,
+        })
+      } catch (err: any) {
+        if (seq === reqSeqRef.current && !opts?.silent) {
+          toast.error(err.message || t("whitelist.loadError"))
+        }
+      } finally {
+        if (seq === reqSeqRef.current) {
+          setLoading(false)
+          setFetching(false)
+        }
+      }
+    },
+    [debouncedQuery, entries.length, filterTab, page, pageSize, t]
+  )
+
+  useEffect(() => {
+    loadDirectoryPage()
+  }, [loadDirectoryPage])
+
+  useEffect(() => {
     api
       .syncJobs()
       .then((jobsRes) => onJobsUpdated(jobsRes.jobs))
@@ -532,11 +624,15 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
         setSettingsCache(settingsRes)
       })
       .catch(() => {})
-  }, [onJobsUpdated, t])
+  }, [onJobsUpdated])
 
   useEffect(() => {
-    loadDirectory()
-  }, [loadDirectory])
+    if (!importOpen) return
+    api
+      .directory({ limit: 150, offset: 0 })
+      .then((res) => setImportOptions(res.entries))
+      .catch(() => {})
+  }, [importOpen])
 
   const finishedJobsCount = useMemo(
     () => syncJobs.filter((j) => j.status === "completed" || j.status === "failed").length,
@@ -551,13 +647,10 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
     }
     if (finishedJobsCount > prevFinishedJobsRef.current) {
       prevFinishedJobsRef.current = finishedJobsCount
-      loadDirectory()
+      invalidateDirectoryCache()
+      loadDirectoryPage({ silent: true })
     }
-  }, [finishedJobsCount, loadDirectory])
-
-  useEffect(() => {
-    setVisibleCount(PAGE_SIZE)
-  }, [filterTab, deferredQuery])
+  }, [finishedJobsCount, loadDirectoryPage])
 
   const activeJobByChat = useMemo(() => {
     const map = new Map<string, SyncJob>()
@@ -569,58 +662,23 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
     return map
   }, [syncJobs])
 
-  const counts = useMemo(() => {
-    let whitelisted = 0
-    let group = 0
-    let dm = 0
-    let gap = 0
-    let syncable = 0
-    for (const e of entries) {
-      if (e.is_group) group++
-      else dm++
-      if (e.whitelisted) {
-        whitelisted++
-        if (e.has_recent_gap) gap++
-        if (e.anchor_msg_id || e.message_count > 0) syncable++
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  const startItem = total === 0 ? 0 : (page - 1) * pageSize + 1
+  const endItem = Math.min(page * pageSize, total)
+  const pageItems = useMemo(() => getPageItems(page, totalPages), [page, totalPages])
+
+  const goToPage = useCallback(
+    (nextPage: number) => {
+      const clamped = Math.max(1, Math.min(nextPage, totalPages))
+      if (clamped === page) return
+      setPage(clamped)
+      const rect = listCardRef.current?.getBoundingClientRect()
+      if (rect && rect.top < 64) {
+        listCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
       }
-    }
-    return { whitelisted, group, dm, gap, syncable }
-  }, [entries])
-
-  const filtered = useMemo(() => {
-    const q = deferredQuery.trim().toLowerCase()
-    return entries.filter((e) => {
-      if (filterTab === "whitelisted" && !e.whitelisted) return false
-      if (filterTab === "group" && !e.is_group) return false
-      if (filterTab === "dm" && e.is_group) return false
-      if (!q) return true
-      return (
-        e.name.toLowerCase().includes(q) ||
-        e.label.toLowerCase().includes(q) ||
-        e.jid.toLowerCase().includes(q) ||
-        (e.phone || "").toLowerCase().includes(q)
-      )
-    })
-  }, [entries, deferredQuery, filterTab])
-
-  const visibleEntries = useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount])
-  const hasMore = visibleCount < filtered.length
-
-  useEffect(() => {
-    if (!hasMore) return
-    const el = sentinelRef.current
-    if (!el || typeof IntersectionObserver === "undefined") return
-    const observer = new IntersectionObserver(
-      (obsEntries) => {
-        if (obsEntries.some((item) => item.isIntersecting)) {
-          setVisibleCount((prev) => Math.min(prev + PAGE_SIZE, filtered.length))
-        }
-      },
-      { rootMargin: "240px" }
-    )
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [hasMore, filtered.length])
+    },
+    [page, totalPages]
+  )
 
   const updateRow = useCallback(
     async (
@@ -643,6 +701,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
       }
       try {
         const res = await api.updateWhitelist([next])
+        invalidateDirectoryCache()
         if ((res.added_members ?? 0) > 0) {
           toast.success(
             t("whitelist.groupAddedToast", {
@@ -650,11 +709,11 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
               count: res.added_members ?? 0,
             })
           )
-          loadDirectory()
+          loadDirectoryPage({ silent: true })
           return
         }
-        setEntries((prev) => {
-          const updated = prev.map((item) =>
+        setEntries((prev) =>
+          prev.map((item) =>
             item.jid === entry.jid
               ? {
                   ...item,
@@ -665,19 +724,18 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                 }
               : item
           )
-          setDirectoryCache(updated)
-          return updated
-        })
+        )
         toast.success(
           next.whitelisted
             ? t("whitelist.addedToast", { label: next.label })
             : t("whitelist.removedToast", { label: entry.label || entry.name })
         )
+        loadDirectoryPage({ silent: true })
       } catch (err: any) {
         toast.error(err.message)
       }
     },
-    [loadDirectory, t]
+    [loadDirectoryPage, t]
   )
 
   const handleToggleAutoGroupMembers = async (checked: boolean) => {
@@ -708,12 +766,13 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
             total: res.total_members,
           })
         )
-        loadDirectory()
+        invalidateDirectoryCache()
+        loadDirectoryPage({ silent: true })
       } catch (err: any) {
         toast.error(err.message)
       }
     },
-    [loadDirectory, t]
+    [loadDirectoryPage, t]
   )
 
   const handleRefreshDirectory = async () => {
@@ -721,7 +780,8 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
     try {
       const res = await api.waRefreshDirectory()
       toast.success(t("whitelist.refreshDirToast", { count: res.updated }))
-      loadDirectory()
+      invalidateDirectoryCache()
+      loadDirectoryPage({ silent: true })
     } catch (err: any) {
       toast.error(err.message)
     } finally {
@@ -793,12 +853,13 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
       try {
         const res = await api.purgeChat(entry.jid)
         toast.success(t("whitelist.purgeSuccess", { count: res.deleted }))
-        loadDirectory()
+        invalidateDirectoryCache()
+        loadDirectoryPage({ silent: true })
       } catch (err: any) {
         toast.error(err.message)
       }
     },
-    [loadDirectory, t]
+    [loadDirectoryPage, t]
   )
 
   const handleImportSubmit = async (e: React.FormEvent) => {
@@ -823,7 +884,8 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
       )
       setImportOpen(false)
       setImportFile(null)
-      loadDirectory()
+      invalidateDirectoryCache()
+      loadDirectoryPage({ silent: true })
     } catch (err: any) {
       toast.error(err.message)
     } finally {
@@ -902,9 +964,15 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
       </div>
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <Tabs value={filterTab} onValueChange={(v) => setFilterTab(v as any)}>
+        <Tabs
+          value={filterTab}
+          onValueChange={(v) => {
+            setFilterTab(v as any)
+            setPage(1)
+          }}
+        >
           <TabsList className="grid grid-cols-2 h-auto gap-1 w-full sm:inline-flex sm:h-9 sm:w-auto">
-            <TabsTrigger value="all">{t("whitelist.tabAll", { count: entries.length })}</TabsTrigger>
+            <TabsTrigger value="all">{t("whitelist.tabAll", { count: counts.all })}</TabsTrigger>
             <TabsTrigger value="whitelisted">
               {t("whitelist.tabWhitelisted", { count: counts.whitelisted })}
             </TabsTrigger>
@@ -929,29 +997,32 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
             <Input
               placeholder={t("whitelist.searchPlaceholder")}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                setPage(1)
+              }}
               className="pl-8"
             />
           </div>
         </div>
       </div>
 
-      <Card>
+      <Card ref={listCardRef} className="scroll-mt-16">
         <CardContent className="p-0">
           {isMobile ? (
-            <div className="divide-y">
+            <div className={`divide-y transition-opacity ${fetching && !loading ? "opacity-75" : ""}`}>
               {loading ? (
                 <div className="p-8 text-center text-sm text-muted-foreground">
                   {t("whitelist.loadingChats")}
                 </div>
-              ) : visibleEntries.length === 0 ? (
+              ) : entries.length === 0 ? (
                 <div className="p-8 text-center text-sm text-muted-foreground">
                   {t("whitelist.emptyChatsBefore")}
                   <strong>{t("whitelist.emptyChatsStrong")}</strong>
                   {t("whitelist.emptyChatsAfter")}
                 </div>
               ) : (
-                visibleEntries.map((entry) => (
+                entries.map((entry) => (
                   <WhitelistMobileCard
                     key={entry.jid}
                     entry={entry}
@@ -970,7 +1041,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className={`overflow-x-auto transition-opacity ${fetching && !loading ? "opacity-75" : ""}`}>
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b bg-muted/40 text-left text-xs font-medium text-muted-foreground">
@@ -990,7 +1061,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                         {t("whitelist.loadingChats")}
                       </td>
                     </tr>
-                  ) : visibleEntries.length === 0 ? (
+                  ) : entries.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="p-8 text-center text-muted-foreground">
                         {t("whitelist.emptyChatsBefore")}
@@ -999,7 +1070,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                       </td>
                     </tr>
                   ) : (
-                    visibleEntries.map((entry) => (
+                    entries.map((entry) => (
                       <WhitelistDesktopRow
                         key={entry.jid}
                         entry={entry}
@@ -1021,29 +1092,101 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
             </div>
           )}
 
-          {hasMore && (
-            <div
-              ref={sentinelRef}
-              className="flex flex-col sm:flex-row items-center justify-between gap-2 border-t px-4 py-3 text-xs text-muted-foreground"
-            >
-              <span>
-                {t("whitelist.showingCount", {
-                  shown: formatNumber(visibleEntries.length, language),
-                  total: formatNumber(filtered.length, language),
-                })}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 text-xs"
-                onClick={() =>
-                  setVisibleCount((prev) => Math.min(prev + PAGE_SIZE, filtered.length))
-                }
-              >
-                {t("whitelist.loadMore", {
-                  count: Math.min(PAGE_SIZE, filtered.length - visibleEntries.length),
-                })}
-              </Button>
+          {total > 0 && (
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t px-4 py-3 text-xs text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-3">
+                <span>
+                  {t("whitelist.showingRange", {
+                    start: formatNumber(startItem, language),
+                    end: formatNumber(endItem, language),
+                    total: formatNumber(total, language),
+                  })}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <span>{t("whitelist.perPage")}</span>
+                  <select
+                    value={String(pageSize)}
+                    onChange={(e) => {
+                      setPageSize(Number(e.target.value))
+                      setPage(1)
+                    }}
+                    className="h-7 rounded-md border border-input bg-background px-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                  >
+                    <option value="25">25</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between sm:justify-end gap-1">
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-7 w-7"
+                  disabled={page <= 1 || fetching}
+                  onClick={() => goToPage(1)}
+                  aria-label="First page"
+                >
+                  <ChevronsLeft className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-7 w-7"
+                  disabled={page <= 1 || fetching}
+                  onClick={() => goToPage(page - 1)}
+                  aria-label={t("common.previous")}
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </Button>
+
+                <div className="hidden sm:flex items-center gap-1">
+                  {pageItems.map((item, idx) =>
+                    item === "ellipsis" ? (
+                      <span key={`e-${idx}`} className="px-1.5 text-muted-foreground">
+                        …
+                      </span>
+                    ) : (
+                      <Button
+                        key={item}
+                        variant={item === page ? "default" : "outline"}
+                        size="sm"
+                        className="h-7 min-w-[28px] px-2 text-xs"
+                        disabled={fetching && item !== page}
+                        onClick={() => goToPage(item)}
+                      >
+                        {item}
+                      </Button>
+                    )
+                  )}
+                </div>
+
+                <span className="sm:hidden px-2 text-xs font-medium text-foreground">
+                  {t("whitelist.pageOf", { page, total: totalPages })}
+                </span>
+
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-7 w-7"
+                  disabled={page >= totalPages || fetching}
+                  onClick={() => goToPage(page + 1)}
+                  aria-label={t("common.next")}
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-7 w-7"
+                  disabled={page >= totalPages || fetching}
+                  onClick={() => goToPage(totalPages)}
+                  aria-label="Last page"
+                >
+                  <ChevronsRight className="h-3.5 w-3.5" />
+                </Button>
+              </div>
             </div>
           )}
         </CardContent>
@@ -1112,10 +1255,10 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
               <div className="space-y-1.5">
                 <Label>{t("whitelist.importTargetLabel")}</Label>
                 <Select
-                  value={entries.some((e) => e.jid === importJID) ? importJID : ""}
+                  value={importOptions.some((e) => e.jid === importJID) ? importJID : ""}
                   onValueChange={(jid) => {
                     setImportJID(jid)
-                    const found = entries.find((e) => e.jid === jid)
+                    const found = importOptions.find((e) => e.jid === jid)
                     if (found) setImportLabel(found.label || found.name)
                   }}
                 >
@@ -1123,7 +1266,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                     <SelectValue placeholder={t("whitelist.importSelectPlaceholder")} />
                   </SelectTrigger>
                   <SelectContent>
-                    {entries.slice(0, 250).map((e) => (
+                    {importOptions.map((e) => (
                       <SelectItem key={e.jid} value={e.jid}>
                         {e.label || e.name} ({e.jid})
                       </SelectItem>

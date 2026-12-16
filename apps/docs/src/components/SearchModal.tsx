@@ -80,7 +80,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
           </button>
         </div>
 
-        <div className="max-h-96 overflow-y-auto p-2">
+        <div data-thin-scroll className="max-h-96 overflow-y-auto p-2">
           {results.length === 0 ? (
             <div className="py-10 text-center text-sm text-muted-foreground">
               No documentation pages matched &ldquo;{query}&rdquo;.

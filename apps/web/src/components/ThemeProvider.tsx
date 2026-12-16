@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from "react"
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react"
 
 type Theme = "light" | "dark"
 
@@ -25,11 +25,26 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem("reed-theme", theme)
   }, [theme])
 
+  const toggleTheme = useCallback(() => {
+    const next: Theme = theme === "dark" ? "light" : "dark"
+    const root = document.documentElement
+    root.classList.add("disable-theme-transitions")
+    root.classList.remove("light", "dark")
+    root.classList.add(next)
+    void window.getComputedStyle(root).opacity
+    setTheme(next)
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        root.classList.remove("disable-theme-transitions")
+      })
+    })
+  }, [theme])
+
   return (
     <ThemeContext.Provider
       value={{
         theme,
-        toggleTheme: () => setTheme((prev) => (prev === "dark" ? "light" : "dark")),
+        toggleTheme,
       }}
     >
       {children}

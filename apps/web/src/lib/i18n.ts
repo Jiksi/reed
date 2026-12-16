@@ -221,6 +221,9 @@ export const translations = {
       "Import selesai: {inserted} pesan baru ditambahkan ({skipped} duplikat dilewati)",
     "whitelist.loadMore": "Muat {count} chat lainnya…",
     "whitelist.showingCount": "Menampilkan {shown} dari {total}",
+    "whitelist.showingRange": "Menampilkan {start}–{end} dari {total}",
+    "whitelist.perPage": "Per halaman",
+    "whitelist.pageOf": "Halaman {page} dari {total}",
 
     "chats.title": "Chat Explorer & Search",
     "chats.subtitle":
@@ -268,7 +271,9 @@ export const translations = {
     "chats.gapBannerStrong": "Sync Terbaru",
     "chats.gapBannerAfter": " untuk mengisi jeda tersebut.",
     "chats.loadOlderMessages": "Muat pesan lebih lama",
+    "chats.loadingOlder": "Memuat pesan lebih lama…",
     "chats.loadingMessages": "Memuat pesan…",
+    "chats.replyToEarlier": "Membalas pesan sebelumnya",
     "chats.noMatchingMessages":
       "Belum ada pesan yang sesuai filter di rentang retensi aktif.",
     "chats.meSender": "Saya",
@@ -752,6 +757,9 @@ export const translations = {
       "Import complete: {inserted} new messages added ({skipped} duplicates skipped)",
     "whitelist.loadMore": "Load {count} more chats…",
     "whitelist.showingCount": "Showing {shown} of {total}",
+    "whitelist.showingRange": "Showing {start}–{end} of {total}",
+    "whitelist.perPage": "Per page",
+    "whitelist.pageOf": "Page {page} of {total}",
 
     "chats.title": "Chat Explorer & Search",
     "chats.subtitle":
@@ -799,7 +807,9 @@ export const translations = {
     "chats.gapBannerStrong": "Sync Recent",
     "chats.gapBannerAfter": " to fill the gap.",
     "chats.loadOlderMessages": "Load older messages",
+    "chats.loadingOlder": "Loading older messages…",
     "chats.loadingMessages": "Loading messages…",
+    "chats.replyToEarlier": "Replying to an earlier message",
     "chats.noMatchingMessages":
       "No messages match the current filter within the active retention window.",
     "chats.meSender": "Me",

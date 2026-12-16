@@ -1,16 +1,16 @@
-import { c as createLucideIcon, r as reactExports, k as useComposedRefs, j as jsxRuntimeExports, P as PopperAnchor, l as Primitive, m as composeEventHandlers, n as Portal, o as useLayoutEffect2, p as Presence, q as useCallbackRef, s as useId, v as reactDomExports, w as createPopperScope, x as createCollection, y as hideOthers, z as useFocusGuards, A as ReactRemoveScroll, F as FocusScope, D as DismissableLayer, C as createContextScope, E as createSlot, G as PopperContent, V as VISUALLY_HIDDEN_STYLES, H as useDirection, I as useControllableState, J as Popper, M as cn, N as Check, u as useLanguage, O as useIsMobile, Q as getDirectoryAllCache, T as getSettingsCache, i as api, U as setDirectoryCache, t as toast, W as setSettingsCache, B as Button, b as RefreshCw, X as Input, f as formatNumber, g as Badge, h as formatUnixDate, Y as DropdownMenu, Z as DropdownMenuTrigger, _ as DropdownMenuContent, $ as DropdownMenuItem, L as Link, a0 as DropdownMenuSeparator, e as formatRelativeTime } from './index-Dp1C7aCN.js';
-import { C as Card, c as CardContent, a as CardHeader, b as CardTitle, d as CardDescription } from './card-BHPJBKfG.js';
-import { C as Checkbox } from './checkbox-CzaYP_hu.js';
-import { D as Dialog, a as DialogContent, b as DialogHeader, c as DialogTitle, d as DialogDescription, e as DialogFooter } from './dialog-CFbx7FbH.js';
-import { L as Label } from './label-B2CV3iI9.js';
-import { P as Progress } from './progress-BRJ8mJaD.js';
-import { S as Switch } from './switch-C9BK6BFT.js';
-import { T as Tabs, a as TabsList, b as TabsTrigger } from './tabs-B93Mj94Y.js';
-import { H as History, U as Users, E as ExternalLink } from './users-DoWS706f.js';
-import { S as Search } from './search-DIMgDEsn.js';
-import { C as CircleX } from './circle-x-C0Gi7Wa1.js';
-import { D as Download } from './download-w5AOJYV7.js';
-import { T as Trash2 } from './trash-2-DB4m8fLE.js';
+import { c as createLucideIcon, r as reactExports, k as useComposedRefs, j as jsxRuntimeExports, P as PopperAnchor, l as Primitive, m as composeEventHandlers, n as Portal, o as useLayoutEffect2, p as Presence, q as useCallbackRef, s as useId, v as reactDomExports, w as createPopperScope, x as createCollection, y as hideOthers, z as useFocusGuards, A as ReactRemoveScroll, F as FocusScope, D as DismissableLayer, C as createContextScope, E as createSlot, G as PopperContent, V as VISUALLY_HIDDEN_STYLES, H as useDirection, I as useControllableState, J as Popper, M as cn, N as Check, u as useLanguage, O as useIsMobile, Q as getDirectoryPageCache, T as getSettingsCache, i as api, U as setDirectoryPageCache, t as toast, W as setSettingsCache, X as invalidateDirectoryCache, B as Button, b as RefreshCw, Y as Input, f as formatNumber, g as Badge, h as formatUnixDate, Z as DropdownMenu, _ as DropdownMenuTrigger, $ as DropdownMenuContent, a0 as DropdownMenuItem, L as Link, a1 as DropdownMenuSeparator, e as formatRelativeTime } from './index-DcAGw5BJ.js';
+import { C as Card, c as CardContent, a as CardHeader, b as CardTitle, d as CardDescription } from './card-cCJtMO3K.js';
+import { C as Checkbox } from './checkbox-fAmrfQ-B.js';
+import { D as Dialog, a as DialogContent, b as DialogHeader, c as DialogTitle, d as DialogDescription, e as DialogFooter } from './dialog-Cuis7Mu4.js';
+import { L as Label } from './label-CWHD8-69.js';
+import { P as Progress } from './progress-DLhFGGZR.js';
+import { S as Switch } from './switch-DDzEFBqq.js';
+import { T as Tabs, a as TabsList, b as TabsTrigger } from './tabs-BwSi2PbV.js';
+import { H as History, U as Users, E as ExternalLink } from './users-BztUbGhY.js';
+import { S as Search } from './search-CMeXTDCf.js';
+import { C as CircleX } from './circle-x-xnXEgiD6.js';
+import { D as Download } from './download-CNkpAGL4.js';
+import { T as Trash2 } from './trash-2-DuFRD8ZK.js';
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -20,8 +20,58 @@ import { T as Trash2 } from './trash-2-DB4m8fLE.js';
  */
 
 
-const __iconNode$4 = [["path", { d: "m6 9 6 6 6-6", key: "qrunsl" }]];
-const ChevronDown = createLucideIcon("ChevronDown", __iconNode$4);
+const __iconNode$8 = [["path", { d: "m6 9 6 6 6-6", key: "qrunsl" }]];
+const ChevronDown = createLucideIcon("ChevronDown", __iconNode$8);
+
+/**
+ * @license lucide-react v0.475.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+
+
+const __iconNode$7 = [["path", { d: "m15 18-6-6 6-6", key: "1wnfg3" }]];
+const ChevronLeft = createLucideIcon("ChevronLeft", __iconNode$7);
+
+/**
+ * @license lucide-react v0.475.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+
+
+const __iconNode$6 = [["path", { d: "m9 18 6-6-6-6", key: "mthhwq" }]];
+const ChevronRight = createLucideIcon("ChevronRight", __iconNode$6);
+
+/**
+ * @license lucide-react v0.475.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+
+
+const __iconNode$5 = [
+  ["path", { d: "m11 17-5-5 5-5", key: "13zhaf" }],
+  ["path", { d: "m18 17-5-5 5-5", key: "h8a8et" }]
+];
+const ChevronsLeft = createLucideIcon("ChevronsLeft", __iconNode$5);
+
+/**
+ * @license lucide-react v0.475.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+
+
+const __iconNode$4 = [
+  ["path", { d: "m6 17 5-5-5-5", key: "xnjwq" }],
+  ["path", { d: "m13 17 5-5-5-5", key: "17xmmf" }]
+];
+const ChevronsRight = createLucideIcon("ChevronsRight", __iconNode$4);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -1200,7 +1250,31 @@ SelectContent.displayName = SelectContent$1.displayName;
 const SelectItem = reactExports.forwardRef(({ className, children, ...props }, ref) => (jsxRuntimeExports.jsxs(SelectItem$1, { ref: ref, className: cn("relative flex w-full cursor-default select-none items-center rounded-sm py-1.5 pl-2 pr-8 text-sm outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50", className), ...props, children: [jsxRuntimeExports.jsx("span", { className: "absolute right-2 flex h-3.5 w-3.5 items-center justify-center", children: jsxRuntimeExports.jsx(SelectItemIndicator, { children: jsxRuntimeExports.jsx(Check, { className: "h-4 w-4" }) }) }), jsxRuntimeExports.jsx(SelectItemText, { children: children })] })));
 SelectItem.displayName = SelectItem$1.displayName;
 
-const PAGE_SIZE = 50;
+const DEFAULT_PAGE_SIZE = 25;
+const EMPTY_COUNTS = {
+    all: 0,
+    whitelisted: 0,
+    group: 0,
+    dm: 0,
+    gap: 0,
+    syncable: 0,
+};
+function getPageItems(current, totalPages) {
+    if (totalPages <= 7) {
+        return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const items = [1];
+    const start = Math.max(2, current - 1);
+    const end = Math.min(totalPages - 1, current + 1);
+    if (start > 2)
+        items.push("ellipsis");
+    for (let p = start; p <= end; p++)
+        items.push(p);
+    if (end < totalPages - 1)
+        items.push("ellipsis");
+    items.push(totalPages);
+    return items;
+}
 function RowActionsMenu({ entry, t, onWhitelistGroupMembers, onOpenImportForChat, onPurge, }) {
     return (jsxRuntimeExports.jsxs(DropdownMenu, { children: [jsxRuntimeExports.jsx(DropdownMenuTrigger, { asChild: true, children: jsxRuntimeExports.jsx(Button, { variant: "ghost", size: "icon", className: "h-8 w-8 shrink-0", children: jsxRuntimeExports.jsx(Ellipsis, { className: "h-4 w-4" }) }) }), jsxRuntimeExports.jsxs(DropdownMenuContent, { align: "end", children: [entry.is_group && (jsxRuntimeExports.jsxs(DropdownMenuItem, { onClick: () => onWhitelistGroupMembers(entry), children: [jsxRuntimeExports.jsx(Users, { className: "h-3.5 w-3.5" }), " ", t("whitelist.menuWhitelistGroupMembers")] })), entry.whitelisted && (jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs(Link, { to: `/ui/chats?chat=${encodeURIComponent(entry.label || entry.jid)}`, children: [jsxRuntimeExports.jsx(ExternalLink, { className: "h-3.5 w-3.5" }), " ", t("whitelist.menuOpenInExplorer")] }) }), jsxRuntimeExports.jsxs(DropdownMenuItem, { onClick: () => onOpenImportForChat(entry), children: [jsxRuntimeExports.jsx(FileArchive, { className: "h-3.5 w-3.5" }), " ", t("whitelist.menuImportToChat")] }), jsxRuntimeExports.jsx(DropdownMenuSeparator, {}), jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs("a", { href: api.exportUrl(entry.jid, "json", true), download: true, children: [jsxRuntimeExports.jsx(Download, { className: "h-3.5 w-3.5" }), " ", t("whitelist.menuExportJsonRedacted")] }) }), jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs("a", { href: api.exportUrl(entry.jid, "md", false), download: true, children: [jsxRuntimeExports.jsx(Download, { className: "h-3.5 w-3.5" }), " ", t("whitelist.menuExportMdRaw")] }) }), jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs("a", { href: api.exportUrl(entry.jid, "csv", true), download: true, children: [jsxRuntimeExports.jsx(Download, { className: "h-3.5 w-3.5" }), " ", t("whitelist.menuExportCsv")] }) }), jsxRuntimeExports.jsx(DropdownMenuSeparator, {})] })), jsxRuntimeExports.jsxs(DropdownMenuItem, { className: "text-destructive focus:text-destructive", onClick: () => onPurge(entry), children: [jsxRuntimeExports.jsx(Trash2, { className: "h-3.5 w-3.5" }), " ", t("whitelist.menuPurgeAll")] })] })] }));
 }
@@ -1266,13 +1340,17 @@ const WhitelistDesktopRow = reactExports.memo(function WhitelistDesktopRow({ ent
 function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }) {
     const { language, t } = useLanguage();
     const isMobile = useIsMobile();
-    const cachedDir = getDirectoryAllCache();
-    const [entries, setEntries] = reactExports.useState(() => cachedDir ?? []);
-    const [loading, setLoading] = reactExports.useState(() => cachedDir === undefined);
-    const [query, setQuery] = reactExports.useState("");
-    const deferredQuery = reactExports.useDeferredValue(query);
     const [filterTab, setFilterTab] = reactExports.useState("all");
-    const [visibleCount, setVisibleCount] = reactExports.useState(PAGE_SIZE);
+    const [query, setQuery] = reactExports.useState("");
+    const [debouncedQuery, setDebouncedQuery] = reactExports.useState("");
+    const [page, setPage] = reactExports.useState(1);
+    const [pageSize, setPageSize] = reactExports.useState(DEFAULT_PAGE_SIZE);
+    const initialCache = getDirectoryPageCache("all", "", 1, DEFAULT_PAGE_SIZE);
+    const [entries, setEntries] = reactExports.useState(() => initialCache?.entries ?? []);
+    const [total, setTotal] = reactExports.useState(() => initialCache?.total ?? 0);
+    const [counts, setCounts] = reactExports.useState(() => initialCache?.counts ?? EMPTY_COUNTS);
+    const [loading, setLoading] = reactExports.useState(() => !initialCache);
+    const [fetching, setFetching] = reactExports.useState(false);
     const [chunksPerSync, setChunksPerSync] = reactExports.useState("10");
     const [refreshingDir, setRefreshingDir] = reactExports.useState(false);
     const [syncingAll, setSyncingAll] = reactExports.useState(false);
@@ -1282,18 +1360,73 @@ function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }) {
     const [importLabel, setImportLabel] = reactExports.useState("");
     const [importFile, setImportFile] = reactExports.useState(null);
     const [importing, setImporting] = reactExports.useState(false);
-    const sentinelRef = reactExports.useRef(null);
+    const [importOptions, setImportOptions] = reactExports.useState([]);
+    const listCardRef = reactExports.useRef(null);
+    const reqSeqRef = reactExports.useRef(0);
     const settingsRef = reactExports.useRef(settings);
     settingsRef.current = settings;
-    const loadDirectory = reactExports.useCallback(() => {
-        api
-            .directory()
-            .then((dirRes) => {
-            setEntries(dirRes.entries);
-            setDirectoryCache(dirRes.entries);
-        })
-            .catch((err) => toast.error(err.message || t("whitelist.loadError")))
-            .finally(() => setLoading(false));
+    reactExports.useEffect(() => {
+        const timer = window.setTimeout(() => {
+            setDebouncedQuery(query.trim());
+        }, 200);
+        return () => window.clearTimeout(timer);
+    }, [query]);
+    const loadDirectoryPage = reactExports.useCallback(async (opts) => {
+        const seq = ++reqSeqRef.current;
+        const q = debouncedQuery;
+        const cached = getDirectoryPageCache(filterTab, q, page, pageSize);
+        if (cached && !opts?.silent) {
+            setEntries(cached.entries);
+            setTotal(cached.total);
+            setCounts(cached.counts);
+            setLoading(false);
+        }
+        else if (!opts?.silent && entries.length === 0) {
+            setLoading(true);
+        }
+        setFetching(true);
+        try {
+            const res = await api.directory({
+                q: q || undefined,
+                type: filterTab === "group" || filterTab === "dm" ? filterTab : undefined,
+                whitelisted: filterTab === "whitelisted" ? "true" : undefined,
+                limit: pageSize,
+                offset: (page - 1) * pageSize,
+            });
+            if (seq !== reqSeqRef.current)
+                return;
+            const nextTotal = res.total ?? res.entries.length;
+            const nextCounts = res.counts ?? EMPTY_COUNTS;
+            const maxPage = Math.max(1, Math.ceil(nextTotal / pageSize));
+            if (page > maxPage) {
+                setPage(maxPage);
+                return;
+            }
+            setEntries(res.entries);
+            setTotal(nextTotal);
+            setCounts(nextCounts);
+            setDirectoryPageCache(filterTab, q, page, pageSize, {
+                entries: res.entries,
+                total: nextTotal,
+                counts: nextCounts,
+            });
+        }
+        catch (err) {
+            if (seq === reqSeqRef.current && !opts?.silent) {
+                toast.error(err.message || t("whitelist.loadError"));
+            }
+        }
+        finally {
+            if (seq === reqSeqRef.current) {
+                setLoading(false);
+                setFetching(false);
+            }
+        }
+    }, [debouncedQuery, entries.length, filterTab, page, pageSize, t]);
+    reactExports.useEffect(() => {
+        loadDirectoryPage();
+    }, [loadDirectoryPage]);
+    reactExports.useEffect(() => {
         api
             .syncJobs()
             .then((jobsRes) => onJobsUpdated(jobsRes.jobs))
@@ -1305,10 +1438,15 @@ function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }) {
             setSettingsCache(settingsRes);
         })
             .catch(() => { });
-    }, [onJobsUpdated, t]);
+    }, [onJobsUpdated]);
     reactExports.useEffect(() => {
-        loadDirectory();
-    }, [loadDirectory]);
+        if (!importOpen)
+            return;
+        api
+            .directory({ limit: 150, offset: 0 })
+            .then((res) => setImportOptions(res.entries))
+            .catch(() => { });
+    }, [importOpen]);
     const finishedJobsCount = reactExports.useMemo(() => syncJobs.filter((j) => j.status === "completed" || j.status === "failed").length, [syncJobs]);
     const prevFinishedJobsRef = reactExports.useRef(null);
     reactExports.useEffect(() => {
@@ -1318,12 +1456,10 @@ function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }) {
         }
         if (finishedJobsCount > prevFinishedJobsRef.current) {
             prevFinishedJobsRef.current = finishedJobsCount;
-            loadDirectory();
+            invalidateDirectoryCache();
+            loadDirectoryPage({ silent: true });
         }
-    }, [finishedJobsCount, loadDirectory]);
-    reactExports.useEffect(() => {
-        setVisibleCount(PAGE_SIZE);
-    }, [filterTab, deferredQuery]);
+    }, [finishedJobsCount, loadDirectoryPage]);
     const activeJobByChat = reactExports.useMemo(() => {
         const map = new Map();
         for (const j of syncJobs) {
@@ -1333,60 +1469,20 @@ function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }) {
         }
         return map;
     }, [syncJobs]);
-    const counts = reactExports.useMemo(() => {
-        let whitelisted = 0;
-        let group = 0;
-        let dm = 0;
-        let gap = 0;
-        let syncable = 0;
-        for (const e of entries) {
-            if (e.is_group)
-                group++;
-            else
-                dm++;
-            if (e.whitelisted) {
-                whitelisted++;
-                if (e.has_recent_gap)
-                    gap++;
-                if (e.anchor_msg_id || e.message_count > 0)
-                    syncable++;
-            }
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const startItem = total === 0 ? 0 : (page - 1) * pageSize + 1;
+    const endItem = Math.min(page * pageSize, total);
+    const pageItems = reactExports.useMemo(() => getPageItems(page, totalPages), [page, totalPages]);
+    const goToPage = reactExports.useCallback((nextPage) => {
+        const clamped = Math.max(1, Math.min(nextPage, totalPages));
+        if (clamped === page)
+            return;
+        setPage(clamped);
+        const rect = listCardRef.current?.getBoundingClientRect();
+        if (rect && rect.top < 64) {
+            listCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
         }
-        return { whitelisted, group, dm, gap, syncable };
-    }, [entries]);
-    const filtered = reactExports.useMemo(() => {
-        const q = deferredQuery.trim().toLowerCase();
-        return entries.filter((e) => {
-            if (filterTab === "whitelisted" && !e.whitelisted)
-                return false;
-            if (filterTab === "group" && !e.is_group)
-                return false;
-            if (filterTab === "dm" && e.is_group)
-                return false;
-            if (!q)
-                return true;
-            return (e.name.toLowerCase().includes(q) ||
-                e.label.toLowerCase().includes(q) ||
-                e.jid.toLowerCase().includes(q) ||
-                (e.phone || "").toLowerCase().includes(q));
-        });
-    }, [entries, deferredQuery, filterTab]);
-    const visibleEntries = reactExports.useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount]);
-    const hasMore = visibleCount < filtered.length;
-    reactExports.useEffect(() => {
-        if (!hasMore)
-            return;
-        const el = sentinelRef.current;
-        if (!el || typeof IntersectionObserver === "undefined")
-            return;
-        const observer = new IntersectionObserver((obsEntries) => {
-            if (obsEntries.some((item) => item.isIntersecting)) {
-                setVisibleCount((prev) => Math.min(prev + PAGE_SIZE, filtered.length));
-            }
-        }, { rootMargin: "240px" });
-        observer.observe(el);
-        return () => observer.disconnect();
-    }, [hasMore, filtered.length]);
+    }, [page, totalPages]);
     const updateRow = reactExports.useCallback(async (entry, patch) => {
         const autoMembers = Boolean(settingsRef.current?.auto_whitelist_group_members && entry.is_group);
         const next = {
@@ -1399,35 +1495,33 @@ function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }) {
         };
         try {
             const res = await api.updateWhitelist([next]);
+            invalidateDirectoryCache();
             if ((res.added_members ?? 0) > 0) {
                 toast.success(t("whitelist.groupAddedToast", {
                     label: next.label,
                     count: res.added_members ?? 0,
                 }));
-                loadDirectory();
+                loadDirectoryPage({ silent: true });
                 return;
             }
-            setEntries((prev) => {
-                const updated = prev.map((item) => item.jid === entry.jid
-                    ? {
-                        ...item,
-                        whitelisted: next.whitelisted,
-                        label: next.whitelisted ? next.label : "",
-                        max_age_days: next.max_age_days,
-                        download_media: next.download_media,
-                    }
-                    : item);
-                setDirectoryCache(updated);
-                return updated;
-            });
+            setEntries((prev) => prev.map((item) => item.jid === entry.jid
+                ? {
+                    ...item,
+                    whitelisted: next.whitelisted,
+                    label: next.whitelisted ? next.label : "",
+                    max_age_days: next.max_age_days,
+                    download_media: next.download_media,
+                }
+                : item));
             toast.success(next.whitelisted
                 ? t("whitelist.addedToast", { label: next.label })
                 : t("whitelist.removedToast", { label: entry.label || entry.name }));
+            loadDirectoryPage({ silent: true });
         }
         catch (err) {
             toast.error(err.message);
         }
-    }, [loadDirectory, t]);
+    }, [loadDirectoryPage, t]);
     const handleToggleAutoGroupMembers = async (checked) => {
         if (!settings)
             return;
@@ -1452,18 +1546,20 @@ function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }) {
                 label: entry.label || entry.name,
                 total: res.total_members,
             }));
-            loadDirectory();
+            invalidateDirectoryCache();
+            loadDirectoryPage({ silent: true });
         }
         catch (err) {
             toast.error(err.message);
         }
-    }, [loadDirectory, t]);
+    }, [loadDirectoryPage, t]);
     const handleRefreshDirectory = async () => {
         setRefreshingDir(true);
         try {
             const res = await api.waRefreshDirectory();
             toast.success(t("whitelist.refreshDirToast", { count: res.updated }));
-            loadDirectory();
+            invalidateDirectoryCache();
+            loadDirectoryPage({ silent: true });
         }
         catch (err) {
             toast.error(err.message);
@@ -1523,12 +1619,13 @@ function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }) {
         try {
             const res = await api.purgeChat(entry.jid);
             toast.success(t("whitelist.purgeSuccess", { count: res.deleted }));
-            loadDirectory();
+            invalidateDirectoryCache();
+            loadDirectoryPage({ silent: true });
         }
         catch (err) {
             toast.error(err.message);
         }
-    }, [loadDirectory, t]);
+    }, [loadDirectoryPage, t]);
     const handleImportSubmit = async (e) => {
         e.preventDefault();
         if (!importFile || !importJID.trim()) {
@@ -1544,7 +1641,8 @@ function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }) {
             }));
             setImportOpen(false);
             setImportFile(null);
-            loadDirectory();
+            invalidateDirectoryCache();
+            loadDirectoryPage({ silent: true });
         }
         catch (err) {
             toast.error(err.message);
@@ -1554,12 +1652,20 @@ function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }) {
         }
     };
     const waConnected = waStatus.state === "connected";
-    return (jsxRuntimeExports.jsxs("div", { className: "space-y-4", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5", children: [jsxRuntimeExports.jsx("span", { className: "text-xs text-muted-foreground", children: t("whitelist.syncDepth") }), jsxRuntimeExports.jsxs(Select, { value: chunksPerSync, onValueChange: setChunksPerSync, children: [jsxRuntimeExports.jsx(SelectTrigger, { className: "h-8 w-[140px] text-xs", children: jsxRuntimeExports.jsx(SelectValue, {}) }), jsxRuntimeExports.jsxs(SelectContent, { children: [jsxRuntimeExports.jsx(SelectItem, { value: "5", children: t("whitelist.chunksOption", { chunks: 5, approx: "250" }) }), jsxRuntimeExports.jsx(SelectItem, { value: "10", children: t("whitelist.chunksOption", { chunks: 10, approx: "500" }) }), jsxRuntimeExports.jsx(SelectItem, { value: "25", children: t("whitelist.chunksOption", { chunks: 25, approx: "1.2k" }) }), jsxRuntimeExports.jsx(SelectItem, { value: "50", children: t("whitelist.chunksOption", { chunks: 50, approx: "2.5k" }) }), jsxRuntimeExports.jsx(SelectItem, { value: "100", children: t("whitelist.chunksOption", { chunks: 100, approx: "5k" }) })] })] })] }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2", children: [jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", onClick: handleRefreshDirectory, disabled: refreshingDir || !waConnected, children: [jsxRuntimeExports.jsx(RefreshCw, { className: `h-3.5 w-3.5 ${refreshingDir ? "animate-spin" : ""}` }), t("whitelist.refreshWa")] }), jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", onClick: () => setImportOpen(true), children: [jsxRuntimeExports.jsx(Upload, { className: "h-3.5 w-3.5" }), t("whitelist.importExport")] }), counts.gap > 0 && (jsxRuntimeExports.jsxs(Button, { size: "sm", onClick: () => handleSyncAll(true), disabled: syncingAll || !waConnected, children: [jsxRuntimeExports.jsx(History, { className: "h-3.5 w-3.5" }), t("whitelist.syncAllRecent", { count: counts.gap })] })), jsxRuntimeExports.jsxs(Button, { variant: counts.gap > 0 ? "outline" : "default", size: "sm", onClick: () => handleSyncAll(false), disabled: syncingAll || !waConnected || counts.syncable === 0, children: [jsxRuntimeExports.jsx(History, { className: "h-3.5 w-3.5" }), t("whitelist.syncAll", { count: counts.syncable })] })] })] }), jsxRuntimeExports.jsxs("div", { className: "flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between", children: [jsxRuntimeExports.jsx(Tabs, { value: filterTab, onValueChange: (v) => setFilterTab(v), children: jsxRuntimeExports.jsxs(TabsList, { className: "grid grid-cols-2 h-auto gap-1 w-full sm:inline-flex sm:h-9 sm:w-auto", children: [jsxRuntimeExports.jsx(TabsTrigger, { value: "all", children: t("whitelist.tabAll", { count: entries.length }) }), jsxRuntimeExports.jsx(TabsTrigger, { value: "whitelisted", children: t("whitelist.tabWhitelisted", { count: counts.whitelisted }) }), jsxRuntimeExports.jsx(TabsTrigger, { value: "group", children: t("whitelist.tabGroups", { count: counts.group }) }), jsxRuntimeExports.jsx(TabsTrigger, { value: "dm", children: t("whitelist.tabDms", { count: counts.dm }) })] }) }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2.5", children: [settings && (jsxRuntimeExports.jsxs("label", { className: "flex w-full sm:w-auto items-center justify-between sm:justify-start gap-2 rounded-md border px-3 py-1.5 text-xs cursor-pointer bg-card", children: [jsxRuntimeExports.jsx("span", { children: t("whitelist.autoWhitelistMembers") }), jsxRuntimeExports.jsx(Switch, { checked: settings.auto_whitelist_group_members, onCheckedChange: handleToggleAutoGroupMembers })] })), jsxRuntimeExports.jsxs("div", { className: "relative w-full sm:w-72", children: [jsxRuntimeExports.jsx(Search, { className: "absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" }), jsxRuntimeExports.jsx(Input, { placeholder: t("whitelist.searchPlaceholder"), value: query, onChange: (e) => setQuery(e.target.value), className: "pl-8" })] })] })] }), jsxRuntimeExports.jsx(Card, { children: jsxRuntimeExports.jsxs(CardContent, { className: "p-0", children: [isMobile ? (jsxRuntimeExports.jsx("div", { className: "divide-y", children: loading ? (jsxRuntimeExports.jsx("div", { className: "p-8 text-center text-sm text-muted-foreground", children: t("whitelist.loadingChats") })) : visibleEntries.length === 0 ? (jsxRuntimeExports.jsxs("div", { className: "p-8 text-center text-sm text-muted-foreground", children: [t("whitelist.emptyChatsBefore"), jsxRuntimeExports.jsx("strong", { children: t("whitelist.emptyChatsStrong") }), t("whitelist.emptyChatsAfter")] })) : (visibleEntries.map((entry) => (jsxRuntimeExports.jsx(WhitelistMobileCard, { entry: entry, activeJob: activeJobByChat.get(entry.jid), waConnected: waConnected, language: language, t: t, onUpdateRow: updateRow, onSyncChat: handleSyncChat, onCancelSync: handleCancelSync, onWhitelistGroupMembers: handleWhitelistGroupMembers, onOpenImportForChat: handleOpenImportForChat, onPurge: handlePurge }, entry.jid)))) })) : (jsxRuntimeExports.jsx("div", { className: "overflow-x-auto", children: jsxRuntimeExports.jsxs("table", { className: "w-full text-sm", children: [jsxRuntimeExports.jsx("thead", { children: jsxRuntimeExports.jsxs("tr", { className: "border-b bg-muted/40 text-left text-xs font-medium text-muted-foreground", children: [jsxRuntimeExports.jsx("th", { className: "p-3 w-12 text-center", children: t("whitelist.colAllow") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("whitelist.colChatGroup") }), jsxRuntimeExports.jsx("th", { className: "p-3 min-w-[180px]", children: t("whitelist.colAiLabel") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("whitelist.colStoredMessages") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("whitelist.colRetention") }), jsxRuntimeExports.jsx("th", { className: "p-3 text-center", children: t("whitelist.colMedia") }), jsxRuntimeExports.jsx("th", { className: "p-3 text-right", children: t("whitelist.colActionsSync") })] }) }), jsxRuntimeExports.jsx("tbody", { className: "divide-y", children: loading ? (jsxRuntimeExports.jsx("tr", { children: jsxRuntimeExports.jsx("td", { colSpan: 7, className: "p-8 text-center text-muted-foreground", children: t("whitelist.loadingChats") }) })) : visibleEntries.length === 0 ? (jsxRuntimeExports.jsx("tr", { children: jsxRuntimeExports.jsxs("td", { colSpan: 7, className: "p-8 text-center text-muted-foreground", children: [t("whitelist.emptyChatsBefore"), jsxRuntimeExports.jsx("strong", { children: t("whitelist.emptyChatsStrong") }), t("whitelist.emptyChatsAfter")] }) })) : (visibleEntries.map((entry) => (jsxRuntimeExports.jsx(WhitelistDesktopRow, { entry: entry, activeJob: activeJobByChat.get(entry.jid), waConnected: waConnected, language: language, t: t, onUpdateRow: updateRow, onSyncChat: handleSyncChat, onCancelSync: handleCancelSync, onWhitelistGroupMembers: handleWhitelistGroupMembers, onOpenImportForChat: handleOpenImportForChat, onPurge: handlePurge }, entry.jid)))) })] }) })), hasMore && (jsxRuntimeExports.jsxs("div", { ref: sentinelRef, className: "flex flex-col sm:flex-row items-center justify-between gap-2 border-t px-4 py-3 text-xs text-muted-foreground", children: [jsxRuntimeExports.jsx("span", { children: t("whitelist.showingCount", {
-                                        shown: formatNumber(visibleEntries.length, language),
-                                        total: formatNumber(filtered.length, language),
-                                    }) }), jsxRuntimeExports.jsx(Button, { variant: "outline", size: "sm", className: "h-8 text-xs", onClick: () => setVisibleCount((prev) => Math.min(prev + PAGE_SIZE, filtered.length)), children: t("whitelist.loadMore", {
-                                        count: Math.min(PAGE_SIZE, filtered.length - visibleEntries.length),
-                                    }) })] }))] }) }), syncJobs.length > 0 && (jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { children: [jsxRuntimeExports.jsx(CardTitle, { className: "text-base", children: t("whitelist.syncQueueTitle") }), jsxRuntimeExports.jsx(CardDescription, { children: t("whitelist.syncQueueDesc") })] }), jsxRuntimeExports.jsx(CardContent, { className: "space-y-2", children: syncJobs.slice(0, 10).map((job) => (jsxRuntimeExports.jsxs("div", { className: "rounded-lg border px-3 py-2.5 text-xs space-y-1.5", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2 min-w-0", children: [jsxRuntimeExports.jsx(Badge, { variant: job.status === "completed"
+    return (jsxRuntimeExports.jsxs("div", { className: "space-y-4", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5", children: [jsxRuntimeExports.jsx("span", { className: "text-xs text-muted-foreground", children: t("whitelist.syncDepth") }), jsxRuntimeExports.jsxs(Select, { value: chunksPerSync, onValueChange: setChunksPerSync, children: [jsxRuntimeExports.jsx(SelectTrigger, { className: "h-8 w-[140px] text-xs", children: jsxRuntimeExports.jsx(SelectValue, {}) }), jsxRuntimeExports.jsxs(SelectContent, { children: [jsxRuntimeExports.jsx(SelectItem, { value: "5", children: t("whitelist.chunksOption", { chunks: 5, approx: "250" }) }), jsxRuntimeExports.jsx(SelectItem, { value: "10", children: t("whitelist.chunksOption", { chunks: 10, approx: "500" }) }), jsxRuntimeExports.jsx(SelectItem, { value: "25", children: t("whitelist.chunksOption", { chunks: 25, approx: "1.2k" }) }), jsxRuntimeExports.jsx(SelectItem, { value: "50", children: t("whitelist.chunksOption", { chunks: 50, approx: "2.5k" }) }), jsxRuntimeExports.jsx(SelectItem, { value: "100", children: t("whitelist.chunksOption", { chunks: 100, approx: "5k" }) })] })] })] }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2", children: [jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", onClick: handleRefreshDirectory, disabled: refreshingDir || !waConnected, children: [jsxRuntimeExports.jsx(RefreshCw, { className: `h-3.5 w-3.5 ${refreshingDir ? "animate-spin" : ""}` }), t("whitelist.refreshWa")] }), jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", onClick: () => setImportOpen(true), children: [jsxRuntimeExports.jsx(Upload, { className: "h-3.5 w-3.5" }), t("whitelist.importExport")] }), counts.gap > 0 && (jsxRuntimeExports.jsxs(Button, { size: "sm", onClick: () => handleSyncAll(true), disabled: syncingAll || !waConnected, children: [jsxRuntimeExports.jsx(History, { className: "h-3.5 w-3.5" }), t("whitelist.syncAllRecent", { count: counts.gap })] })), jsxRuntimeExports.jsxs(Button, { variant: counts.gap > 0 ? "outline" : "default", size: "sm", onClick: () => handleSyncAll(false), disabled: syncingAll || !waConnected || counts.syncable === 0, children: [jsxRuntimeExports.jsx(History, { className: "h-3.5 w-3.5" }), t("whitelist.syncAll", { count: counts.syncable })] })] })] }), jsxRuntimeExports.jsxs("div", { className: "flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between", children: [jsxRuntimeExports.jsx(Tabs, { value: filterTab, onValueChange: (v) => {
+                            setFilterTab(v);
+                            setPage(1);
+                        }, children: jsxRuntimeExports.jsxs(TabsList, { className: "grid grid-cols-2 h-auto gap-1 w-full sm:inline-flex sm:h-9 sm:w-auto", children: [jsxRuntimeExports.jsx(TabsTrigger, { value: "all", children: t("whitelist.tabAll", { count: counts.all }) }), jsxRuntimeExports.jsx(TabsTrigger, { value: "whitelisted", children: t("whitelist.tabWhitelisted", { count: counts.whitelisted }) }), jsxRuntimeExports.jsx(TabsTrigger, { value: "group", children: t("whitelist.tabGroups", { count: counts.group }) }), jsxRuntimeExports.jsx(TabsTrigger, { value: "dm", children: t("whitelist.tabDms", { count: counts.dm }) })] }) }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2.5", children: [settings && (jsxRuntimeExports.jsxs("label", { className: "flex w-full sm:w-auto items-center justify-between sm:justify-start gap-2 rounded-md border px-3 py-1.5 text-xs cursor-pointer bg-card", children: [jsxRuntimeExports.jsx("span", { children: t("whitelist.autoWhitelistMembers") }), jsxRuntimeExports.jsx(Switch, { checked: settings.auto_whitelist_group_members, onCheckedChange: handleToggleAutoGroupMembers })] })), jsxRuntimeExports.jsxs("div", { className: "relative w-full sm:w-72", children: [jsxRuntimeExports.jsx(Search, { className: "absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" }), jsxRuntimeExports.jsx(Input, { placeholder: t("whitelist.searchPlaceholder"), value: query, onChange: (e) => {
+                                            setQuery(e.target.value);
+                                            setPage(1);
+                                        }, className: "pl-8" })] })] })] }), jsxRuntimeExports.jsx(Card, { ref: listCardRef, className: "scroll-mt-16", children: jsxRuntimeExports.jsxs(CardContent, { className: "p-0", children: [isMobile ? (jsxRuntimeExports.jsx("div", { className: `divide-y transition-opacity ${fetching && !loading ? "opacity-75" : ""}`, children: loading ? (jsxRuntimeExports.jsx("div", { className: "p-8 text-center text-sm text-muted-foreground", children: t("whitelist.loadingChats") })) : entries.length === 0 ? (jsxRuntimeExports.jsxs("div", { className: "p-8 text-center text-sm text-muted-foreground", children: [t("whitelist.emptyChatsBefore"), jsxRuntimeExports.jsx("strong", { children: t("whitelist.emptyChatsStrong") }), t("whitelist.emptyChatsAfter")] })) : (entries.map((entry) => (jsxRuntimeExports.jsx(WhitelistMobileCard, { entry: entry, activeJob: activeJobByChat.get(entry.jid), waConnected: waConnected, language: language, t: t, onUpdateRow: updateRow, onSyncChat: handleSyncChat, onCancelSync: handleCancelSync, onWhitelistGroupMembers: handleWhitelistGroupMembers, onOpenImportForChat: handleOpenImportForChat, onPurge: handlePurge }, entry.jid)))) })) : (jsxRuntimeExports.jsx("div", { className: `overflow-x-auto transition-opacity ${fetching && !loading ? "opacity-75" : ""}`, children: jsxRuntimeExports.jsxs("table", { className: "w-full text-sm", children: [jsxRuntimeExports.jsx("thead", { children: jsxRuntimeExports.jsxs("tr", { className: "border-b bg-muted/40 text-left text-xs font-medium text-muted-foreground", children: [jsxRuntimeExports.jsx("th", { className: "p-3 w-12 text-center", children: t("whitelist.colAllow") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("whitelist.colChatGroup") }), jsxRuntimeExports.jsx("th", { className: "p-3 min-w-[180px]", children: t("whitelist.colAiLabel") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("whitelist.colStoredMessages") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("whitelist.colRetention") }), jsxRuntimeExports.jsx("th", { className: "p-3 text-center", children: t("whitelist.colMedia") }), jsxRuntimeExports.jsx("th", { className: "p-3 text-right", children: t("whitelist.colActionsSync") })] }) }), jsxRuntimeExports.jsx("tbody", { className: "divide-y", children: loading ? (jsxRuntimeExports.jsx("tr", { children: jsxRuntimeExports.jsx("td", { colSpan: 7, className: "p-8 text-center text-muted-foreground", children: t("whitelist.loadingChats") }) })) : entries.length === 0 ? (jsxRuntimeExports.jsx("tr", { children: jsxRuntimeExports.jsxs("td", { colSpan: 7, className: "p-8 text-center text-muted-foreground", children: [t("whitelist.emptyChatsBefore"), jsxRuntimeExports.jsx("strong", { children: t("whitelist.emptyChatsStrong") }), t("whitelist.emptyChatsAfter")] }) })) : (entries.map((entry) => (jsxRuntimeExports.jsx(WhitelistDesktopRow, { entry: entry, activeJob: activeJobByChat.get(entry.jid), waConnected: waConnected, language: language, t: t, onUpdateRow: updateRow, onSyncChat: handleSyncChat, onCancelSync: handleCancelSync, onWhitelistGroupMembers: handleWhitelistGroupMembers, onOpenImportForChat: handleOpenImportForChat, onPurge: handlePurge }, entry.jid)))) })] }) })), total > 0 && (jsxRuntimeExports.jsxs("div", { className: "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t px-4 py-3 text-xs text-muted-foreground", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-3", children: [jsxRuntimeExports.jsx("span", { children: t("whitelist.showingRange", {
+                                                start: formatNumber(startItem, language),
+                                                end: formatNumber(endItem, language),
+                                                total: formatNumber(total, language),
+                                            }) }), jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5", children: [jsxRuntimeExports.jsx("span", { children: t("whitelist.perPage") }), jsxRuntimeExports.jsxs("select", { value: String(pageSize), onChange: (e) => {
+                                                        setPageSize(Number(e.target.value));
+                                                        setPage(1);
+                                                    }, className: "h-7 rounded-md border border-input bg-background px-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring", children: [jsxRuntimeExports.jsx("option", { value: "25", children: "25" }), jsxRuntimeExports.jsx("option", { value: "50", children: "50" }), jsxRuntimeExports.jsx("option", { value: "100", children: "100" })] })] })] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between sm:justify-end gap-1", children: [jsxRuntimeExports.jsx(Button, { variant: "outline", size: "icon", className: "h-7 w-7", disabled: page <= 1 || fetching, onClick: () => goToPage(1), "aria-label": "First page", children: jsxRuntimeExports.jsx(ChevronsLeft, { className: "h-3.5 w-3.5" }) }), jsxRuntimeExports.jsx(Button, { variant: "outline", size: "icon", className: "h-7 w-7", disabled: page <= 1 || fetching, onClick: () => goToPage(page - 1), "aria-label": t("common.previous"), children: jsxRuntimeExports.jsx(ChevronLeft, { className: "h-3.5 w-3.5" }) }), jsxRuntimeExports.jsx("div", { className: "hidden sm:flex items-center gap-1", children: pageItems.map((item, idx) => item === "ellipsis" ? (jsxRuntimeExports.jsx("span", { className: "px-1.5 text-muted-foreground", children: "\u2026" }, `e-${idx}`)) : (jsxRuntimeExports.jsx(Button, { variant: item === page ? "default" : "outline", size: "sm", className: "h-7 min-w-[28px] px-2 text-xs", disabled: fetching && item !== page, onClick: () => goToPage(item), children: item }, item))) }), jsxRuntimeExports.jsx("span", { className: "sm:hidden px-2 text-xs font-medium text-foreground", children: t("whitelist.pageOf", { page, total: totalPages }) }), jsxRuntimeExports.jsx(Button, { variant: "outline", size: "icon", className: "h-7 w-7", disabled: page >= totalPages || fetching, onClick: () => goToPage(page + 1), "aria-label": t("common.next"), children: jsxRuntimeExports.jsx(ChevronRight, { className: "h-3.5 w-3.5" }) }), jsxRuntimeExports.jsx(Button, { variant: "outline", size: "icon", className: "h-7 w-7", disabled: page >= totalPages || fetching, onClick: () => goToPage(totalPages), "aria-label": "Last page", children: jsxRuntimeExports.jsx(ChevronsRight, { className: "h-3.5 w-3.5" }) })] })] }))] }) }), syncJobs.length > 0 && (jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { children: [jsxRuntimeExports.jsx(CardTitle, { className: "text-base", children: t("whitelist.syncQueueTitle") }), jsxRuntimeExports.jsx(CardDescription, { children: t("whitelist.syncQueueDesc") })] }), jsxRuntimeExports.jsx(CardContent, { className: "space-y-2", children: syncJobs.slice(0, 10).map((job) => (jsxRuntimeExports.jsxs("div", { className: "rounded-lg border px-3 py-2.5 text-xs space-y-1.5", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2 min-w-0", children: [jsxRuntimeExports.jsx(Badge, { variant: job.status === "completed"
                                                         ? "success"
                                                         : job.status === "running" || job.status === "queued"
                                                             ? "warning"
@@ -1570,12 +1676,12 @@ function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }) {
                                                         requested: job.requested_chunks,
                                                     }) }), job.oldest_ts ? (jsxRuntimeExports.jsx("span", { children: t("dashboard.oldestLabel", {
                                                         date: formatUnixDate(job.oldest_ts, language),
-                                                    }) })) : null] })] }), job.error_msg && jsxRuntimeExports.jsx("div", { className: "text-destructive break-words", children: job.error_msg })] }, job.id))) })] })), jsxRuntimeExports.jsx(Dialog, { open: importOpen, onOpenChange: setImportOpen, children: jsxRuntimeExports.jsxs(DialogContent, { children: [jsxRuntimeExports.jsxs(DialogHeader, { children: [jsxRuntimeExports.jsx(DialogTitle, { children: t("whitelist.importDialogTitle") }), jsxRuntimeExports.jsx(DialogDescription, { children: t("whitelist.importDialogDesc") })] }), importOpen && (jsxRuntimeExports.jsxs("form", { onSubmit: handleImportSubmit, className: "space-y-4", children: [jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("whitelist.importTargetLabel") }), jsxRuntimeExports.jsxs(Select, { value: entries.some((e) => e.jid === importJID) ? importJID : "", onValueChange: (jid) => {
+                                                    }) })) : null] })] }), job.error_msg && jsxRuntimeExports.jsx("div", { className: "text-destructive break-words", children: job.error_msg })] }, job.id))) })] })), jsxRuntimeExports.jsx(Dialog, { open: importOpen, onOpenChange: setImportOpen, children: jsxRuntimeExports.jsxs(DialogContent, { children: [jsxRuntimeExports.jsxs(DialogHeader, { children: [jsxRuntimeExports.jsx(DialogTitle, { children: t("whitelist.importDialogTitle") }), jsxRuntimeExports.jsx(DialogDescription, { children: t("whitelist.importDialogDesc") })] }), importOpen && (jsxRuntimeExports.jsxs("form", { onSubmit: handleImportSubmit, className: "space-y-4", children: [jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("whitelist.importTargetLabel") }), jsxRuntimeExports.jsxs(Select, { value: importOptions.some((e) => e.jid === importJID) ? importJID : "", onValueChange: (jid) => {
                                                 setImportJID(jid);
-                                                const found = entries.find((e) => e.jid === jid);
+                                                const found = importOptions.find((e) => e.jid === jid);
                                                 if (found)
                                                     setImportLabel(found.label || found.name);
-                                            }, children: [jsxRuntimeExports.jsx(SelectTrigger, { children: jsxRuntimeExports.jsx(SelectValue, { placeholder: t("whitelist.importSelectPlaceholder") }) }), jsxRuntimeExports.jsx(SelectContent, { children: entries.slice(0, 250).map((e) => (jsxRuntimeExports.jsxs(SelectItem, { value: e.jid, children: [e.label || e.name, " (", e.jid, ")"] }, e.jid))) })] }), jsxRuntimeExports.jsx(Input, { placeholder: t("whitelist.importManualPlaceholder"), value: importJID, onChange: (e) => setImportJID(e.target.value), required: true })] }), jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("whitelist.importChatLabel") }), jsxRuntimeExports.jsx(Input, { placeholder: t("whitelist.importChatLabelPlaceholder"), value: importLabel, onChange: (e) => setImportLabel(e.target.value) })] }), jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("whitelist.importFileLabel") }), jsxRuntimeExports.jsx(Input, { type: "file", accept: ".txt,.zip", onChange: (e) => setImportFile(e.target.files?.[0] || null), required: true })] }), jsxRuntimeExports.jsxs(DialogFooter, { children: [jsxRuntimeExports.jsx(Button, { type: "button", variant: "outline", onClick: () => setImportOpen(false), children: t("common.cancel") }), jsxRuntimeExports.jsx(Button, { type: "submit", disabled: importing, children: importing ? t("whitelist.importSubmitting") : t("whitelist.importSubmit") })] })] }))] }) })] }));
+                                            }, children: [jsxRuntimeExports.jsx(SelectTrigger, { children: jsxRuntimeExports.jsx(SelectValue, { placeholder: t("whitelist.importSelectPlaceholder") }) }), jsxRuntimeExports.jsx(SelectContent, { children: importOptions.map((e) => (jsxRuntimeExports.jsxs(SelectItem, { value: e.jid, children: [e.label || e.name, " (", e.jid, ")"] }, e.jid))) })] }), jsxRuntimeExports.jsx(Input, { placeholder: t("whitelist.importManualPlaceholder"), value: importJID, onChange: (e) => setImportJID(e.target.value), required: true })] }), jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("whitelist.importChatLabel") }), jsxRuntimeExports.jsx(Input, { placeholder: t("whitelist.importChatLabelPlaceholder"), value: importLabel, onChange: (e) => setImportLabel(e.target.value) })] }), jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("whitelist.importFileLabel") }), jsxRuntimeExports.jsx(Input, { type: "file", accept: ".txt,.zip", onChange: (e) => setImportFile(e.target.files?.[0] || null), required: true })] }), jsxRuntimeExports.jsxs(DialogFooter, { children: [jsxRuntimeExports.jsx(Button, { type: "button", variant: "outline", onClick: () => setImportOpen(false), children: t("common.cancel") }), jsxRuntimeExports.jsx(Button, { type: "submit", disabled: importing, children: importing ? t("whitelist.importSubmitting") : t("whitelist.importSubmit") })] })] }))] }) })] }));
 }
 
 export { WhitelistPage };

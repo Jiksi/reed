@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { ArrowRight, BookOpen, Check, Copy, Github, Lock, ShieldCheck, Terminal } from "lucide-react"
+import { ArrowRight, BookOpen, Check, Copy, FlaskConical, Github, Lock, ShieldCheck, Terminal } from "lucide-react"
 import { LINKS } from "@/lib/links"
 
 const INSTALL_CMD = "git clone https://github.com/Jiksi/reed.git && cd reed && go build -o bin/reed ./cmd/reed"
@@ -56,9 +56,15 @@ export function HeroSection() {
 
       <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
         <div className="mx-auto max-w-3xl text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-3.5 py-1 text-xs font-medium text-primary">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            Strictly Read-Only by Construction · Single Go Binary
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+              <FlaskConical className="h-3.5 w-3.5" />
+              Experimental · Active Development
+            </span>
+            <div className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-3.5 py-1 text-xs font-medium text-primary">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Strictly Read-Only by Construction · Single Go Binary
+            </div>
           </div>
 
           <h1 className="mt-6 font-brand text-4xl font-bold tracking-tight text-foreground sm:text-5xl lg:text-6xl">
@@ -114,7 +120,7 @@ export function HeroSection() {
               </button>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
-              Requires Go 1.26+ (zero CGO). Prebuilt frontend assets are already embedded.
+              Requires Go 1.26+ (zero CGO). Experimental software — APIs &amp; sync behavior may change; test with a secondary WhatsApp number first.
             </p>
           </div>
         </div>

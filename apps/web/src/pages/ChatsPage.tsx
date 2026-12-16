@@ -10,34 +10,20 @@ import React, {
   useState,
 } from "react"
 import { useSearchParams } from "react-router-dom"
+import { useVirtualizer } from "@tanstack/react-virtual"
 import {
   ArrowLeft,
   BarChart3,
-  Calendar,
-  Contact,
   Download,
-  ExternalLink,
   Eye,
-  FileText,
   History,
-  Image as ImageIcon,
-  Link2,
-  ListChecks,
-  MapPin,
   MessageSquareText,
-  Mic,
   MoreVertical,
   Pencil,
-  Phone,
   Pin,
   Search,
-  ShieldAlert,
   ShieldCheck,
-  ShoppingBag,
-  Smile,
-  UserPlus,
   Users,
-  Video,
   X,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -47,7 +33,6 @@ import {
   api,
   ChatStats,
   DirectoryEntry,
-  MessageReaction,
   WAStatus,
 } from "@/lib/api"
 import {
@@ -56,7 +41,8 @@ import {
   setCached,
   setMessagesCache,
 } from "@/lib/cache"
-import { cn, formatBytes, formatNumber, formatRelativeTime, formatUnixDate } from "@/lib/utils"
+import { cn, formatNumber, formatRelativeTime, formatUnixDate } from "@/lib/utils"
+import { ChatMessageBubble, formatMsgTypeLabel } from "@/components/ChatMessageBubble"
 import { useLanguage } from "@/components/LanguageProvider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -93,11 +79,36 @@ function formatDayKey(ts: number) {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
 }
 
-function formatTimeHM(ts: number, lang: "id" | "en") {
-  return new Date(ts * 1000).toLocaleTimeString(lang === "en" ? "en-US" : "id-ID", {
-    hour: "2-digit",
-    minute: "2-digit",
-  })
+type TimelineItem =
+  | { kind: "load-older"; key: string }
+  | { kind: "day"; key: string; label: string }
+  | {
+      kind: "message"
+      key: string
+      msg: AdminMessage
+      isFirstInGroup: boolean
+      isLastInGroup: boolean
+    }
+
+type ScrollIntent =
+  | { type: "bottom" }
+  | { type: "preserve"; anchorKey: string; anchorOffset: number }
+  | { type: "none" }
+
+function mergeChronologicalMessages(existing: AdminMessage[], latestBatch: AdminMessage[]): AdminMessage[] {
+  if (existing.length === 0) return latestBatch
+  if (latestBatch.length === 0) return existing
+  const oldestLatestTS = latestBatch[0].ts
+  const byId = new Map<string, AdminMessage>()
+  for (const m of existing) {
+    if (m.ts < oldestLatestTS) {
+      byId.set(m.id, m)
+    }
+  }
+  for (const m of latestBatch) {
+    byId.set(m.id, m)
+  }
+  return Array.from(byId.values()).sort((a, b) => a.ts - b.ts)
 }
 
 export function ChatsPage({ waStatus, eventTick = 0 }: ChatsPageProps) {
@@ -130,12 +141,15 @@ export function ChatsPage({ waStatus, eventTick = 0 }: ChatsPageProps) {
     urlChat ? getMessagesCache(urlChat, "all") ?? [] : []
   )
   const [loadingMsgs, setLoadingMsgs] = useState(false)
+  const [loadingOlder, setLoadingOlder] = useState(false)
   const [hasMoreOlder, setHasMoreOlder] = useState(false)
+  const chatListRef = useRef<HTMLDivElement>(null)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
-  const scrollActionRef = useRef<{ type: "bottom" | "preserve"; prevHeight: number }>({
-    type: "bottom",
-    prevHeight: 0,
-  })
+  const searchListRef = useRef<HTMLDivElement>(null)
+  const scrollIntentRef = useRef<ScrollIntent>({ type: "bottom" })
+  const initialScrollDoneRef = useRef(false)
+  const loadingOlderRef = useRef(false)
+  const msgReqSeqRef = useRef(0)
 
   const [statsOpen, setStatsOpen] = useState(false)
   const [chatStats, setChatStats] = useState<ChatStats | null>(null)
@@ -180,12 +194,156 @@ export function ChatsPage({ waStatus, eventTick = 0 }: ChatsPageProps) {
     [chats, selectedChat]
   )
 
+  const formatDayDivider = useCallback(
+    (ts: number) => {
+      const now = new Date()
+      const target = new Date(ts * 1000)
+      const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`
+      const yest = new Date(now)
+      yest.setDate(now.getDate() - 1)
+      const yestKey = `${yest.getFullYear()}-${yest.getMonth()}-${yest.getDate()}`
+      const targetKey = `${target.getFullYear()}-${target.getMonth()}-${target.getDate()}`
+      if (targetKey === todayKey) return t("chats.today")
+      if (targetKey === yestKey) return t("chats.yesterday")
+      return target.toLocaleDateString(language === "en" ? "en-US" : "id-ID", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    },
+    [language, t]
+  )
+
+  const messageById = useMemo(() => {
+    const map = new Map<string, AdminMessage>()
+    for (const m of messages) {
+      map.set(m.id, m)
+    }
+    return map
+  }, [messages])
+
+  const timelineItems = useMemo<TimelineItem[]>(() => {
+    const items: TimelineItem[] = []
+    if (hasMoreOlder && messages.length > 0) {
+      items.push({ kind: "load-older", key: "load-older" })
+    }
+    for (let i = 0; i < messages.length; i++) {
+      const m = messages[i]
+      const prev = i > 0 ? messages[i - 1] : null
+      const next = i < messages.length - 1 ? messages[i + 1] : null
+
+      const dayKey = formatDayKey(m.ts)
+      const prevDayKey = prev ? formatDayKey(prev.ts) : null
+      const nextDayKey = next ? formatDayKey(next.ts) : null
+
+      if (!prev || dayKey !== prevDayKey) {
+        items.push({
+          kind: "day",
+          key: `day:${dayKey}`,
+          label: formatDayDivider(m.ts),
+        })
+      }
+
+      const sameAsPrev =
+        Boolean(prev) &&
+        dayKey === prevDayKey &&
+        prev!.from_me === m.from_me &&
+        (m.from_me || prev!.sender === m.sender) &&
+        m.ts - prev!.ts <= 300
+
+      const sameAsNext =
+        Boolean(next) &&
+        dayKey === nextDayKey &&
+        next!.from_me === m.from_me &&
+        (m.from_me || next!.sender === m.sender) &&
+        next!.ts - m.ts <= 300
+
+      items.push({
+        kind: "message",
+        key: `msg:${m.id}`,
+        msg: m,
+        isFirstInGroup: !sameAsPrev,
+        isLastInGroup: !sameAsNext,
+      })
+    }
+    return items
+  }, [formatDayDivider, hasMoreOlder, messages])
+
+  const visibleChats = useMemo(() => {
+    const q = deferredChatFilter.trim().toLowerCase()
+    if (!q) return chats
+    return chats.filter(
+      (c) => (c.label || c.name).toLowerCase().includes(q) || c.jid.toLowerCase().includes(q)
+    )
+  }, [chats, deferredChatFilter])
+
+  const chatVirtualizer = useVirtualizer({
+    count: visibleChats.length,
+    getScrollElement: () => chatListRef.current,
+    estimateSize: () => 62,
+    overscan: 10,
+    getItemKey: (idx) => visibleChats[idx]?.jid ?? idx,
+  })
+
+  const messageVirtualizer = useVirtualizer({
+    count: timelineItems.length,
+    getScrollElement: () => scrollContainerRef.current,
+    getItemKey: (idx) => timelineItems[idx]?.key ?? idx,
+    estimateSize: (idx) => {
+      const item = timelineItems[idx]
+      if (!item) return 64
+      if (item.kind === "load-older") return 44
+      if (item.kind === "day") return 38
+      const m = item.msg
+      const text = aiView ? m.redacted_text : m.text
+      const lineEst = text ? Math.min(12, Math.max(1, Math.ceil(text.length / 44))) : 0
+      let h = 44 + lineEst * 20
+      if (item.isFirstInGroup) h += 16
+      if (m.reply_to_id) h += 44
+      if (m.has_media && (m.type === "image" || m.type === "video")) h += 230
+      else if (m.type !== "text") h += 52
+      if (m.urls && m.urls.length > 0) h += 28
+      if (m.reactions && m.reactions.length > 0) h += 24
+      return h
+    },
+    overscan: 12,
+  })
+
+  const searchVirtualizer = useVirtualizer({
+    count: searchResults.length,
+    getScrollElement: () => searchListRef.current,
+    estimateSize: () => 104,
+    overscan: 8,
+    getItemKey: (idx) => {
+      const hit = searchResults[idx]
+      return hit ? `${hit.chat_jid}-${hit.id}` : idx
+    },
+  })
+
   const loadMessages = useCallback(
     async (chatRef: string, typeFilter: string, beforeTS?: number, silent = false) => {
       if (!chatRef) return
-      if (!silent) setLoadingMsgs(true)
+      const reqSeq = beforeTS ? msgReqSeqRef.current : ++msgReqSeqRef.current
+      if (beforeTS) {
+        if (loadingOlderRef.current) return
+        loadingOlderRef.current = true
+        setLoadingOlder(true)
+      } else if (!silent) {
+        setLoadingMsgs(true)
+      }
+
+      let anchorKey = ""
+      let anchorOffset = 0
       const viewport = scrollContainerRef.current
-      const prevHeight = viewport ? viewport.scrollHeight : 0
+      if (beforeTS && viewport) {
+        const vItems = messageVirtualizer.getVirtualItems()
+        const anchorItem =
+          vItems.find((vi) => timelineItems[vi.index]?.kind === "message") ?? vItems[0]
+        if (anchorItem && timelineItems[anchorItem.index]) {
+          anchorKey = timelineItems[anchorItem.index].key
+          anchorOffset = anchorItem.start - viewport.scrollTop
+        }
+      }
 
       try {
         const res = await api.messages({
@@ -194,58 +352,98 @@ export function ChatsPage({ waStatus, eventTick = 0 }: ChatsPageProps) {
           limit: 50,
           before: beforeTS,
         })
+        if (!beforeTS && reqSeq !== msgReqSeqRef.current) return
+
         const chronological = [...res.messages].reverse()
         if (beforeTS) {
-          scrollActionRef.current = { type: "preserve", prevHeight }
-          setMessages((prev) => [...chronological, ...prev])
+          if (anchorKey) {
+            scrollIntentRef.current = { type: "preserve", anchorKey, anchorOffset }
+          } else {
+            scrollIntentRef.current = { type: "none" }
+          }
+          setMessages((prev) => {
+            const seen = new Set(prev.map((m) => m.id))
+            const older = chronological.filter((m) => !seen.has(m.id))
+            return older.length > 0 ? [...older, ...prev] : prev
+          })
+          setHasMoreOlder(res.messages.length === 50)
         } else {
-          scrollActionRef.current = { type: "bottom", prevHeight: 0 }
-          setMessages(chronological)
-          setMessagesCache(chatRef, typeFilter, chronological)
+          const nearBottom =
+            !viewport ||
+            viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 120
+          scrollIntentRef.current =
+            !silent || nearBottom ? { type: "bottom" } : { type: "none" }
+          setMessages((prev) => {
+            const next = silent ? mergeChronologicalMessages(prev, chronological) : chronological
+            setMessagesCache(chatRef, typeFilter, chronological)
+            return next
+          })
+          setHasMoreOlder((prevHasMore) => (silent ? prevHasMore : res.messages.length === 50))
         }
-        setHasMoreOlder(res.messages.length === 50)
       } catch (err: any) {
         if (!silent) toast.error(err.message || t("chats.loadMsgsError"))
       } finally {
-        if (!silent) setLoadingMsgs(false)
+        if (beforeTS) {
+          loadingOlderRef.current = false
+          setLoadingOlder(false)
+        } else if (!silent) {
+          setLoadingMsgs(false)
+        }
       }
     },
-    [t]
+    [messageVirtualizer, t, timelineItems]
   )
 
   useLayoutEffect(() => {
-    if (messages.length === 0) return
+    if (timelineItems.length === 0) return
+    const intent = scrollIntentRef.current
+    if (intent.type === "none") return
+
     const viewport = scrollContainerRef.current
     if (!viewport) return
 
-    const action = scrollActionRef.current
-    if (action.type === "preserve") {
-      const diff = viewport.scrollHeight - action.prevHeight
-      if (diff > 0) {
-        viewport.scrollTop += diff
+    if (intent.type === "preserve") {
+      const targetIdx = timelineItems.findIndex((item) => item.key === intent.anchorKey)
+      if (targetIdx >= 0) {
+        messageVirtualizer.scrollToIndex(targetIdx, { align: "start" })
+        requestAnimationFrame(() => {
+          if (scrollContainerRef.current) {
+            scrollContainerRef.current.scrollTop -= intent.anchorOffset
+          }
+        })
       }
-    } else {
-      viewport.scrollTop = viewport.scrollHeight
-      requestAnimationFrame(() => {
-        if (scrollContainerRef.current) {
-          scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight
-        }
-      })
+      scrollIntentRef.current = { type: "none" }
+      return
     }
-  }, [messages, selectedChat])
+
+    const lastIdx = timelineItems.length - 1
+    messageVirtualizer.scrollToIndex(lastIdx, { align: "end" })
+    scrollIntentRef.current = { type: "none" }
+    requestAnimationFrame(() => {
+      messageVirtualizer.scrollToIndex(lastIdx, { align: "end" })
+      if (scrollContainerRef.current) {
+        scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight
+      }
+      initialScrollDoneRef.current = true
+    })
+  }, [messageVirtualizer, selectedChat, timelineItems])
 
   useEffect(() => {
     if (!selectedChat) return
+    initialScrollDoneRef.current = false
     const cached = getMessagesCache(selectedChat, msgType)
     if (cached) {
-      scrollActionRef.current = { type: "bottom", prevHeight: 0 }
+      scrollIntentRef.current = { type: "bottom" }
       setMessages(cached)
       setHasMoreOlder(cached.length === 50)
       loadMessages(selectedChat, msgType, undefined, true)
     } else {
+      setMessages([])
+      setHasMoreOlder(false)
       loadMessages(selectedChat, msgType, undefined, false)
     }
-  }, [selectedChat, msgType, loadMessages])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedChat, msgType])
 
   const prevEventTickRef = useRef(eventTick)
   useEffect(() => {
@@ -256,6 +454,22 @@ export function ChatsPage({ waStatus, eventTick = 0 }: ChatsPageProps) {
       loadMessages(selectedChat, msgType, undefined, true)
     }
   }, [eventTick, refreshChatList, selectedChat, msgType, loadMessages])
+
+  const handleMessageScroll = useCallback(() => {
+    const viewport = scrollContainerRef.current
+    if (!viewport) return
+    if (
+      initialScrollDoneRef.current &&
+      hasMoreOlder &&
+      !loadingMsgs &&
+      !loadingOlderRef.current &&
+      messages.length > 0 &&
+      viewport.scrollHeight > viewport.clientHeight + 80 &&
+      viewport.scrollTop < 100
+    ) {
+      loadMessages(selectedChat, msgType, messages[0].ts)
+    }
+  }, [hasMoreOlder, loadMessages, loadingMsgs, messages, msgType, selectedChat])
 
   const handleSelectChat = (labelOrJID: string) => {
     setSelectedChat(labelOrJID)
@@ -334,14 +548,6 @@ export function ChatsPage({ waStatus, eventTick = 0 }: ChatsPageProps) {
     }
   }
 
-  const visibleChats = useMemo(() => {
-    const q = deferredChatFilter.trim().toLowerCase()
-    if (!q) return chats
-    return chats.filter(
-      (c) => (c.label || c.name).toLowerCase().includes(q) || c.jid.toLowerCase().includes(q)
-    )
-  }, [chats, deferredChatFilter])
-
   const gapCount = useMemo(() => chats.filter((c) => c.has_recent_gap).length, [chats])
   const syncableCount = useMemo(
     () => chats.filter((c) => Boolean(c.anchor_msg_id) || c.message_count > 0).length,
@@ -349,112 +555,6 @@ export function ChatsPage({ waStatus, eventTick = 0 }: ChatsPageProps) {
   )
 
   const viewModeLabel = aiView ? t("chats.redactedLabel") : t("chats.rawLabel")
-
-  const formatDayDivider = (ts: number) => {
-    const now = new Date()
-    const target = new Date(ts * 1000)
-    const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`
-    const yest = new Date(now)
-    yest.setDate(now.getDate() - 1)
-    const yestKey = `${yest.getFullYear()}-${yest.getMonth()}-${yest.getDate()}`
-    const targetKey = `${target.getFullYear()}-${target.getMonth()}-${target.getDate()}`
-    if (targetKey === todayKey) return t("chats.today")
-    if (targetKey === yestKey) return t("chats.yesterday")
-    return target.toLocaleDateString(language === "en" ? "en-US" : "id-ID", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    })
-  }
-
-  const renderTypeIcon = (type: string) => {
-    switch (type) {
-      case "image":
-        return <ImageIcon className="h-3.5 w-3.5 shrink-0" />
-      case "video":
-        return <Video className="h-3.5 w-3.5 shrink-0" />
-      case "audio":
-        return <Mic className="h-3.5 w-3.5 shrink-0" />
-      case "sticker":
-        return <Smile className="h-3.5 w-3.5 shrink-0" />
-      case "location":
-        return <MapPin className="h-3.5 w-3.5 shrink-0" />
-      case "contact":
-        return <Contact className="h-3.5 w-3.5 shrink-0" />
-      case "poll":
-        return <ListChecks className="h-3.5 w-3.5 shrink-0" />
-      case "event":
-        return <Calendar className="h-3.5 w-3.5 shrink-0" />
-      case "call":
-        return <Phone className="h-3.5 w-3.5 shrink-0" />
-      case "pin":
-        return <Pin className="h-3.5 w-3.5 shrink-0" />
-      case "invite":
-        return <UserPlus className="h-3.5 w-3.5 shrink-0" />
-      case "product":
-      case "order":
-        return <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
-      default:
-        return <FileText className="h-3.5 w-3.5 shrink-0" />
-    }
-  }
-
-  const formatTypeLabel = (type: string) => {
-    switch (type) {
-      case "text":
-        return t("chats.typeText")
-      case "image":
-        return t("chats.typeImage")
-      case "video":
-        return t("chats.typeVideo")
-      case "document":
-        return t("chats.typeDocument")
-      case "audio":
-        return t("chats.typeAudio")
-      case "sticker":
-        return t("chats.typeSticker")
-      case "location":
-        return t("chats.typeLocation")
-      case "contact":
-        return t("chats.typeContact")
-      case "poll":
-        return t("chats.typePoll")
-      case "event":
-        return t("chats.typeEvent")
-      case "call":
-        return t("chats.typeCall")
-      case "pin":
-        return t("chats.typePin")
-      case "invite":
-        return t("chats.typeInvite")
-      case "product":
-        return t("chats.typeProduct")
-      case "order":
-        return t("chats.typeOrder")
-      case "other":
-        return t("chats.typeOther")
-      case "link":
-        return t("chats.typeLink")
-      default:
-        return type
-    }
-  }
-
-  const groupReactions = (reactions?: MessageReaction[]) => {
-    if (!reactions || reactions.length === 0) return []
-    const map = new Map<string, string[]>()
-    for (const r of reactions) {
-      if (!r.emoji) continue
-      const list = map.get(r.emoji) ?? []
-      list.push(r.sender || r.sender_jid || "")
-      map.set(r.emoji, list)
-    }
-    return Array.from(map.entries()).map(([emoji, senders]) => ({
-      emoji,
-      count: senders.length,
-      senders: senders.filter(Boolean).join(", "),
-    }))
-  }
 
   const msgTypeOptions = [
     { value: "all", label: t("chats.typeAll") },
@@ -551,50 +651,79 @@ export function ChatsPage({ waStatus, eventTick = 0 }: ChatsPageProps) {
           </form>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2.5 bg-[hsl(var(--chat-canvas))]">
-          {searchResults.map((hit) => (
-            <Card key={`${hit.chat_jid}-${hit.id}`}>
-              <CardContent className="p-3 sm:p-3.5 space-y-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge variant="outline">{hit.chat}</Badge>
-                    <span className="font-semibold">
-                      {hit.from_me ? t("chats.meSender") : hit.sender}
-                    </span>
-                    {hit.pinned && (
-                      <Badge variant="secondary" className="gap-1">
-                        <Pin className="h-2.5 w-2.5" />
-                        {t("chats.pinnedBadge")}
-                      </Badge>
-                    )}
-                    {hit.edited && (
-                      <Badge variant="outline" className="gap-1">
-                        <Pencil className="h-2.5 w-2.5" />
-                        {t("chats.editedBadge")}
-                      </Badge>
-                    )}
-                    {hit.is_redacted && (
-                      <Badge variant="warning">{t("chats.redactedLabel")}</Badge>
-                    )}
+        <div
+          ref={searchListRef}
+          data-thin-scroll
+          className="flex-1 min-h-0 overflow-y-auto p-3 bg-[hsl(var(--chat-canvas))]"
+        >
+          {searchResults.length > 0 && (
+            <div
+              className="relative w-full max-w-4xl mx-auto"
+              style={{ height: `${searchVirtualizer.getTotalSize()}px` }}
+            >
+              {searchVirtualizer.getVirtualItems().map((virtualRow) => {
+                const hit = searchResults[virtualRow.index]
+                if (!hit) return null
+                return (
+                  <div
+                    key={virtualRow.key}
+                    data-index={virtualRow.index}
+                    ref={searchVirtualizer.measureElement}
+                    className="pb-2.5"
+                    style={{
+                      position: "absolute",
+                      top: 0,
+                      left: 0,
+                      width: "100%",
+                      transform: `translateY(${virtualRow.start}px)`,
+                    }}
+                  >
+                    <Card>
+                      <CardContent className="p-3 sm:p-3.5 space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant="outline">{hit.chat}</Badge>
+                            <span className="font-semibold">
+                              {hit.from_me ? t("chats.meSender") : hit.sender}
+                            </span>
+                            {hit.pinned && (
+                              <Badge variant="secondary" className="gap-1">
+                                <Pin className="h-2.5 w-2.5" />
+                                {t("chats.pinnedBadge")}
+                              </Badge>
+                            )}
+                            {hit.edited && (
+                              <Badge variant="outline" className="gap-1">
+                                <Pencil className="h-2.5 w-2.5" />
+                                {t("chats.editedBadge")}
+                              </Badge>
+                            )}
+                            {hit.is_redacted && (
+                              <Badge variant="warning">{t("chats.redactedLabel")}</Badge>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-3 text-muted-foreground">
+                            <span>{formatUnixDate(hit.ts, language)}</span>
+                            <Button
+                              variant="link"
+                              size="sm"
+                              className="h-auto p-0 text-xs"
+                              onClick={() => handleSelectChat(hit.chat)}
+                            >
+                              {t("chats.openChatBtn")}
+                            </Button>
+                          </div>
+                        </div>
+                        <p className="text-sm whitespace-pre-wrap break-words">
+                          {aiView ? hit.redacted_text : hit.text}
+                        </p>
+                      </CardContent>
+                    </Card>
                   </div>
-                  <div className="flex items-center gap-3 text-muted-foreground">
-                    <span>{formatUnixDate(hit.ts, language)}</span>
-                    <Button
-                      variant="link"
-                      size="sm"
-                      className="h-auto p-0 text-xs"
-                      onClick={() => handleSelectChat(hit.chat)}
-                    >
-                      {t("chats.openChatBtn")}
-                    </Button>
-                  </div>
-                </div>
-                <p className="text-sm whitespace-pre-wrap break-words">
-                  {aiView ? hit.redacted_text : hit.text}
-                </p>
-              </CardContent>
-            </Card>
-          ))}
+                )
+              })}
+            </div>
+          )}
         </div>
       </div>
     )
@@ -696,61 +825,76 @@ export function ChatsPage({ waStatus, eventTick = 0 }: ChatsPageProps) {
           </DropdownMenu>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-border/50">
+        <div ref={chatListRef} data-thin-scroll className="flex-1 min-h-0 overflow-y-auto">
           {visibleChats.length === 0 ? (
             <div className="p-8 text-center text-xs text-muted-foreground">
               {t("chats.noWhitelistedChats")}
             </div>
           ) : (
-            visibleChats.map((c) => {
-              const label = c.label || c.name || c.jid
-              const active = selectedChat === label || selectedChat === c.jid
-              return (
-                <button
-                  key={c.jid}
-                  type="button"
-                  onClick={() => handleSelectChat(label)}
-                  className={cn(
-                    "w-full text-left px-3 py-2.5 flex items-center gap-3 transition-colors hover:bg-muted/50",
-                    active && "bg-accent/60"
-                  )}
-                >
-                  <div
+            <div
+              className="relative w-full"
+              style={{ height: `${chatVirtualizer.getTotalSize()}px` }}
+            >
+              {chatVirtualizer.getVirtualItems().map((virtualRow) => {
+                const c = visibleChats[virtualRow.index]
+                if (!c) return null
+                const label = c.label || c.name || c.jid
+                const active = selectedChat === label || selectedChat === c.jid
+                return (
+                  <button
+                    key={virtualRow.key}
+                    type="button"
+                    onClick={() => handleSelectChat(label)}
+                    style={{
+                      position: "absolute",
+                      top: 0,
+                      left: 0,
+                      width: "100%",
+                      height: `${virtualRow.size}px`,
+                      transform: `translateY(${virtualRow.start}px)`,
+                    }}
                     className={cn(
-                      "flex size-10 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
-                      active
-                        ? "bg-[#103D33] text-[#8CF5BE]"
-                        : "bg-[#103D33]/10 text-[#103D33] dark:bg-[#8CF5BE]/15 dark:text-[#8CF5BE]"
+                      "w-full text-left px-3 py-2.5 flex items-center gap-3 border-b border-border/50 transition-colors hover:bg-muted/50",
+                      active && "bg-accent/60"
                     )}
                   >
-                    {c.is_group ? <Users className="h-4 w-4" /> : getInitials(label)}
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-sm truncate">{label}</span>
-                      <span className="text-[11px] text-muted-foreground shrink-0">
-                        {formatRelativeTime(c.newest_message_at || c.last_message_at, language)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2 mt-0.5 text-xs text-muted-foreground">
-                      <span className="truncate">
-                        {c.is_group ? t("chats.groupBadge") : t("chats.dmBadge")} ·{" "}
-                        {t("chats.messagesCount", {
-                          count: formatNumber(c.message_count, language),
-                        })}
-                      </span>
-                      {c.has_recent_gap && (
-                        <span
-                          title={t("chats.notLatestBadge")}
-                          className="size-2 rounded-full bg-amber-500 shrink-0"
-                        />
+                    <div
+                      className={cn(
+                        "flex size-10 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+                        active
+                          ? "bg-[#103D33] text-[#8CF5BE]"
+                          : "bg-[#103D33]/10 text-[#103D33] dark:bg-[#8CF5BE]/15 dark:text-[#8CF5BE]"
                       )}
+                    >
+                      {c.is_group ? <Users className="h-4 w-4" /> : getInitials(label)}
                     </div>
-                  </div>
-                </button>
-              )
-            })
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-sm truncate">{label}</span>
+                        <span className="text-[11px] text-muted-foreground shrink-0">
+                          {formatRelativeTime(c.newest_message_at || c.last_message_at, language)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 mt-0.5 text-xs text-muted-foreground">
+                        <span className="truncate">
+                          {c.is_group ? t("chats.groupBadge") : t("chats.dmBadge")} ·{" "}
+                          {t("chats.messagesCount", {
+                            count: formatNumber(c.message_count, language),
+                          })}
+                        </span>
+                        {c.has_recent_gap && (
+                          <span
+                            title={t("chats.notLatestBadge")}
+                            className="size-2 rounded-full bg-amber-500 shrink-0"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
           )}
         </div>
       </div>
@@ -897,7 +1041,7 @@ export function ChatsPage({ waStatus, eventTick = 0 }: ChatsPageProps) {
             {msgType !== "all" && (
               <div className="flex items-center justify-between gap-2 border-b bg-card/80 px-3 py-1.5 text-xs shrink-0">
                 <span className="text-muted-foreground">
-                  {t("chats.filterType")}: <strong>{formatTypeLabel(msgType)}</strong>
+                  {t("chats.filterType")}: <strong>{formatMsgTypeLabel(msgType, t)}</strong>
                 </span>
                 <button
                   type="button"
@@ -935,230 +1079,83 @@ export function ChatsPage({ waStatus, eventTick = 0 }: ChatsPageProps) {
 
             <div
               ref={scrollContainerRef}
+              data-thin-scroll
+              onScroll={handleMessageScroll}
               className="flex-1 min-h-0 overflow-y-auto px-2.5 sm:px-4 py-3"
             >
-              <div className="space-y-1.5 max-w-4xl mx-auto">
-                {hasMoreOlder && messages.length > 0 && (
-                  <div className="text-center pb-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-7 text-xs rounded-full bg-card"
-                      disabled={loadingMsgs}
-                      onClick={() => loadMessages(selectedChat, msgType, messages[0].ts)}
-                    >
-                      {t("chats.loadOlderMessages")}
-                    </Button>
-                  </div>
-                )}
-
-                {loadingMsgs && messages.length === 0 ? (
-                  <div className="py-12 text-center text-sm text-muted-foreground">
-                    {t("chats.loadingMessages")}
-                  </div>
-                ) : messages.length === 0 ? (
-                  <div className="py-12 text-center text-sm text-muted-foreground">
-                    {t("chats.noMatchingMessages")}
-                  </div>
-                ) : (
-                  messages.map((m, idx) => {
-                    const displayText = aiView ? m.redacted_text : m.text
-                    const groupedReactions = groupReactions(m.reactions)
-                    const dayKey = formatDayKey(m.ts)
-                    const prevDayKey = idx > 0 ? formatDayKey(messages[idx - 1].ts) : null
-                    const showDayDivider = idx === 0 || dayKey !== prevDayKey
-
+              {loadingMsgs && messages.length === 0 ? (
+                <div className="py-12 text-center text-sm text-muted-foreground">
+                  {t("chats.loadingMessages")}
+                </div>
+              ) : messages.length === 0 ? (
+                <div className="py-12 text-center text-sm text-muted-foreground">
+                  {t("chats.noMatchingMessages")}
+                </div>
+              ) : (
+                <div
+                  className="relative max-w-4xl mx-auto"
+                  style={{ height: `${messageVirtualizer.getTotalSize()}px` }}
+                >
+                  {messageVirtualizer.getVirtualItems().map((virtualRow) => {
+                    const item = timelineItems[virtualRow.index]
+                    if (!item) return null
                     return (
-                      <React.Fragment key={m.id}>
-                        {showDayDivider && (
+                      <div
+                        key={virtualRow.key}
+                        data-index={virtualRow.index}
+                        ref={messageVirtualizer.measureElement}
+                        style={{
+                          position: "absolute",
+                          top: 0,
+                          left: 0,
+                          width: "100%",
+                          transform: `translateY(${virtualRow.start}px)`,
+                        }}
+                      >
+                        {item.kind === "load-older" ? (
+                          <div className="text-center pb-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-7 text-xs rounded-full bg-card"
+                              disabled={loadingOlder || loadingMsgs}
+                              onClick={() =>
+                                messages[0] &&
+                                loadMessages(selectedChat, msgType, messages[0].ts)
+                              }
+                            >
+                              {loadingOlder
+                                ? t("chats.loadingOlder")
+                                : t("chats.loadOlderMessages")}
+                            </Button>
+                          </div>
+                        ) : item.kind === "day" ? (
                           <div className="flex justify-center py-2">
                             <span className="rounded-full border bg-card/90 px-3 py-0.5 text-[11px] font-medium text-muted-foreground shadow-sm">
-                              {formatDayDivider(m.ts)}
+                              {item.label}
                             </span>
                           </div>
+                        ) : (
+                          <ChatMessageBubble
+                            message={item.msg}
+                            replyTarget={
+                              item.msg.reply_to_id
+                                ? messageById.get(item.msg.reply_to_id)
+                                : undefined
+                            }
+                            aiView={aiView}
+                            isGroup={Boolean(currentChatEntry?.is_group)}
+                            isFirstInGroup={item.isFirstInGroup}
+                            isLastInGroup={item.isLastInGroup}
+                            language={language}
+                            t={t}
+                          />
                         )}
-
-                        <div
-                          className={cn(
-                            "flex flex-col max-w-[88%] sm:max-w-[78%] rounded-2xl px-3 py-2 text-sm shadow-[0_1px_1px_rgba(0,0,0,0.04)]",
-                            m.from_me
-                              ? "ml-auto bg-[hsl(var(--chat-outgoing))] border border-[hsl(var(--chat-outgoing-border))] rounded-tr-sm"
-                              : "mr-auto bg-card border border-border/60 rounded-tl-sm"
-                          )}
-                        >
-                          {(!m.from_me || m.pinned || m.is_redacted) && (
-                            <div className="flex flex-wrap items-center justify-between gap-1.5 mb-0.5 text-xs">
-                              {!m.from_me && (
-                                <span className="font-semibold text-primary truncate">
-                                  {m.sender}
-                                </span>
-                              )}
-                              <div className="flex flex-wrap items-center gap-1 ml-auto">
-                                {m.pinned && (
-                                  <Badge
-                                    variant="secondary"
-                                    className="text-[10px] py-0 px-1.5 gap-0.5"
-                                  >
-                                    <Pin className="h-2.5 w-2.5" />
-                                    {t("chats.pinnedBadge")}
-                                  </Badge>
-                                )}
-                                {m.is_redacted && (
-                                  <Badge
-                                    variant="warning"
-                                    className="text-[10px] py-0 px-1.5 gap-0.5"
-                                  >
-                                    <ShieldAlert className="h-2.5 w-2.5" />
-                                    {aiView
-                                      ? t("chats.redactedForAi")
-                                      : t("chats.containsRedactedData")}
-                                  </Badge>
-                                )}
-                              </div>
-                            </div>
-                          )}
-
-                          {m.type !== "text" && (
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground py-0.5">
-                              {renderTypeIcon(m.type)}
-                              <span className="uppercase font-medium">
-                                {formatTypeLabel(m.type)}
-                              </span>
-                              {m.media_filename && (
-                                <span className="break-all">· {m.media_filename}</span>
-                              )}
-                              {m.media_size ? <span>({formatBytes(m.media_size)})</span> : null}
-                              {m.has_media && (
-                                <>
-                                  {m.media_storage && (
-                                    <Badge variant="outline" className="text-[10px] px-1.5 py-0">
-                                      {m.media_storage === "crate"
-                                        ? t("chats.storageCrate")
-                                        : t("chats.storageLocal")}
-                                    </Badge>
-                                  )}
-                                  <a
-                                    href={`/api/admin/media/${encodeURIComponent(
-                                      m.chat_jid
-                                    )}/${encodeURIComponent(m.id)}`}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="text-primary hover:underline inline-flex items-center gap-0.5"
-                                  >
-                                    {t("chats.openMedia")} <ExternalLink className="h-3 w-3" />
-                                  </a>
-                                </>
-                              )}
-                            </div>
-                          )}
-
-                          {m.has_media && m.type === "image" && (
-                            <img
-                              src={`/api/admin/media/${encodeURIComponent(
-                                m.chat_jid
-                              )}/${encodeURIComponent(m.id)}`}
-                              alt={m.media_filename || "image"}
-                              className="max-h-60 rounded-lg border object-contain bg-black/5 my-1"
-                              loading="lazy"
-                            />
-                          )}
-
-                          {m.has_media && m.type === "video" && (
-                            <video
-                              src={`/api/admin/media/${encodeURIComponent(
-                                m.chat_jid
-                              )}/${encodeURIComponent(m.id)}`}
-                              controls
-                              preload="metadata"
-                              className="max-h-64 w-full rounded-lg border bg-black my-1"
-                            />
-                          )}
-
-                          {m.has_media && m.type === "audio" && (
-                            <audio
-                              src={`/api/admin/media/${encodeURIComponent(
-                                m.chat_jid
-                              )}/${encodeURIComponent(m.id)}`}
-                              controls
-                              preload="metadata"
-                              className="w-full max-w-xs my-1"
-                            />
-                          )}
-
-                          {displayText && (
-                            <div className="whitespace-pre-wrap break-words leading-snug">
-                              {displayText}
-                            </div>
-                          )}
-
-                          {m.urls && m.urls.length > 0 && (
-                            <div className="flex flex-wrap gap-1.5 pt-1">
-                              {m.urls.map((u) => (
-                                <a
-                                  key={u}
-                                  href={u}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="inline-flex items-center gap-1 rounded bg-secondary/80 px-2 py-0.5 text-[11px] text-primary hover:underline max-w-full truncate"
-                                >
-                                  <Link2 className="h-3 w-3 shrink-0" />
-                                  <span className="truncate">{u}</span>
-                                </a>
-                              ))}
-                            </div>
-                          )}
-
-                          <div className="flex items-end justify-between gap-2 mt-1">
-                            {groupedReactions.length > 0 ? (
-                              <div className="flex flex-wrap gap-1">
-                                {groupedReactions.map((gr) => (
-                                  <span
-                                    key={gr.emoji}
-                                    title={gr.senders}
-                                    className="inline-flex items-center gap-1 rounded-full border bg-background/80 px-1.5 py-0.5 text-[11px]"
-                                  >
-                                    <span>{gr.emoji}</span>
-                                    {gr.count > 1 && (
-                                      <span className="text-[10px] text-muted-foreground">
-                                        {gr.count}
-                                      </span>
-                                    )}
-                                  </span>
-                                ))}
-                              </div>
-                            ) : (
-                              <span />
-                            )}
-
-                            <div
-                              title={formatUnixDate(m.ts, language)}
-                              className="inline-flex items-center gap-1 text-[10px] text-muted-foreground shrink-0 select-none"
-                            >
-                              {m.edited && (
-                                <span
-                                  title={
-                                    m.edited_at
-                                      ? `${t("chats.editedBadge")} · ${formatUnixDate(
-                                          m.edited_at,
-                                          language
-                                        )}`
-                                      : t("chats.editedBadge")
-                                  }
-                                  className="inline-flex items-center gap-0.5 italic"
-                                >
-                                  <Pencil className="h-2.5 w-2.5" />
-                                  {t("chats.editedBadge")}
-                                </span>
-                              )}
-                              <span>{formatTimeHM(m.ts, language)}</span>
-                            </div>
-                          </div>
-                        </div>
-                      </React.Fragment>
+                      </div>
                     )
-                  })
-                )}
-              </div>
+                  })}
+                </div>
+              )}
             </div>
           </>
         ) : (

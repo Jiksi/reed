@@ -56,6 +56,24 @@ export interface OverviewResponse {
   audit_summary: AuditSummary
 }
 
+export interface DirectoryCounts {
+  all: number
+  whitelisted: number
+  group: number
+  dm: number
+  gap: number
+  syncable: number
+}
+
+export interface DirectoryResponse {
+  count: number
+  total?: number
+  limit?: number
+  offset?: number
+  counts?: DirectoryCounts
+  entries: DirectoryEntry[]
+}
+
 export interface DirectoryEntry {
   jid: string
   name: string
@@ -244,15 +262,21 @@ export const api = {
   waRefreshDirectory: () =>
     reqJSON<{ updated: number }>("/api/admin/wa/refresh-directory", { method: "POST" }),
 
-  directory: (params?: { q?: string; type?: string; whitelisted?: string }) => {
+  directory: (params?: {
+    q?: string
+    type?: string
+    whitelisted?: string
+    limit?: number
+    offset?: number
+  }) => {
     const sp = new URLSearchParams()
     if (params?.q) sp.set("q", params.q)
     if (params?.type && params.type !== "all") sp.set("type", params.type)
     if (params?.whitelisted && params.whitelisted !== "all") sp.set("whitelisted", params.whitelisted)
+    if (params?.limit && params.limit > 0) sp.set("limit", String(params.limit))
+    if (params?.offset && params.offset > 0) sp.set("offset", String(params.offset))
     const qs = sp.toString()
-    return reqJSON<{ count: number; entries: DirectoryEntry[] }>(
-      `/api/admin/directory${qs ? `?${qs}` : ""}`
-    )
+    return reqJSON<DirectoryResponse>(`/api/admin/directory${qs ? `?${qs}` : ""}`)
   },
 
   updateWhitelist: (updates: WhitelistUpdateItem[]) =>

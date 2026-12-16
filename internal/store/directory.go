@@ -401,20 +401,41 @@ const directorySelectCols = `
 			COALESCE(d.gap_target_ts, 0),
 			COALESCE(d.gap_synced_anchor_id, '')`
 
-func (s *Store) ListDirectory(ctx context.Context, query, chatType, whitelistedFilter string) ([]DirectoryEntry, error) {
-	wlNorm := strings.ToLower(strings.TrimSpace(whitelistedFilter))
-	whitelistedOnly := wlNorm == "true" || wlNorm == "1" || wlNorm == "whitelisted"
+type DirectoryCounts struct {
+	All         int `json:"all"`
+	Whitelisted int `json:"whitelisted"`
+	Group       int `json:"group"`
+	DM          int `json:"dm"`
+	Gap         int `json:"gap"`
+	Syncable    int `json:"syncable"`
+}
 
-	jidExpr := "all_jids.jid"
+type DirectoryPage struct {
+	Entries []DirectoryEntry
+	Total   int
+	Counts  DirectoryCounts
+}
+
+const directoryVisibleExpr = `(COALESCE(d.is_group, c.is_group, CASE WHEN all_jids.jid LIKE '%@g.us' THEN 1 ELSE 0 END) = 1 OR a.jid IS NOT NULL OR MAX(COALESCE(d.last_message_at, 0), COALESCE(c.last_message_at, 0), COALESCE(ms.max_ts, 0)) > 0 OR COALESCE(ms.msg_count, 0) > 0 OR COALESCE(d.source, '') IN ('history_sync', 'message', 'config', 'import', 'group_member'))`
+
+const directoryAllCTE = `
+		WITH all_jids AS (
+			SELECT jid FROM chat_directory
+			UNION
+			SELECT jid FROM allowed_chats
+			UNION
+			SELECT jid FROM chats
+		)`
+
+func buildDirectoryFilters(query, chatType, whitelistedFilter string) (whitelistedOnly bool, jidExpr string, where []string, args []any) {
+	wlNorm := strings.ToLower(strings.TrimSpace(whitelistedFilter))
+	whitelistedOnly = wlNorm == "true" || wlNorm == "1" || wlNorm == "whitelisted"
+
+	jidExpr = "all_jids.jid"
 	if whitelistedOnly {
 		jidExpr = "a.jid"
-	}
-
-	var where []string
-	var args []any
-
-	if !whitelistedOnly {
-		where = append(where, `(COALESCE(d.is_group, c.is_group, CASE WHEN all_jids.jid LIKE '%@g.us' THEN 1 ELSE 0 END) = 1 OR a.jid IS NOT NULL OR MAX(COALESCE(d.last_message_at, 0), COALESCE(c.last_message_at, 0), COALESCE(ms.max_ts, 0)) > 0 OR COALESCE(ms.msg_count, 0) > 0 OR COALESCE(d.source, '') IN ('history_sync', 'message', 'config', 'import', 'group_member'))`)
+	} else {
+		where = append(where, directoryVisibleExpr)
 	}
 
 	if q := strings.TrimSpace(query); q != "" {
@@ -435,40 +456,43 @@ func (s *Store) ListDirectory(ctx context.Context, query, chatType, whitelistedF
 			where = append(where, `a.jid IS NULL`)
 		}
 	}
+	return whitelistedOnly, jidExpr, where, args
+}
 
+func buildDirectorySelectSQL(query, chatType, whitelistedFilter string) (sqlStr string, countSQL string, args []any) {
+	whitelistedOnly, jidExpr, where, args := buildDirectoryFilters(query, chatType, whitelistedFilter)
 	selectCols := fmt.Sprintf(directorySelectCols, jidExpr, jidExpr)
-	var sqlStr string
+	whereClause := ""
+	if len(where) > 0 {
+		whereClause = "\n\t\tWHERE " + strings.Join(where, " AND ")
+	}
+
 	if whitelistedOnly {
-		sqlStr = `
-		SELECT
-			a.jid,` + selectCols + `
+		fromClause := `
 		FROM allowed_chats a
 		LEFT JOIN chat_directory d ON d.jid = a.jid
 		LEFT JOIN chats c ON c.jid = a.jid
-		LEFT JOIN chat_msg_stats ms ON ms.chat_jid = a.jid`
-		if len(where) > 0 {
-			sqlStr += "\n\t\tWHERE " + strings.Join(where, " AND ")
-		}
-		sqlStr += "\n\t\tORDER BY last_msg_at DESC, LOWER(display_name) ASC"
+		LEFT JOIN chat_msg_stats ms ON ms.chat_jid = a.jid` + whereClause
+		sqlStr = `SELECT a.jid,` + selectCols + fromClause + "\n\t\tORDER BY last_msg_at DESC, LOWER(display_name) ASC"
+		countSQL = `SELECT COUNT(*)` + fromClause
 	} else {
-		sqlStr = `
-		WITH all_jids AS (
-			SELECT jid FROM chat_directory
-			UNION
-			SELECT jid FROM allowed_chats
-			UNION
-			SELECT jid FROM chats
-		)
-		SELECT
-			all_jids.jid,` + selectCols + `
+		fromClause := `
 		FROM all_jids
 		LEFT JOIN chat_directory d ON d.jid = all_jids.jid
 		LEFT JOIN allowed_chats a ON a.jid = all_jids.jid
 		LEFT JOIN chats c ON c.jid = all_jids.jid
-		LEFT JOIN chat_msg_stats ms ON ms.chat_jid = all_jids.jid
-		WHERE ` + strings.Join(where, " AND ") + `
+		LEFT JOIN chat_msg_stats ms ON ms.chat_jid = all_jids.jid` + whereClause
+		sqlStr = directoryAllCTE + `
+		SELECT
+			all_jids.jid,` + selectCols + fromClause + `
 		ORDER BY whitelisted DESC, last_msg_at DESC, LOWER(display_name) ASC`
+		countSQL = directoryAllCTE + ` SELECT COUNT(*)` + fromClause
 	}
+	return sqlStr, countSQL, args
+}
+
+func (s *Store) ListDirectory(ctx context.Context, query, chatType, whitelistedFilter string) ([]DirectoryEntry, error) {
+	sqlStr, _, args := buildDirectorySelectSQL(query, chatType, whitelistedFilter)
 
 	rows, err := s.db.QueryContext(ctx, sqlStr, args...)
 	if err != nil {
@@ -485,6 +509,85 @@ func (s *Store) ListDirectory(ctx context.Context, query, chatType, whitelistedF
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+func (s *Store) GetDirectoryCounts(ctx context.Context) (DirectoryCounts, error) {
+	sqlStr := directoryAllCTE + `
+		SELECT
+			COUNT(*) AS total_all,
+			COALESCE(SUM(CASE WHEN a.jid IS NOT NULL THEN 1 ELSE 0 END), 0) AS total_whitelisted,
+			COALESCE(SUM(CASE WHEN COALESCE(d.is_group, c.is_group, CASE WHEN all_jids.jid LIKE '%@g.us' THEN 1 ELSE 0 END) = 1 THEN 1 ELSE 0 END), 0) AS total_group,
+			COALESCE(SUM(CASE WHEN COALESCE(d.is_group, c.is_group, CASE WHEN all_jids.jid LIKE '%@g.us' THEN 1 ELSE 0 END) = 0 THEN 1 ELSE 0 END), 0) AS total_dm,
+			COALESCE(SUM(CASE WHEN a.jid IS NOT NULL AND (
+				(COALESCE(d.gap_cursor_msg_id, '') != '' AND COALESCE(d.gap_cursor_ts, 0) > COALESCE(d.gap_target_ts, 0))
+				OR
+				(COALESCE(d.anchor_msg_id, '') != '' AND COALESCE(d.anchor_ts, 0) > 0 AND COALESCE(d.anchor_msg_id, '') != COALESCE(d.gap_synced_anchor_id, '') AND (COALESCE(ms.max_ts, 0) = 0 OR COALESCE(d.anchor_ts, 0) > COALESCE(ms.max_ts, 0) + 60))
+			) THEN 1 ELSE 0 END), 0) AS total_gap,
+			COALESCE(SUM(CASE WHEN a.jid IS NOT NULL AND (COALESCE(d.anchor_msg_id, '') != '' OR COALESCE(ms.msg_count, 0) > 0) THEN 1 ELSE 0 END), 0) AS total_syncable
+		FROM all_jids
+		LEFT JOIN chat_directory d ON d.jid = all_jids.jid
+		LEFT JOIN allowed_chats a ON a.jid = all_jids.jid
+		LEFT JOIN chats c ON c.jid = all_jids.jid
+		LEFT JOIN chat_msg_stats ms ON ms.chat_jid = all_jids.jid
+		WHERE ` + directoryVisibleExpr
+
+	var counts DirectoryCounts
+	if err := s.db.QueryRowContext(ctx, sqlStr).Scan(
+		&counts.All,
+		&counts.Whitelisted,
+		&counts.Group,
+		&counts.DM,
+		&counts.Gap,
+		&counts.Syncable,
+	); err != nil {
+		return DirectoryCounts{}, fmt.Errorf("get directory counts: %w", err)
+	}
+	return counts, nil
+}
+
+func (s *Store) ListDirectoryPage(ctx context.Context, query, chatType, whitelistedFilter string, limit, offset int) (DirectoryPage, error) {
+	counts, err := s.GetDirectoryCounts(ctx)
+	if err != nil {
+		return DirectoryPage{}, err
+	}
+
+	sqlStr, countSQL, args := buildDirectorySelectSQL(query, chatType, whitelistedFilter)
+	var total int
+	if err := s.db.QueryRowContext(ctx, countSQL, args...).Scan(&total); err != nil {
+		return DirectoryPage{}, fmt.Errorf("count directory: %w", err)
+	}
+
+	pageArgs := append([]any(nil), args...)
+	if limit > 0 {
+		if offset < 0 {
+			offset = 0
+		}
+		sqlStr += "\n\t\tLIMIT ? OFFSET ?"
+		pageArgs = append(pageArgs, limit, offset)
+	}
+
+	rows, err := s.db.QueryContext(ctx, sqlStr, pageArgs...)
+	if err != nil {
+		return DirectoryPage{}, fmt.Errorf("list directory page: %w", err)
+	}
+	defer rows.Close()
+
+	var out []DirectoryEntry
+	for rows.Next() {
+		e, err := scanDirectoryEntry(rows)
+		if err != nil {
+			return DirectoryPage{}, fmt.Errorf("scan directory entry: %w", err)
+		}
+		out = append(out, e)
+	}
+	if err := rows.Err(); err != nil {
+		return DirectoryPage{}, err
+	}
+	return DirectoryPage{
+		Entries: out,
+		Total:   total,
+		Counts:  counts,
+	}, nil
 }
 
 func ComputeHasRecentGap(e DirectoryEntry) bool {

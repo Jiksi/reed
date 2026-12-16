@@ -596,3 +596,115 @@ func TestAdminGzipAndSSEBypass(t *testing.T) {
 		t.Fatalf("expected immediate wa_status SSE event, got %q", sseRec.Body.String())
 	}
 }
+
+func TestAdminDirectoryPagination(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	now := time.Now().Unix()
+	entries := []store.DirectoryEntry{
+		{JID: "120363001@g.us", Name: "Alpha Group", IsGroup: true, LastMessageAt: now - 10, AnchorMsgID: "a1", AnchorTS: now, Source: "groups"},
+		{JID: "120363002@g.us", Name: "Beta Group", IsGroup: true, LastMessageAt: now - 20, Source: "groups"},
+		{JID: "628111111111@s.whatsapp.net", Name: "Charlie DM", IsGroup: false, LastMessageAt: now - 30, Source: "history_sync"},
+		{JID: "628222222222@s.whatsapp.net", Name: "Delta DM", IsGroup: false, LastMessageAt: now - 40, Source: "history_sync"},
+	}
+	for _, e := range entries {
+		if err := st.UpsertDirectoryChat(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.BatchUpdateWhitelist(ctx, []store.WhitelistUpdate{
+		{JID: "120363001@g.us", Whitelisted: true, Label: "Alpha Group"},
+		{JID: "628111111111@s.whatsapp.net", Whitelisted: true, Label: "Charlie DM"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	srv, err := NewServer(ServerConfig{
+		Listen:   "127.0.0.1:8787",
+		Store:    st,
+		WAStatus: stubWAStatus{connected: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := srv.Handler()
+
+	type dirResp struct {
+		Count   int                    `json:"count"`
+		Total   int                    `json:"total"`
+		Limit   int                    `json:"limit"`
+		Offset  int                    `json:"offset"`
+		Counts  store.DirectoryCounts  `json:"counts"`
+		Entries []store.DirectoryEntry `json:"entries"`
+	}
+
+	// Page 1 (limit=2, offset=0) -> 2 whitelisted entries sorted first
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/admin/directory?limit=2&offset=0", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET page 1 = %d: %s", rec.Code, rec.Body.String())
+	}
+	var p1 dirResp
+	if err := json.Unmarshal(rec.Body.Bytes(), &p1); err != nil {
+		t.Fatal(err)
+	}
+	if p1.Count != 2 || p1.Total != 4 || p1.Counts.All != 4 || p1.Counts.Whitelisted != 2 || p1.Counts.Group != 2 || p1.Counts.DM != 2 || p1.Counts.Gap != 1 || p1.Counts.Syncable != 1 {
+		t.Fatalf("unexpected page 1 metadata: %+v", p1)
+	}
+	if !p1.Entries[0].Whitelisted || !p1.Entries[1].Whitelisted {
+		t.Fatalf("expected whitelisted entries first on page 1, got %+v", p1.Entries)
+	}
+
+	// Page 2 (limit=2, offset=2) -> remaining 2 unlisted entries, no overlap
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/admin/directory?limit=2&offset=2", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET page 2 = %d: %s", rec.Code, rec.Body.String())
+	}
+	var p2 dirResp
+	if err := json.Unmarshal(rec.Body.Bytes(), &p2); err != nil {
+		t.Fatal(err)
+	}
+	if p2.Count != 2 || p2.Total != 4 {
+		t.Fatalf("unexpected page 2 metadata: %+v", p2)
+	}
+	if p2.Entries[0].JID == p1.Entries[0].JID || p2.Entries[0].JID == p1.Entries[1].JID {
+		t.Fatalf("duplicate entry across pages: %s", p2.Entries[0].JID)
+	}
+
+	// Filter by type=group & q=beta while preserving global tab counts
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/admin/directory?type=group&q=beta&limit=10&offset=0", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET filtered page = %d: %s", rec.Code, rec.Body.String())
+	}
+	var pFiltered dirResp
+	if err := json.Unmarshal(rec.Body.Bytes(), &pFiltered); err != nil {
+		t.Fatal(err)
+	}
+	if pFiltered.Count != 1 || pFiltered.Total != 1 || pFiltered.Entries[0].JID != "120363002@g.us" {
+		t.Fatalf("unexpected filtered result: %+v", pFiltered)
+	}
+	if pFiltered.Counts.All != 4 || pFiltered.Counts.Group != 2 || pFiltered.Counts.DM != 2 {
+		t.Fatalf("expected global counts preserved on filtered query, got %+v", pFiltered.Counts)
+	}
+
+	// Unpaginated request still works as before
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/admin/directory", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET unpaginated = %d: %s", rec.Code, rec.Body.String())
+	}
+	var pAll dirResp
+	if err := json.Unmarshal(rec.Body.Bytes(), &pAll); err != nil {
+		t.Fatal(err)
+	}
+	if pAll.Count != 4 || len(pAll.Entries) != 4 {
+		t.Fatalf("expected 4 unpaginated entries, got %+v", pAll)
+	}
+}

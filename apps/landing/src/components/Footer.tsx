@@ -7,12 +7,17 @@ export function Footer() {
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <a href="#" className="inline-flex items-center gap-2.5">
-              <ReedLogo className="h-7 w-7 rounded-md" />
-              <span className="font-brand text-lg font-bold tracking-[-0.04em] text-foreground">
-                reed
+            <div className="flex flex-wrap items-center gap-2.5">
+              <a href="#" className="inline-flex items-center gap-2.5">
+                <ReedLogo className="h-7 w-7 rounded-md" />
+                <span className="font-brand text-lg font-bold tracking-[-0.04em] text-foreground">
+                  reed
+                </span>
+              </a>
+              <span className="inline-flex items-center rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+                Experimental
               </span>
-            </a>
+            </div>
             <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
               Local, strictly read-only WhatsApp MCP server and REST API written in Go with an
               embedded React + shadcn/ui Web App.
@@ -135,7 +140,7 @@ export function Footer() {
         </div>
 
         <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row">
-          <span>Copyright © 2026 Jiksi · MIT License</span>
+          <span>Copyright © 2026 Jiksi · Experimental · MIT License</span>
           <div className="flex items-center gap-4">
             <a href={LINKS.site} className="hover:text-foreground">
               reed.jiksi.xyz

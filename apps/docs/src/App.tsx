@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom"
 import { DocsLayout } from "@/components/DocsLayout"
 import { DOC_PAGES } from "@/content/pages"
@@ -85,6 +85,21 @@ export function App() {
     }
   }, [theme])
 
+  const handleToggleTheme = useCallback(() => {
+    const next = theme === "dark" ? "light" : "dark"
+    const root = document.documentElement
+    root.classList.add("disable-theme-transitions")
+    root.classList.remove("light", "dark")
+    root.classList.add(next)
+    void window.getComputedStyle(root).opacity
+    setTheme(next)
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        root.classList.remove("disable-theme-transitions")
+      })
+    })
+  }, [theme])
+
   return (
     <BrowserRouter basename="/docs">
       <Routes>
@@ -92,12 +107,7 @@ export function App() {
           <Route
             key={page.slug}
             path={page.slug}
-            element={
-              <DocsShell
-                theme={theme}
-                onToggleTheme={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
-              />
-            }
+            element={<DocsShell theme={theme} onToggleTheme={handleToggleTheme} />}
           />
         ))}
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -10,6 +10,9 @@
   </p>
 
   <p>
+    <a href="#experimental-status">
+      <img src="https://img.shields.io/badge/Status-Experimental-F59E0B?labelColor=103D33" alt="Status: Experimental" />
+    </a>
     <a href="https://github.com/Jiksi/reed/actions/workflows/ci.yml">
       <img src="https://github.com/Jiksi/reed/actions/workflows/ci.yml/badge.svg" alt="CI" />
     </a>
@@ -43,6 +46,11 @@
 </div>
 
 ---
+
+<a id="experimental-status"></a>
+
+> [!WARNING]
+> **Experimental Software:** `reed` is currently **experimental** and under active development. APIs, CLI flags, configuration options, and database schema may change between updates, and WhatsApp history sync edge cases can occur. Back up `data/` before upgrading.
 
 `reed` lets AI assistants read, search, summarize, and analyze your selected WhatsApp chats safely on your own machine — without ever exposing credentials, non-whitelisted conversations, or any ability to send messages.
 

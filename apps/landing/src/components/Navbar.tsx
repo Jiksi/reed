@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { BookOpen, Github, Menu, Moon, Sun, X } from "lucide-react"
+import { BookOpen, FlaskConical, Github, Menu, Moon, Sun, X } from "lucide-react"
 import { ReedLogo } from "@/components/ReedLogo"
 import { LINKS } from "@/lib/links"
 
@@ -28,6 +28,10 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
           </span>
           <span className="hidden sm:inline-flex items-center rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
             Read-Only MCP
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+            <FlaskConical className="h-3 w-3" />
+            Experimental
           </span>
         </a>
 

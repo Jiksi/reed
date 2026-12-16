@@ -251,6 +251,41 @@ func (s *Server) handleAdminDirectory(w http.ResponseWriter, r *http.Request) {
 	chatType := r.URL.Query().Get("type")
 	wl := r.URL.Query().Get("whitelisted")
 
+	limit, err := parseOptionalInt(r.URL.Query().Get("limit"), 0)
+	if err != nil || limit < 0 {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid limit")
+		return
+	}
+	offset, err := parseOptionalInt(r.URL.Query().Get("offset"), 0)
+	if err != nil || offset < 0 {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid offset")
+		return
+	}
+
+	if limit > 0 {
+		if limit > 200 {
+			limit = 200
+		}
+		page, err := s.cfg.Store.ListDirectoryPage(r.Context(), q, chatType, wl, limit, offset)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+			return
+		}
+		entries := page.Entries
+		if entries == nil {
+			entries = []store.DirectoryEntry{}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"count":   len(entries),
+			"total":   page.Total,
+			"limit":   limit,
+			"offset":  offset,
+			"counts":  page.Counts,
+			"entries": entries,
+		})
+		return
+	}
+
 	entries, err := s.cfg.Store.ListDirectory(r.Context(), q, chatType, wl)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())

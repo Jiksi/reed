@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Navbar } from "@/components/Navbar"
 import { HeroSection } from "@/components/HeroSection"
 import { SecurityLayersSection } from "@/components/SecurityLayersSection"
@@ -28,12 +28,24 @@ export function App() {
     }
   }, [theme])
 
+  const handleToggleTheme = useCallback(() => {
+    const next = theme === "dark" ? "light" : "dark"
+    const root = document.documentElement
+    root.classList.add("disable-theme-transitions")
+    root.classList.remove("light", "dark")
+    root.classList.add(next)
+    void window.getComputedStyle(root).opacity
+    setTheme(next)
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        root.classList.remove("disable-theme-transitions")
+      })
+    })
+  }, [theme])
+
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <Navbar
-        theme={theme}
-        onToggleTheme={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
-      />
+      <Navbar theme={theme} onToggleTheme={handleToggleTheme} />
       <main>
         <HeroSection />
         <SecurityLayersSection />

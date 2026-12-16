@@ -1,7 +1,7 @@
-import { u as useLanguage, j as jsxRuntimeExports, f as formatNumber, h as formatUnixDate, g as Badge } from './index-Dp1C7aCN.js';
-import { D as Dialog, a as DialogContent, b as DialogHeader, c as DialogTitle, d as DialogDescription } from './dialog-CFbx7FbH.js';
-import { R as ResponsiveContainer, X as XAxis, Y as YAxis, T as Tooltip, B as Bar } from './generateCategoricalChart-BDoOz338.js';
-import { B as BarChart } from './BarChart-CtYV_N-t.js';
+import { u as useLanguage, j as jsxRuntimeExports, f as formatNumber, h as formatUnixDate, g as Badge } from './index-DcAGw5BJ.js';
+import { D as Dialog, a as DialogContent, b as DialogHeader, c as DialogTitle, d as DialogDescription } from './dialog-Cuis7Mu4.js';
+import { R as ResponsiveContainer, X as XAxis, Y as YAxis, T as Tooltip, B as Bar } from './generateCategoricalChart-CGIuhqYw.js';
+import { B as BarChart } from './BarChart-udqOnIDx.js';
 
 function ChatStatsDialog({ open, onOpenChange, selectedChat, loading, stats, }) {
     const { language, t } = useLanguage();

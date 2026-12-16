@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/DashboardPage-CptBht7U.js","assets/card-BHPJBKfG.js","assets/dialog-CFbx7FbH.js","assets/progress-BRJ8mJaD.js","assets/download-w5AOJYV7.js","assets/rotate-ccw-D4XwVEOR.js","assets/wifi-ROBDSm5Y.js","assets/generateCategoricalChart-BDoOz338.js","assets/CartesianGrid-CC-a5gFZ.js","assets/circle-x-C0Gi7Wa1.js","assets/WhitelistPage-CGyjd9UV.js","assets/checkbox-CzaYP_hu.js","assets/label-B2CV3iI9.js","assets/switch-C9BK6BFT.js","assets/tabs-B93Mj94Y.js","assets/users-DoWS706f.js","assets/search-DIMgDEsn.js","assets/trash-2-DB4m8fLE.js","assets/ChatsPage-DGPdUZJl.js","assets/McpPage-BofuSmzN.js","assets/plus-BCcEyWWx.js","assets/ConnectorsPage-Ci8ZOU8P.js","assets/triangle-alert-C8j4BY3a.js","assets/PrivacyPage-ZtY2U_hA.js","assets/AuditPage-SPScztHb.js","assets/BarChart-CtYV_N-t.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/DashboardPage-TDZtq9TU.js","assets/card-cCJtMO3K.js","assets/dialog-Cuis7Mu4.js","assets/progress-DLhFGGZR.js","assets/download-CNkpAGL4.js","assets/rotate-ccw-QI7-FH3X.js","assets/wifi-CmjWT1vo.js","assets/generateCategoricalChart-CGIuhqYw.js","assets/CartesianGrid-DiB3P8N-.js","assets/circle-x-xnXEgiD6.js","assets/WhitelistPage-y6uDYAHa.js","assets/checkbox-fAmrfQ-B.js","assets/label-CWHD8-69.js","assets/switch-DDzEFBqq.js","assets/tabs-BwSi2PbV.js","assets/users-BztUbGhY.js","assets/search-CMeXTDCf.js","assets/trash-2-DuFRD8ZK.js","assets/ChatsPage-CyaZ5XeI.js","assets/McpPage-PByXSTuy.js","assets/plus-BDRHIsZv.js","assets/ConnectorsPage-CXBPUTua.js","assets/triangle-alert-DeRnoFIt.js","assets/PrivacyPage-C1rCARfX.js","assets/AuditPage-C_XjtwTR.js","assets/BarChart-udqOnIDx.js"])))=>i.map(i=>d[i]);
 function _mergeNamespaces(n, m) {
   for (var i = 0; i < m.length; i++) {
     const e = m[i];
@@ -23952,6 +23952,10 @@ const api = {
             sp.set("type", params.type);
         if (params?.whitelisted && params.whitelisted !== "all")
             sp.set("whitelisted", params.whitelisted);
+        if (params?.limit && params.limit > 0)
+            sp.set("limit", String(params.limit));
+        if (params?.offset && params.offset > 0)
+            sp.set("offset", String(params.offset));
         const qs = sp.toString();
         return reqJSON(`/api/admin/directory${qs ? `?${qs}` : ""}`);
     },
@@ -24084,12 +24088,17 @@ function invalidateCache(prefix) {
         }
     }
 }
-function setDirectoryCache(entries) {
-    setCached("directory:all", entries);
-    setCached("directory:whitelisted", entries.filter((e) => e.whitelisted));
+function getDirectoryPageCacheKey(tab, query, page, pageSize) {
+    return `directory:page:${tab}:${query}:${page}:${pageSize}`;
 }
-function getDirectoryAllCache() {
-    return getCached("directory:all");
+function getDirectoryPageCache(tab, query, page, pageSize) {
+    return getCached(getDirectoryPageCacheKey(tab, query, page, pageSize));
+}
+function setDirectoryPageCache(tab, query, page, pageSize, value) {
+    setCached(getDirectoryPageCacheKey(tab, query, page, pageSize), value);
+}
+function invalidateDirectoryCache() {
+    invalidateCache("directory:");
 }
 function getDirectoryWhitelistedCache() {
     return getCached("directory:whitelisted");
@@ -28113,6 +28122,9 @@ const translations = {
         "whitelist.importSuccessToast": "Import selesai: {inserted} pesan baru ditambahkan ({skipped} duplikat dilewati)",
         "whitelist.loadMore": "Muat {count} chat lainnya…",
         "whitelist.showingCount": "Menampilkan {shown} dari {total}",
+        "whitelist.showingRange": "Menampilkan {start}–{end} dari {total}",
+        "whitelist.perPage": "Per halaman",
+        "whitelist.pageOf": "Halaman {page} dari {total}",
         "chats.title": "Chat Explorer & Search",
         "chats.subtitle": "Baca riwayat chat read-only, bandingkan AI View (ter-redaksi) vs Raw View, dan export arsip.",
         "chats.aiViewRedacted": "AI View (Redacted)",
@@ -28157,7 +28169,9 @@ const translations = {
         "chats.gapBannerStrong": "Sync Terbaru",
         "chats.gapBannerAfter": " untuk mengisi jeda tersebut.",
         "chats.loadOlderMessages": "Muat pesan lebih lama",
+        "chats.loadingOlder": "Memuat pesan lebih lama…",
         "chats.loadingMessages": "Memuat pesan…",
+        "chats.replyToEarlier": "Membalas pesan sebelumnya",
         "chats.noMatchingMessages": "Belum ada pesan yang sesuai filter di rentang retensi aktif.",
         "chats.meSender": "Saya",
         "chats.editedBadge": "Diedit",
@@ -28554,6 +28568,9 @@ const translations = {
         "whitelist.importSuccessToast": "Import complete: {inserted} new messages added ({skipped} duplicates skipped)",
         "whitelist.loadMore": "Load {count} more chats…",
         "whitelist.showingCount": "Showing {shown} of {total}",
+        "whitelist.showingRange": "Showing {start}–{end} of {total}",
+        "whitelist.perPage": "Per page",
+        "whitelist.pageOf": "Page {page} of {total}",
         "chats.title": "Chat Explorer & Search",
         "chats.subtitle": "Browse read-only chat history, compare AI View (redacted) vs Raw View, and export archives.",
         "chats.aiViewRedacted": "AI View (Redacted)",
@@ -28598,7 +28615,9 @@ const translations = {
         "chats.gapBannerStrong": "Sync Recent",
         "chats.gapBannerAfter": " to fill the gap.",
         "chats.loadOlderMessages": "Load older messages",
+        "chats.loadingOlder": "Loading older messages…",
         "chats.loadingMessages": "Loading messages…",
+        "chats.replyToEarlier": "Replying to an earlier message",
         "chats.noMatchingMessages": "No messages match the current filter within the active retention window.",
         "chats.meSender": "Me",
         "chats.editedBadge": "Edited",
@@ -28878,9 +28897,23 @@ function ThemeProvider({ children }) {
         root.classList.add(theme);
         localStorage.setItem("reed-theme", theme);
     }, [theme]);
+    const toggleTheme = reactExports.useCallback(() => {
+        const next = theme === "dark" ? "light" : "dark";
+        const root = document.documentElement;
+        root.classList.add("disable-theme-transitions");
+        root.classList.remove("light", "dark");
+        root.classList.add(next);
+        void window.getComputedStyle(root).opacity;
+        setTheme(next);
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+                root.classList.remove("disable-theme-transitions");
+            });
+        });
+    }, [theme]);
     return (jsxRuntimeExports.jsx(ThemeContext.Provider, { value: {
             theme,
-            toggleTheme: () => setTheme((prev) => (prev === "dark" ? "light" : "dark")),
+            toggleTheme,
         }, children: children }));
 }
 function useTheme() {
@@ -36831,13 +36864,13 @@ function AppShell({ waStatus, paused, activeJobs, onPausedChange, children, }) {
                             : "flex-1 p-3 sm:p-4 md:p-5 max-w-7xl w-full mx-auto min-w-0"), children: children })] })] }));
 }
 
-const DashboardPage = reactExports.lazy(() => __vitePreload(() => import('./DashboardPage-CptBht7U.js'),true              ?__vite__mapDeps([0,1,2,3,4,5,6,7,8,9]):void 0).then((m) => ({ default: m.DashboardPage })));
-const WhitelistPage = reactExports.lazy(() => __vitePreload(() => import('./WhitelistPage-CGyjd9UV.js'),true              ?__vite__mapDeps([10,1,11,2,12,3,13,14,15,16,9,4,17]):void 0).then((m) => ({ default: m.WhitelistPage })));
-const ChatsPage = reactExports.lazy(() => __vitePreload(() => import('./ChatsPage-DGPdUZJl.js'),true              ?__vite__mapDeps([18,1,13,16,15,4]):void 0).then((m) => ({ default: m.ChatsPage })));
-const McpPage = reactExports.lazy(() => __vitePreload(() => import('./McpPage-BofuSmzN.js'),true              ?__vite__mapDeps([19,1,11,2,12,14,20,17]):void 0).then((m) => ({ default: m.McpPage })));
-const ConnectorsPage = reactExports.lazy(() => __vitePreload(() => import('./ConnectorsPage-Ci8ZOU8P.js'),true              ?__vite__mapDeps([21,1,11,12,13,22,9,6]):void 0).then((m) => ({ default: m.ConnectorsPage })));
-const PrivacyPage = reactExports.lazy(() => __vitePreload(() => import('./PrivacyPage-ZtY2U_hA.js'),true              ?__vite__mapDeps([23,1,2,12,13,20,22,5,17]):void 0).then((m) => ({ default: m.PrivacyPage })));
-const AuditPage = reactExports.lazy(() => __vitePreload(() => import('./AuditPage-SPScztHb.js'),true              ?__vite__mapDeps([24,1,7,25,8,16]):void 0).then((m) => ({ default: m.AuditPage })));
+const DashboardPage = reactExports.lazy(() => __vitePreload(() => import('./DashboardPage-TDZtq9TU.js'),true              ?__vite__mapDeps([0,1,2,3,4,5,6,7,8,9]):void 0).then((m) => ({ default: m.DashboardPage })));
+const WhitelistPage = reactExports.lazy(() => __vitePreload(() => import('./WhitelistPage-y6uDYAHa.js'),true              ?__vite__mapDeps([10,1,11,2,12,3,13,14,15,16,9,4,17]):void 0).then((m) => ({ default: m.WhitelistPage })));
+const ChatsPage = reactExports.lazy(() => __vitePreload(() => import('./ChatsPage-CyaZ5XeI.js'),true              ?__vite__mapDeps([18,15,1,13,16,4]):void 0).then((m) => ({ default: m.ChatsPage })));
+const McpPage = reactExports.lazy(() => __vitePreload(() => import('./McpPage-PByXSTuy.js'),true              ?__vite__mapDeps([19,1,11,2,12,14,20,17]):void 0).then((m) => ({ default: m.McpPage })));
+const ConnectorsPage = reactExports.lazy(() => __vitePreload(() => import('./ConnectorsPage-CXBPUTua.js'),true              ?__vite__mapDeps([21,1,11,12,13,22,9,6]):void 0).then((m) => ({ default: m.ConnectorsPage })));
+const PrivacyPage = reactExports.lazy(() => __vitePreload(() => import('./PrivacyPage-C1rCARfX.js'),true              ?__vite__mapDeps([23,1,2,12,13,20,22,5,17]):void 0).then((m) => ({ default: m.PrivacyPage })));
+const AuditPage = reactExports.lazy(() => __vitePreload(() => import('./AuditPage-C_XjtwTR.js'),true              ?__vite__mapDeps([24,1,7,25,8,16]):void 0).then((m) => ({ default: m.AuditPage })));
 function RouteFallback() {
     return (jsxRuntimeExports.jsx("div", { className: "flex flex-1 items-center justify-center py-16 text-sm text-muted-foreground", children: "\u2026" }));
 }
@@ -36900,4 +36933,4 @@ function App() {
 
 clientExports.createRoot(document.getElementById("root")).render(jsxRuntimeExports.jsx(reactExports.StrictMode, { children: jsxRuntimeExports.jsx(App, {}) }));
 
-export { DropdownMenuItem as $, ReactRemoveScroll as A, Button as B, createContextScope as C, DismissableLayer as D, createSlot as E, FocusScope as F, PopperContent as G, useDirection as H, useControllableState as I, Popper as J, KeyRound as K, Link as L, cn as M, Check as N, useIsMobile as O, PopperAnchor as P, getDirectoryAllCache as Q, React as R, SquareCheckBig as S, getSettingsCache as T, setDirectoryCache as U, VISUALLY_HIDDEN_STYLES as V, setSettingsCache as W, Input as X, DropdownMenu as Y, DropdownMenuTrigger as Z, DropdownMenuContent as _, clsx as a, DropdownMenuSeparator as a0, useSearchParams as a1, getDirectoryWhitelistedCache as a2, getMessagesCache as a3, setCached as a4, setMessagesCache as a5, X as a6, formatBytes as a7, MessageSquareText as a8, __vitePreload as a9, RovingFocusGroup as aa, RovingFocusGroupItem as ab, createRovingFocusGroupScope as ac, Plug as ad, useSize as ae, useIsHydrated2 as af, translate as ag, Textarea as ah, Activity as ai, Dialog as aj, DialogPortal as ak, DialogContent as al, DialogClose as am, DialogTitle as an, DialogDescription as ao, DialogOverlay as ap, commonjsGlobal as aq, getDefaultExportFromCjs as ar, RefreshCw as b, createLucideIcon as c, ShieldCheck as d, formatRelativeTime as e, formatNumber as f, Badge as g, formatUnixDate as h, api as i, jsxRuntimeExports as j, useComposedRefs as k, Primitive as l, composeEventHandlers as m, Portal as n, useLayoutEffect2 as o, Presence as p, useCallbackRef$1 as q, reactExports as r, useId as s, toast as t, useLanguage as u, reactDomExports as v, createPopperScope as w, createCollection as x, hideOthers as y, useFocusGuards as z };
+export { DropdownMenuContent as $, ReactRemoveScroll as A, Button as B, createContextScope as C, DismissableLayer as D, createSlot as E, FocusScope as F, PopperContent as G, useDirection as H, useControllableState as I, Popper as J, KeyRound as K, Link as L, cn as M, Check as N, useIsMobile as O, PopperAnchor as P, getDirectoryPageCache as Q, React as R, SquareCheckBig as S, getSettingsCache as T, setDirectoryPageCache as U, VISUALLY_HIDDEN_STYLES as V, setSettingsCache as W, invalidateDirectoryCache as X, Input as Y, DropdownMenu as Z, DropdownMenuTrigger as _, clsx as a, DropdownMenuItem as a0, DropdownMenuSeparator as a1, formatBytes as a2, useSearchParams as a3, getDirectoryWhitelistedCache as a4, getMessagesCache as a5, setCached as a6, setMessagesCache as a7, X as a8, MessageSquareText as a9, __vitePreload as aa, RovingFocusGroup as ab, RovingFocusGroupItem as ac, createRovingFocusGroupScope as ad, Plug as ae, useSize as af, useIsHydrated2 as ag, translate as ah, Textarea as ai, Activity as aj, Dialog as ak, DialogPortal as al, DialogContent as am, DialogClose as an, DialogTitle as ao, DialogDescription as ap, DialogOverlay as aq, commonjsGlobal as ar, getDefaultExportFromCjs as as, RefreshCw as b, createLucideIcon as c, ShieldCheck as d, formatRelativeTime as e, formatNumber as f, Badge as g, formatUnixDate as h, api as i, jsxRuntimeExports as j, useComposedRefs as k, Primitive as l, composeEventHandlers as m, Portal as n, useLayoutEffect2 as o, Presence as p, useCallbackRef$1 as q, reactExports as r, useId as s, toast as t, useLanguage as u, reactDomExports as v, createPopperScope as w, createCollection as x, hideOthers as y, useFocusGuards as z };
