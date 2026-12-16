@@ -346,49 +346,37 @@ func (s *Store) GetGroupMembers(ctx context.Context, groupJID string) ([]string,
 	return out, rows.Err()
 }
 
-func (s *Store) ListDirectory(ctx context.Context, query, chatType, whitelistedFilter string) ([]DirectoryEntry, error) {
-	where := []string{
-		`(COALESCE(d.is_group, c.is_group, CASE WHEN all_jids.jid LIKE '%@g.us' THEN 1 ELSE 0 END) = 1 OR a.jid IS NOT NULL OR MAX(COALESCE(d.last_message_at, 0), COALESCE(c.last_message_at, 0), COALESCE(ms.max_ts, 0)) > 0 OR COALESCE(ms.cnt, 0) > 0 OR COALESCE(d.source, '') IN ('history_sync', 'message', 'config', 'import', 'group_member'))`,
-	}
-	var args []any
+type rowScanner interface {
+	Scan(dest ...any) error
+}
 
-	if q := strings.TrimSpace(query); q != "" {
-		where = append(where, `(LOWER(COALESCE(d.name, '')) LIKE '%' || LOWER(?) || '%' OR LOWER(COALESCE(a.label, '')) LIKE '%' || LOWER(?) || '%' OR LOWER(all_jids.jid) LIKE '%' || LOWER(?) || '%' OR LOWER(COALESCE(d.phone, '')) LIKE '%' || LOWER(?) || '%')`)
-		args = append(args, q, q, q, q)
+func scanDirectoryEntry(s rowScanner) (DirectoryEntry, error) {
+	var e DirectoryEntry
+	var isGroup, anchorFromMe, whitelisted, dlMedia, autoMembers, gapFromMe int
+	if err := s.Scan(
+		&e.JID, &e.Name, &e.Phone, &isGroup, &e.ParticipantCount, &e.LastMessageAt,
+		&e.AnchorMsgID, &e.AnchorSenderJID, &e.AnchorTS, &anchorFromMe, &e.Source, &e.UpdatedAt,
+		&whitelisted, &e.Label, &e.MaxAgeDays, &dlMedia, &autoMembers, &e.AddedAt,
+		&e.MessageCount, &e.OldestMessageAt, &e.NewestMessageAt,
+		&e.GapCursorMsgID, &e.GapCursorSenderJID, &e.GapCursorTS, &gapFromMe,
+		&e.GapTargetTS, &e.GapSyncedAnchorID,
+	); err != nil {
+		return DirectoryEntry{}, err
 	}
+	e.IsGroup = isGroup != 0
+	e.AnchorFromMe = anchorFromMe != 0
+	e.Whitelisted = whitelisted != 0
+	e.DownloadMedia = dlMedia != 0
+	e.AutoWhitelistMembers = autoMembers != 0
+	e.GapCursorFromMe = gapFromMe != 0
+	e.HasRecentGap = ComputeHasRecentGap(e)
+	return e, nil
+}
 
-	switch strings.ToLower(strings.TrimSpace(chatType)) {
-	case "group":
-		where = append(where, `(COALESCE(d.is_group, c.is_group, CASE WHEN all_jids.jid LIKE '%@g.us' THEN 1 ELSE 0 END) = 1)`)
-	case "dm":
-		where = append(where, `(COALESCE(d.is_group, c.is_group, CASE WHEN all_jids.jid LIKE '%@g.us' THEN 1 ELSE 0 END) = 0)`)
-	}
-
-	switch strings.ToLower(strings.TrimSpace(whitelistedFilter)) {
-	case "true", "1", "whitelisted":
-		where = append(where, `a.jid IS NOT NULL`)
-	case "false", "0", "unlisted":
-		where = append(where, `a.jid IS NULL`)
-	}
-
-	sqlStr := `
-		WITH all_jids AS (
-			SELECT jid FROM chat_directory
-			UNION
-			SELECT jid FROM allowed_chats
-			UNION
-			SELECT jid FROM chats
-		),
-		msg_stats AS (
-			SELECT chat_jid, COUNT(*) AS cnt, MIN(ts) AS min_ts, MAX(ts) AS max_ts
-			FROM messages
-			GROUP BY chat_jid
-		)
-		SELECT
-			all_jids.jid,
-			COALESCE(NULLIF(d.name, ''), NULLIF(c.name, ''), NULLIF(a.label, ''), CASE WHEN NULLIF(d.phone, '') IS NOT NULL THEN '+' || d.phone ELSE all_jids.jid END) AS display_name,
+const directorySelectCols = `
+			COALESCE(NULLIF(d.name, ''), NULLIF(c.name, ''), NULLIF(a.label, ''), CASE WHEN NULLIF(d.phone, '') IS NOT NULL THEN '+' || d.phone ELSE %s END) AS display_name,
 			COALESCE(d.phone, ''),
-			COALESCE(d.is_group, c.is_group, CASE WHEN all_jids.jid LIKE '%@g.us' THEN 1 ELSE 0 END) AS is_group,
+			COALESCE(d.is_group, c.is_group, CASE WHEN %s LIKE '%%@g.us' THEN 1 ELSE 0 END) AS is_group,
 			COALESCE(d.participant_count, 0),
 			MAX(COALESCE(d.last_message_at, 0), COALESCE(c.last_message_at, 0), COALESCE(ms.max_ts, 0)) AS last_msg_at,
 			COALESCE(d.anchor_msg_id, ''),
@@ -403,7 +391,7 @@ func (s *Store) ListDirectory(ctx context.Context, query, chatType, whitelistedF
 			COALESCE(a.download_media, 0),
 			COALESCE(a.auto_whitelist_members, 0),
 			COALESCE(a.added_at, 0),
-			COALESCE(ms.cnt, 0),
+			COALESCE(ms.msg_count, 0),
 			COALESCE(ms.min_ts, 0),
 			COALESCE(ms.max_ts, 0),
 			COALESCE(d.gap_cursor_msg_id, ''),
@@ -411,14 +399,76 @@ func (s *Store) ListDirectory(ctx context.Context, query, chatType, whitelistedF
 			COALESCE(d.gap_cursor_ts, 0),
 			COALESCE(d.gap_cursor_from_me, 0),
 			COALESCE(d.gap_target_ts, 0),
-			COALESCE(d.gap_synced_anchor_id, '')
+			COALESCE(d.gap_synced_anchor_id, '')`
+
+func (s *Store) ListDirectory(ctx context.Context, query, chatType, whitelistedFilter string) ([]DirectoryEntry, error) {
+	wlNorm := strings.ToLower(strings.TrimSpace(whitelistedFilter))
+	whitelistedOnly := wlNorm == "true" || wlNorm == "1" || wlNorm == "whitelisted"
+
+	jidExpr := "all_jids.jid"
+	if whitelistedOnly {
+		jidExpr = "a.jid"
+	}
+
+	var where []string
+	var args []any
+
+	if !whitelistedOnly {
+		where = append(where, `(COALESCE(d.is_group, c.is_group, CASE WHEN all_jids.jid LIKE '%@g.us' THEN 1 ELSE 0 END) = 1 OR a.jid IS NOT NULL OR MAX(COALESCE(d.last_message_at, 0), COALESCE(c.last_message_at, 0), COALESCE(ms.max_ts, 0)) > 0 OR COALESCE(ms.msg_count, 0) > 0 OR COALESCE(d.source, '') IN ('history_sync', 'message', 'config', 'import', 'group_member'))`)
+	}
+
+	if q := strings.TrimSpace(query); q != "" {
+		where = append(where, fmt.Sprintf(`(LOWER(COALESCE(d.name, '')) LIKE '%%' || LOWER(?) || '%%' OR LOWER(COALESCE(a.label, '')) LIKE '%%' || LOWER(?) || '%%' OR LOWER(%s) LIKE '%%' || LOWER(?) || '%%' OR LOWER(COALESCE(d.phone, '')) LIKE '%%' || LOWER(?) || '%%')`, jidExpr))
+		args = append(args, q, q, q, q)
+	}
+
+	switch strings.ToLower(strings.TrimSpace(chatType)) {
+	case "group":
+		where = append(where, fmt.Sprintf(`(COALESCE(d.is_group, c.is_group, CASE WHEN %s LIKE '%%@g.us' THEN 1 ELSE 0 END) = 1)`, jidExpr))
+	case "dm":
+		where = append(where, fmt.Sprintf(`(COALESCE(d.is_group, c.is_group, CASE WHEN %s LIKE '%%@g.us' THEN 1 ELSE 0 END) = 0)`, jidExpr))
+	}
+
+	if !whitelistedOnly {
+		switch wlNorm {
+		case "false", "0", "unlisted":
+			where = append(where, `a.jid IS NULL`)
+		}
+	}
+
+	selectCols := fmt.Sprintf(directorySelectCols, jidExpr, jidExpr)
+	var sqlStr string
+	if whitelistedOnly {
+		sqlStr = `
+		SELECT
+			a.jid,` + selectCols + `
+		FROM allowed_chats a
+		LEFT JOIN chat_directory d ON d.jid = a.jid
+		LEFT JOIN chats c ON c.jid = a.jid
+		LEFT JOIN chat_msg_stats ms ON ms.chat_jid = a.jid`
+		if len(where) > 0 {
+			sqlStr += "\n\t\tWHERE " + strings.Join(where, " AND ")
+		}
+		sqlStr += "\n\t\tORDER BY last_msg_at DESC, LOWER(display_name) ASC"
+	} else {
+		sqlStr = `
+		WITH all_jids AS (
+			SELECT jid FROM chat_directory
+			UNION
+			SELECT jid FROM allowed_chats
+			UNION
+			SELECT jid FROM chats
+		)
+		SELECT
+			all_jids.jid,` + selectCols + `
 		FROM all_jids
 		LEFT JOIN chat_directory d ON d.jid = all_jids.jid
 		LEFT JOIN allowed_chats a ON a.jid = all_jids.jid
 		LEFT JOIN chats c ON c.jid = all_jids.jid
-		LEFT JOIN msg_stats ms ON ms.chat_jid = all_jids.jid
+		LEFT JOIN chat_msg_stats ms ON ms.chat_jid = all_jids.jid
 		WHERE ` + strings.Join(where, " AND ") + `
 		ORDER BY whitelisted DESC, last_msg_at DESC, LOWER(display_name) ASC`
+	}
 
 	rows, err := s.db.QueryContext(ctx, sqlStr, args...)
 	if err != nil {
@@ -428,25 +478,10 @@ func (s *Store) ListDirectory(ctx context.Context, query, chatType, whitelistedF
 
 	var out []DirectoryEntry
 	for rows.Next() {
-		var e DirectoryEntry
-		var isGroup, anchorFromMe, whitelisted, dlMedia, autoMembers, gapFromMe int
-		if err := rows.Scan(
-			&e.JID, &e.Name, &e.Phone, &isGroup, &e.ParticipantCount, &e.LastMessageAt,
-			&e.AnchorMsgID, &e.AnchorSenderJID, &e.AnchorTS, &anchorFromMe, &e.Source, &e.UpdatedAt,
-			&whitelisted, &e.Label, &e.MaxAgeDays, &dlMedia, &autoMembers, &e.AddedAt,
-			&e.MessageCount, &e.OldestMessageAt, &e.NewestMessageAt,
-			&e.GapCursorMsgID, &e.GapCursorSenderJID, &e.GapCursorTS, &gapFromMe,
-			&e.GapTargetTS, &e.GapSyncedAnchorID,
-		); err != nil {
+		e, err := scanDirectoryEntry(rows)
+		if err != nil {
 			return nil, fmt.Errorf("scan directory entry: %w", err)
 		}
-		e.IsGroup = isGroup != 0
-		e.AnchorFromMe = anchorFromMe != 0
-		e.Whitelisted = whitelisted != 0
-		e.DownloadMedia = dlMedia != 0
-		e.AutoWhitelistMembers = autoMembers != 0
-		e.GapCursorFromMe = gapFromMe != 0
-		e.HasRecentGap = ComputeHasRecentGap(e)
 		out = append(out, e)
 	}
 	return out, rows.Err()
@@ -519,16 +554,32 @@ func (s *Store) ClearGapState(ctx context.Context, chatJID string) error {
 }
 
 func (s *Store) GetDirectoryEntry(ctx context.Context, jid string) (DirectoryEntry, bool, error) {
-	entries, err := s.ListDirectory(ctx, "", "", "")
+	jid = strings.TrimSpace(jid)
+	if jid == "" {
+		return DirectoryEntry{}, false, nil
+	}
+	selectCols := fmt.Sprintf(directorySelectCols, "target.jid", "target.jid")
+	sqlStr := `
+		WITH target AS (SELECT ? AS jid)
+		SELECT
+			target.jid,` + selectCols + `
+		FROM target
+		LEFT JOIN chat_directory d ON d.jid = target.jid
+		LEFT JOIN allowed_chats a ON a.jid = target.jid
+		LEFT JOIN chats c ON c.jid = target.jid
+		LEFT JOIN chat_msg_stats ms ON ms.chat_jid = target.jid
+		WHERE d.jid IS NOT NULL OR a.jid IS NOT NULL OR c.jid IS NOT NULL
+		LIMIT 1`
+
+	row := s.db.QueryRowContext(ctx, sqlStr, jid)
+	e, err := scanDirectoryEntry(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return DirectoryEntry{}, false, nil
+	}
 	if err != nil {
-		return DirectoryEntry{}, false, err
+		return DirectoryEntry{}, false, fmt.Errorf("get directory entry %q: %w", jid, err)
 	}
-	for _, e := range entries {
-		if e.JID == jid {
-			return e, true, nil
-		}
-	}
-	return DirectoryEntry{}, false, nil
+	return e, true, nil
 }
 
 func (s *Store) GetAllowedChats(ctx context.Context) ([]AllowedChatEntry, error) {

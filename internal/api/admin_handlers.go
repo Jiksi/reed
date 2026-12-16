@@ -1274,6 +1274,8 @@ func serveFSFile(w http.ResponseWriter, webFS fs.FS, filePath string) {
 		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 	} else if ext == ".css" {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	} else if ext == ".svg" {
+		w.Header().Set("Content-Type", "image/svg+xml")
 	} else if ext == ".html" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	}

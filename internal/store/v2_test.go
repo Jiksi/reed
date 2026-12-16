@@ -521,3 +521,186 @@ func TestMentionReplacementBackfillAndFTS(t *testing.T) {
 		t.Fatalf("LookupNameByUserID = %q, want Andi", resolved)
 	}
 }
+
+func TestChatMsgStatsLifecycleAndFastPaths(t *testing.T) {
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "stats.db")
+	st, err := Open(ctx, dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	jidWL := "628111111111@s.whatsapp.net"
+	jidOther := "628222222222@s.whatsapp.net"
+	if err := st.UpsertAllowedChat(ctx, AllowedChatEntry{JID: jidWL, Label: "WL Chat", MaxAgeDays: 10}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertDirectoryChat(ctx, DirectoryEntry{
+		JID:         jidWL,
+		Name:        "WL Chat",
+		AnchorMsgID: "ANCHOR_NEW",
+		AnchorTS:    time.Now().Unix() + 600,
+		Source:      "history_sync",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Now().Unix()
+	oldTS := now - 20*86400
+	recentTS := now - 120
+	for _, m := range []MessageRecord{
+		{ID: "w1", ChatJID: jidWL, SenderName: "A", Timestamp: oldTS, Text: "old", MsgType: "text"},
+		{ID: "w2", ChatJID: jidWL, SenderName: "A", Timestamp: recentTS, Text: "recent", MsgType: "text"},
+		{ID: "o1", ChatJID: jidOther, SenderName: "B", Timestamp: recentTS, Text: "other", MsgType: "text"},
+	} {
+		if err := st.SaveMessage(ctx, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	wlEntries, err := st.ListDirectory(ctx, "", "", "true")
+	if err != nil || len(wlEntries) != 1 {
+		t.Fatalf("ListDirectory(whitelisted=true) = (%d, %v), want 1", len(wlEntries), err)
+	}
+	e := wlEntries[0]
+	if e.MessageCount != 2 || e.OldestMessageAt != oldTS || e.NewestMessageAt != recentTS || !e.HasRecentGap {
+		t.Fatalf("unexpected whitelisted entry stats: %+v", e)
+	}
+
+	single, ok, err := st.GetDirectoryEntry(ctx, jidWL)
+	if err != nil || !ok || single.MessageCount != 2 || single.Label != "WL Chat" {
+		t.Fatalf("GetDirectoryEntry = (%+v, %v, %v)", single, ok, err)
+	}
+
+	if err := st.RunRetention(ctx, 90, 180); err != nil {
+		t.Fatal(err)
+	}
+	single, ok, err = st.GetDirectoryEntry(ctx, jidWL)
+	if err != nil || !ok || single.MessageCount != 1 || single.OldestMessageAt != recentTS {
+		t.Fatalf("after RunRetention GetDirectoryEntry = (%+v, %v, %v)", single, ok, err)
+	}
+
+	// Verify startup backfill repairs missing chat_msg_stats
+	if _, err := st.DB().ExecContext(ctx, `DELETE FROM chat_msg_stats`); err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Close()
+
+	st2, err := Open(ctx, dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st2.Close()
+
+	repaired, ok, err := st2.GetDirectoryEntry(ctx, jidWL)
+	if err != nil || !ok || repaired.MessageCount != 1 || repaired.NewestMessageAt != recentTS {
+		t.Fatalf("after reopen backfill GetDirectoryEntry = (%+v, %v, %v)", repaired, ok, err)
+	}
+
+	if _, err := st2.PurgeChat(ctx, jidWL); err != nil {
+		t.Fatal(err)
+	}
+	purged, ok, err := st2.GetDirectoryEntry(ctx, jidWL)
+	if err != nil || !ok || purged.MessageCount != 0 {
+		t.Fatalf("after PurgeChat GetDirectoryEntry = (%+v, %v, %v)", purged, ok, err)
+	}
+
+	if err := st2.ResetAccountData(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var statsRows int
+	if err := st2.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM chat_msg_stats`).Scan(&statsRows); err != nil || statsRows != 0 {
+		t.Fatalf("expected 0 chat_msg_stats rows after ResetAccountData, got %d (err=%v)", statsRows, err)
+	}
+}
+
+func TestGetMessagesDirectQueryAndPlan(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	jidPerm := "628100000001@s.whatsapp.net"
+	jidGlobal := "628100000002@s.whatsapp.net"
+	if err := st.UpsertAllowedChat(ctx, AllowedChatEntry{JID: jidPerm, Label: "Perm", MaxAgeDays: -1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertAllowedChat(ctx, AllowedChatEntry{JID: jidGlobal, Label: "Glob", MaxAgeDays: 0}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DB().ExecContext(ctx, `UPDATE settings SET value = '5' WHERE key = 'max_age_days'`); err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Now().Unix()
+	tenDaysAgo := now - 10*86400
+	recent := now - 60
+	for _, m := range []MessageRecord{
+		{ID: "p1", ChatJID: jidPerm, SenderName: "A", Timestamp: tenDaysAgo, Text: "perm old", MsgType: "text"},
+		{ID: "p2", ChatJID: jidPerm, SenderName: "A", Timestamp: recent, Text: "perm new", MsgType: "text"},
+		{ID: "g1", ChatJID: jidGlobal, SenderName: "B", Timestamp: tenDaysAgo, Text: "glob expired", MsgType: "text"},
+		{ID: "g2", ChatJID: jidGlobal, SenderName: "B", Timestamp: recent, Text: "glob recent", MsgType: "text"},
+	} {
+		if err := st.SaveMessage(ctx, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Perm allows 10d old message when unrestricted, but Scope{MaxAgeDays: 3} clamps it
+	permAll, err := st.GetMessages(ctx, GetMessagesOptions{Chat: "Perm", Limit: 10})
+	if err != nil || len(permAll) != 2 {
+		t.Fatalf("Perm unrestricted = %d, err=%v", len(permAll), err)
+	}
+	permScoped, err := st.GetMessages(ctx, GetMessagesOptions{Chat: "Perm", Limit: 10, Scope: Scope{MaxAgeDays: 3}})
+	if err != nil || len(permScoped) != 1 || permScoped[0].ID != "p2" {
+		t.Fatalf("Perm scoped 3d = %+v, err=%v", permScoped, err)
+	}
+
+	// Global 5d excludes 10d old message
+	globMsgs, err := st.GetMessages(ctx, GetMessagesOptions{Chat: "Glob", Limit: 10})
+	if err != nil || len(globMsgs) != 1 || globMsgs[0].ID != "g2" {
+		t.Fatalf("Glob = %+v, err=%v", globMsgs, err)
+	}
+
+	// Verify EXPLAIN QUERY PLAN uses idx_msg_chat_ts with no temp B-tree sort
+	rows, err := st.DB().QueryContext(ctx, `
+		EXPLAIN QUERY PLAN
+		SELECT r.id FROM messages r
+		WHERE r.chat_jid = ? AND r.ts >= ?
+		ORDER BY r.ts DESC
+		LIMIT 50
+	`, jidPerm, tenDaysAgo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var details []string
+	for rows.Next() {
+		var id, parent, notused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &notused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		details = append(details, detail)
+	}
+	joined := ""
+	for _, d := range details {
+		joined += d + "\n"
+	}
+	if !containsSubstr(joined, "idx_msg_chat_ts") || containsSubstr(joined, "TEMP B-TREE") {
+		t.Fatalf("unexpected query plan for GetMessages: %s", joined)
+	}
+}
+
+func containsSubstr(s, sub string) bool {
+	return len(sub) == 0 || (len(s) >= len(sub) && func() bool {
+		for i := 0; i <= len(s)-len(sub); i++ {
+			if s[i:i+len(sub)] == sub {
+				return true
+			}
+		}
+		return false
+	}())
+}

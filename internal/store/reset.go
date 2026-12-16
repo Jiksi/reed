@@ -14,6 +14,7 @@ func (s *Store) ResetAccountData(ctx context.Context) error {
 
 	stmts := []string{
 		`DELETE FROM messages`,
+		`DELETE FROM chat_msg_stats`,
 		`DELETE FROM chats`,
 		`DELETE FROM chat_directory`,
 		`DELETE FROM allowed_chats`,
@@ -38,6 +39,7 @@ func (s *Store) ResetAllData(ctx context.Context) error {
 
 	stmts := []string{
 		`DELETE FROM messages`,
+		`DELETE FROM chat_msg_stats`,
 		`DELETE FROM chats`,
 		`DELETE FROM chat_directory`,
 		`DELETE FROM allowed_chats`,

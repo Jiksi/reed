@@ -274,8 +274,53 @@ func (s *Store) ListChats(ctx context.Context, query string, limit int, scope Sc
 	return out, rows.Err()
 }
 
+func (s *Store) resolveChatWithRetention(ctx context.Context, chatRef string, scope Scope) (jid string, label string, minTS *int64, err error) {
+	ref := strings.TrimSpace(chatRef)
+	if ref == "" {
+		return "", "", nil, ErrNotFound
+	}
+	var chatMaxAge int
+	err = s.db.QueryRowContext(ctx,
+		`SELECT jid, label, COALESCE(max_age_days, 0) FROM allowed_chats WHERE jid = ? OR LOWER(label) = LOWER(?) LIMIT 1`,
+		ref, ref,
+	).Scan(&jid, &label, &chatMaxAge)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", nil, ErrNotFound
+	}
+	if err != nil {
+		return "", "", nil, fmt.Errorf("resolve chat: %w", err)
+	}
+	if !scope.allows(jid, label) {
+		return "", "", nil, ErrNotFound
+	}
+
+	now := time.Now()
+	var effectiveMin *int64
+	if chatMaxAge > 0 {
+		cutoff := now.Unix() - int64(chatMaxAge)*86400
+		effectiveMin = &cutoff
+	} else if chatMaxAge == 0 {
+		globalMaxAge := 90
+		var rawGlobal int
+		if qErr := s.db.QueryRowContext(ctx, `SELECT CAST(value AS INTEGER) FROM settings WHERE key = 'max_age_days'`).Scan(&rawGlobal); qErr == nil {
+			globalMaxAge = rawGlobal
+		}
+		if globalMaxAge > 0 {
+			cutoff := now.Unix() - int64(globalMaxAge)*86400
+			effectiveMin = &cutoff
+		}
+	}
+
+	if scopeMin := scope.minTimestamp(now); scopeMin != nil {
+		if effectiveMin == nil || *scopeMin > *effectiveMin {
+			effectiveMin = scopeMin
+		}
+	}
+	return jid, label, effectiveMin, nil
+}
+
 func (s *Store) GetMessages(ctx context.Context, opts GetMessagesOptions) ([]MessageView, error) {
-	chatJID, chatLabel, err := s.ResolveChat(ctx, opts.Chat, opts.Scope)
+	chatJID, chatLabel, minTS, err := s.resolveChatWithRetention(ctx, opts.Chat, opts.Scope)
 	if err != nil {
 		return nil, err
 	}
@@ -286,6 +331,10 @@ func (s *Store) GetMessages(ctx context.Context, opts GetMessagesOptions) ([]Mes
 
 	where, args = appendMsgTypeFilter(where, args, opts.MsgType)
 
+	if minTS != nil {
+		where = append(where, `r.ts >= ?`)
+		args = append(args, *minTS)
+	}
 	if opts.Before != nil {
 		where = append(where, `r.ts < ?`)
 		args = append(args, *opts.Before)
@@ -294,10 +343,6 @@ func (s *Store) GetMessages(ctx context.Context, opts GetMessagesOptions) ([]Mes
 		where = append(where, `r.ts > ?`)
 		args = append(args, *opts.After)
 	}
-	if minTS := opts.Scope.minTimestamp(time.Now()); minTS != nil {
-		where = append(where, `r.ts >= ?`)
-		args = append(args, *minTS)
-	}
 
 	sqlStr := `
 		SELECT r.id, COALESCE(NULLIF(r.sender_name, ''), ?), r.is_from_me, r.ts, r.msg_type,
@@ -305,9 +350,9 @@ func (s *Store) GetMessages(ctx context.Context, opts GetMessagesOptions) ([]Mes
 		       COALESCE(r.media_filename, ''), COALESCE(r.media_mimetype, ''), COALESCE(r.media_size, 0),
 		       COALESCE(r.media_local_path, ''), COALESCE(r.urls, ''),
 		       COALESCE(r.edited_at, 0), COALESCE(r.is_pinned, 0), COALESCE(r.reactions, '')
-		FROM readable_messages r
+		FROM messages r
 		WHERE ` + strings.Join(where, " AND ") + `
-		ORDER BY r.ts DESC, r.rid DESC
+		ORDER BY r.ts DESC
 		LIMIT ?`
 	args = append([]any{chatLabel}, args...)
 	args = append(args, limit)

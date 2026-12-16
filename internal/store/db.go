@@ -33,7 +33,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 
 	dsn := path
 	if path != ":memory:" {
-		dsn = fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)", filepath.ToSlash(path))
+		dsn = fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-16000)&_pragma=temp_store(MEMORY)", filepath.ToSlash(path))
 	} else {
 		dsn = "file::memory:?cache=shared&_pragma=foreign_keys(1)"
 	}
@@ -107,6 +107,44 @@ func upgradeSchema(ctx context.Context, db *sql.DB) error {
 	}
 
 	if _, err := db.ExecContext(ctx, `
+		CREATE INDEX IF NOT EXISTS idx_msg_chat_type_ts ON messages(chat_jid, msg_type, ts DESC);
+		CREATE INDEX IF NOT EXISTS idx_chat_dir_phone ON chat_directory(phone);
+
+		CREATE TABLE IF NOT EXISTS chat_msg_stats (
+			chat_jid  TEXT PRIMARY KEY,
+			msg_count INTEGER NOT NULL DEFAULT 0,
+			min_ts    INTEGER NOT NULL DEFAULT 0,
+			max_ts    INTEGER NOT NULL DEFAULT 0
+		);
+
+		CREATE TRIGGER IF NOT EXISTS messages_stats_ai AFTER INSERT ON messages BEGIN
+			INSERT INTO chat_msg_stats (chat_jid, msg_count, min_ts, max_ts)
+			VALUES (new.chat_jid, 1, new.ts, new.ts)
+			ON CONFLICT(chat_jid) DO UPDATE SET
+				msg_count = chat_msg_stats.msg_count + 1,
+				min_ts = CASE WHEN chat_msg_stats.min_ts = 0 OR new.ts < chat_msg_stats.min_ts THEN new.ts ELSE chat_msg_stats.min_ts END,
+				max_ts = CASE WHEN new.ts > chat_msg_stats.max_ts THEN new.ts ELSE chat_msg_stats.max_ts END;
+		END;
+
+		CREATE TRIGGER IF NOT EXISTS messages_stats_ad AFTER DELETE ON messages BEGIN
+			UPDATE chat_msg_stats
+			SET msg_count = MAX(0, msg_count - 1)
+			WHERE chat_jid = old.chat_jid;
+		END;
+	`); err != nil {
+		return fmt.Errorf("create indexes and chat_msg_stats: %w", err)
+	}
+
+	var totalMsgs, statsMsgs int64
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM messages`).Scan(&totalMsgs); err == nil {
+		if err := db.QueryRowContext(ctx, `SELECT COALESCE(SUM(msg_count), 0) FROM chat_msg_stats`).Scan(&statsMsgs); err == nil && totalMsgs != statsMsgs {
+			if err := rebuildChatMsgStatsExec(ctx, db); err != nil {
+				return err
+			}
+		}
+	}
+
+	if _, err := db.ExecContext(ctx, `
 		DROP VIEW IF EXISTS readable_messages;
 		CREATE VIEW readable_messages AS
 		SELECT m.rowid AS rid, m.*
@@ -128,6 +166,34 @@ func upgradeSchema(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("recreate readable_messages view: %w", err)
 	}
 	return nil
+}
+
+func rebuildChatMsgStatsExec(ctx context.Context, db *sql.DB) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin rebuild chat_msg_stats: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(ctx, `DELETE FROM chat_msg_stats`); err != nil {
+		return fmt.Errorf("clear chat_msg_stats: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO chat_msg_stats (chat_jid, msg_count, min_ts, max_ts)
+		SELECT chat_jid, COUNT(*), COALESCE(MIN(ts), 0), COALESCE(MAX(ts), 0)
+		FROM messages
+		GROUP BY chat_jid
+	`); err != nil {
+		return fmt.Errorf("populate chat_msg_stats: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit rebuild chat_msg_stats: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) rebuildChatMsgStats(ctx context.Context) error {
+	return rebuildChatMsgStatsExec(ctx, s.db)
 }
 
 func ensureColumn(ctx context.Context, db *sql.DB, table, col, def string) error {

@@ -186,6 +186,10 @@ func (s *Store) PurgeChat(ctx context.Context, chatRef string) (int64, error) {
 	}
 	deleted, _ := res.RowsAffected()
 
+	if _, err := tx.ExecContext(ctx, `DELETE FROM chat_msg_stats WHERE chat_jid = ?`, chatJID); err != nil {
+		return 0, fmt.Errorf("delete chat stats: %w", err)
+	}
+
 	if _, err := tx.ExecContext(ctx, `DELETE FROM chats WHERE jid = ?`, chatJID); err != nil {
 		return 0, fmt.Errorf("delete chat metadata: %w", err)
 	}
@@ -264,6 +268,9 @@ func (s *Store) RunRetention(ctx context.Context, maxAgeDays, auditRetentionDays
 		if _, err := s.db.ExecContext(ctx, `DELETE FROM audit_log WHERE ts < ?`, cutoff); err != nil {
 			return fmt.Errorf("retention audit_log: %w", err)
 		}
+	}
+	if err := s.rebuildChatMsgStats(ctx); err != nil {
+		return fmt.Errorf("retention rebuild chat_msg_stats: %w", err)
 	}
 	return nil
 }

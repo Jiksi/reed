@@ -25,7 +25,7 @@ import (
 	"github.com/Jiksi/reed/internal/privacy"
 	"github.com/Jiksi/reed/internal/store"
 	"github.com/Jiksi/reed/internal/wa"
-	"github.com/Jiksi/reed/web"
+	"github.com/Jiksi/reed/apps/web"
 	"go.mau.fi/whatsmeow/types/events"
 )
 

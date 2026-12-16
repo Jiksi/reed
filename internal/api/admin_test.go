@@ -2,10 +2,12 @@ package api
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -525,5 +527,72 @@ func TestConnectorsAdminAndMediaMCP(t *testing.T) {
 	vidText := vidResult["content"].([]any)[0].(map[string]any)["text"].(string)
 	if !strings.Contains(vidText, `"download_url"`) || !strings.Contains(vidText, `"storage_key":"chat_a/VID1.mp4"`) {
 		t.Fatalf("expected presigned URL & crate key for VID1, got %s", vidText)
+	}
+}
+
+func TestAdminGzipAndSSEBypass(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	if err := st.UpsertDirectoryChat(ctx, store.DirectoryEntry{
+		JID:    "628111111111@s.whatsapp.net",
+		Name:   "Gzip Test",
+		Source: "contacts",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	srv, err := NewServer(ServerConfig{
+		Listen:   "127.0.0.1:8787",
+		Store:    st,
+		WAStatus: stubWAStatus{connected: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := srv.Handler()
+
+	req := httptest.NewRequest(http.MethodGet, "/api/admin/directory", nil)
+	req.Header.Set("Accept-Encoding", "gzip")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/admin/directory = %d", rec.Code)
+	}
+	if ce := rec.Header().Get("Content-Encoding"); ce != "gzip" {
+		t.Fatalf("expected Content-Encoding: gzip, got %q", ce)
+	}
+	gr, err := gzip.NewReader(rec.Body)
+	if err != nil {
+		t.Fatalf("gzip.NewReader: %v", err)
+	}
+	defer gr.Close()
+	raw, err := io.ReadAll(gr)
+	if err != nil {
+		t.Fatalf("read gzipped body: %v", err)
+	}
+	if !strings.Contains(string(raw), `"entries"`) {
+		t.Fatalf("unexpected decompressed JSON: %s", string(raw))
+	}
+
+	// SSE must NOT be gzip-compressed so events flush immediately
+	sseCtx, cancel := context.WithCancel(ctx)
+	cancel()
+	sseReq := httptest.NewRequest(http.MethodGet, "/api/admin/events", nil).WithContext(sseCtx)
+	sseReq.Header.Set("Accept-Encoding", "gzip")
+	sseRec := httptest.NewRecorder()
+	h.ServeHTTP(sseRec, sseReq)
+	if sseRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/admin/events = %d", sseRec.Code)
+	}
+	if ce := sseRec.Header().Get("Content-Encoding"); ce == "gzip" {
+		t.Fatalf("SSE endpoint must not be gzipped, got Content-Encoding=%q", ce)
+	}
+	if !strings.Contains(sseRec.Body.String(), "event: wa_status") {
+		t.Fatalf("expected immediate wa_status SSE event, got %q", sseRec.Body.String())
 	}
 }

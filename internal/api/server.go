@@ -144,6 +144,19 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	r := chi.NewRouter()
 	r.Use(middleware.Recoverer)
 	r.Use(s.safeLogger)
+	compressMW := middleware.Compress(5)
+	r.Use(func(next http.Handler) http.Handler {
+		compressed := compressMW(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.URL.Path == "/api/admin/events" ||
+				strings.HasPrefix(req.URL.Path, "/api/admin/media/") ||
+				strings.HasSuffix(req.URL.Path, "/media") {
+				next.ServeHTTP(w, req)
+				return
+			}
+			compressed.ServeHTTP(w, req)
+		})
+	})
 
 	aiGroup := func(gr chi.Router) {
 		gr.Use(s.methodGuard)
