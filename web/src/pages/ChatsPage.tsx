@@ -4,6 +4,8 @@ import { Bar, BarChart, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, 
 import {
   ArrowLeft,
   BarChart3,
+  Calendar,
+  Contact,
   Download,
   ExternalLink,
   Eye,
@@ -11,13 +13,23 @@ import {
   History,
   Image as ImageIcon,
   Link2,
+  ListChecks,
+  MapPin,
+  Mic,
+  Pencil,
+  Phone,
+  Pin,
   Search,
   ShieldAlert,
   ShieldCheck,
+  ShoppingBag,
+  Smile,
+  UserPlus,
   Users,
+  Video,
 } from "lucide-react"
 import { toast } from "sonner"
-import { AdminMessage, AdminSearchResult, api, ChatStats, DirectoryEntry, WAStatus } from "@/lib/api"
+import { AdminMessage, AdminSearchResult, api, ChatStats, DirectoryEntry, MessageReaction, WAStatus } from "@/lib/api"
 import { cn, formatBytes, formatNumber, formatRelativeTime, formatUnixDate } from "@/lib/utils"
 import { useLanguage } from "@/components/LanguageProvider"
 import { Badge } from "@/components/ui/badge"
@@ -233,6 +245,93 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
 
   const viewModeLabel = aiView ? t("chats.redactedLabel") : t("chats.rawLabel")
 
+  const renderTypeIcon = (type: string) => {
+    switch (type) {
+      case "image":
+        return <ImageIcon className="h-3.5 w-3.5 shrink-0" />
+      case "video":
+        return <Video className="h-3.5 w-3.5 shrink-0" />
+      case "audio":
+        return <Mic className="h-3.5 w-3.5 shrink-0" />
+      case "sticker":
+        return <Smile className="h-3.5 w-3.5 shrink-0" />
+      case "location":
+        return <MapPin className="h-3.5 w-3.5 shrink-0" />
+      case "contact":
+        return <Contact className="h-3.5 w-3.5 shrink-0" />
+      case "poll":
+        return <ListChecks className="h-3.5 w-3.5 shrink-0" />
+      case "event":
+        return <Calendar className="h-3.5 w-3.5 shrink-0" />
+      case "call":
+        return <Phone className="h-3.5 w-3.5 shrink-0" />
+      case "pin":
+        return <Pin className="h-3.5 w-3.5 shrink-0" />
+      case "invite":
+        return <UserPlus className="h-3.5 w-3.5 shrink-0" />
+      case "product":
+      case "order":
+        return <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
+      default:
+        return <FileText className="h-3.5 w-3.5 shrink-0" />
+    }
+  }
+
+  const formatTypeLabel = (type: string) => {
+    switch (type) {
+      case "text":
+        return t("chats.typeText")
+      case "image":
+        return t("chats.typeImage")
+      case "video":
+        return t("chats.typeVideo")
+      case "document":
+        return t("chats.typeDocument")
+      case "audio":
+        return t("chats.typeAudio")
+      case "sticker":
+        return t("chats.typeSticker")
+      case "location":
+        return t("chats.typeLocation")
+      case "contact":
+        return t("chats.typeContact")
+      case "poll":
+        return t("chats.typePoll")
+      case "event":
+        return t("chats.typeEvent")
+      case "call":
+        return t("chats.typeCall")
+      case "pin":
+        return t("chats.typePin")
+      case "invite":
+        return t("chats.typeInvite")
+      case "product":
+        return t("chats.typeProduct")
+      case "order":
+        return t("chats.typeOrder")
+      case "other":
+        return t("chats.typeOther")
+      default:
+        return type
+    }
+  }
+
+  const groupReactions = (reactions?: MessageReaction[]) => {
+    if (!reactions || reactions.length === 0) return []
+    const map = new Map<string, string[]>()
+    for (const r of reactions) {
+      if (!r.emoji) continue
+      const list = map.get(r.emoji) ?? []
+      list.push(r.sender || r.sender_jid || "")
+      map.set(r.emoji, list)
+    }
+    return Array.from(map.entries()).map(([emoji, senders]) => ({
+      emoji,
+      count: senders.length,
+      senders: senders.filter(Boolean).join(", "),
+    }))
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -422,6 +521,13 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                           <SelectItem value="video">{t("chats.typeVideo")}</SelectItem>
                           <SelectItem value="document">{t("chats.typeDocument")}</SelectItem>
                           <SelectItem value="audio">{t("chats.typeAudio")}</SelectItem>
+                          <SelectItem value="sticker">{t("chats.typeSticker")}</SelectItem>
+                          <SelectItem value="location">{t("chats.typeLocation")}</SelectItem>
+                          <SelectItem value="contact">{t("chats.typeContact")}</SelectItem>
+                          <SelectItem value="poll">{t("chats.typePoll")}</SelectItem>
+                          <SelectItem value="event">{t("chats.typeEvent")}</SelectItem>
+                          <SelectItem value="call">{t("chats.typeCall")}</SelectItem>
+                          <SelectItem value="pin">{t("chats.typePin")}</SelectItem>
                           <SelectItem value="link">{t("chats.typeLink")}</SelectItem>
                         </SelectContent>
                       </Select>
@@ -526,6 +632,7 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                       ) : (
                         messages.map((m) => {
                           const displayText = aiView ? m.redacted_text : m.text
+                          const groupedReactions = groupReactions(m.reactions)
                           return (
                             <div
                               key={m.id}
@@ -540,7 +647,13 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                                 <span className="font-semibold text-primary">
                                   {m.from_me ? t("chats.meSender") : m.sender}
                                 </span>
-                                <div className="flex items-center gap-1.5 text-muted-foreground">
+                                <div className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
+                                  {m.pinned && (
+                                    <Badge variant="secondary" className="text-[10px] py-0 px-1.5 gap-1">
+                                      <Pin className="h-2.5 w-2.5" />
+                                      {t("chats.pinnedBadge")}
+                                    </Badge>
+                                  )}
                                   {m.is_redacted && (
                                     <Badge variant="warning" className="text-[10px] py-0 px-1.5 gap-1">
                                       <ShieldAlert className="h-2.5 w-2.5" />
@@ -549,18 +662,27 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                                         : t("chats.containsRedactedData")}
                                     </Badge>
                                   )}
+                                  {m.edited && (
+                                    <span
+                                      title={
+                                        m.edited_at
+                                          ? `${t("chats.editedBadge")} · ${formatUnixDate(m.edited_at, language)}`
+                                          : t("chats.editedBadge")
+                                      }
+                                      className="inline-flex items-center gap-0.5 text-[11px] italic"
+                                    >
+                                      <Pencil className="h-2.5 w-2.5" />
+                                      {t("chats.editedBadge")}
+                                    </span>
+                                  )}
                                   <span>{formatUnixDate(m.ts, language)}</span>
                                 </div>
                               </div>
 
                               {m.type !== "text" && (
                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground pt-0.5">
-                                  {m.type === "image" ? (
-                                    <ImageIcon className="h-3.5 w-3.5 shrink-0" />
-                                  ) : (
-                                    <FileText className="h-3.5 w-3.5 shrink-0" />
-                                  )}
-                                  <span className="uppercase font-medium">{m.type}</span>
+                                  {renderTypeIcon(m.type)}
+                                  <span className="uppercase font-medium">{formatTypeLabel(m.type)}</span>
                                   {m.media_filename && <span className="break-all">· {m.media_filename}</span>}
                                   {m.media_size ? <span>({formatBytes(m.media_size)})</span> : null}
                                   {m.has_media && (
@@ -631,6 +753,25 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                                       <Link2 className="h-3 w-3 shrink-0" />
                                       <span className="truncate">{u}</span>
                                     </a>
+                                  ))}
+                                </div>
+                              )}
+
+                              {groupedReactions.length > 0 && (
+                                <div className="flex flex-wrap gap-1 pt-1">
+                                  {groupedReactions.map((gr) => (
+                                    <span
+                                      key={gr.emoji}
+                                      title={gr.senders}
+                                      className="inline-flex items-center gap-1 rounded-full border bg-background/80 px-2 py-0.5 text-xs"
+                                    >
+                                      <span>{gr.emoji}</span>
+                                      {gr.count > 1 && (
+                                        <span className="text-[11px] text-muted-foreground">
+                                          {gr.count}
+                                        </span>
+                                      )}
+                                    </span>
                                   ))}
                                 </div>
                               )}
@@ -705,6 +846,18 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                       <span className="font-semibold">
                         {hit.from_me ? t("chats.meSender") : hit.sender}
                       </span>
+                      {hit.pinned && (
+                        <Badge variant="secondary" className="gap-1">
+                          <Pin className="h-2.5 w-2.5" />
+                          {t("chats.pinnedBadge")}
+                        </Badge>
+                      )}
+                      {hit.edited && (
+                        <Badge variant="outline" className="gap-1">
+                          <Pencil className="h-2.5 w-2.5" />
+                          {t("chats.editedBadge")}
+                        </Badge>
+                      )}
                       {hit.is_redacted && (
                         <Badge variant="warning">{t("chats.redactedLabel")}</Badge>
                       )}

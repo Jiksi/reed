@@ -88,6 +88,12 @@ export interface WhitelistUpdateItem {
   auto_whitelist_members?: boolean
 }
 
+export interface MessageReaction {
+  sender_jid?: string
+  sender: string
+  emoji: string
+}
+
 export interface AdminMessage {
   id: string
   chat: string
@@ -107,6 +113,10 @@ export interface AdminMessage {
   has_media: boolean
   media_storage?: "crate" | "local"
   urls?: string[]
+  edited?: boolean
+  edited_at?: number
+  pinned?: boolean
+  reactions?: MessageReaction[]
 }
 
 export interface AdminSearchResult extends AdminMessage {

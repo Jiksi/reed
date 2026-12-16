@@ -77,6 +77,10 @@ func (s *Server) handleAdminExport(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		out := make([]apiMessage, 0, len(msgs))
 		for _, m := range msgs {
+			var editedAt string
+			if m.EditedAt > 0 {
+				editedAt = time.Unix(m.EditedAt, 0).Format(time.RFC3339)
+			}
 			out = append(out, apiMessage{
 				ID:            m.ID,
 				Chat:          m.Chat,
@@ -89,6 +93,10 @@ func (s *Server) handleAdminExport(w http.ResponseWriter, r *http.Request) {
 				MediaFilename: m.MediaFilename,
 				MediaMimetype: m.MediaMimetype,
 				URLs:          m.URLs,
+				Edited:        m.IsEdited,
+				EditedAt:      editedAt,
+				Pinned:        m.IsPinned,
+				Reactions:     m.Reactions,
 			})
 		}
 		enc := json.NewEncoder(w)

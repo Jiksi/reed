@@ -2,11 +2,15 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/Jiksi/reed/internal/privacy"
+	"github.com/Jiksi/reed/internal/store"
 	mcplib "github.com/mark3labs/mcp-go/mcp"
 )
 
@@ -170,5 +174,71 @@ func TestMCPToolHandlers(t *testing.T) {
 	vidTxt, ok := res.Content[0].(mcplib.TextContent)
 	if !ok || !strings.Contains(vidTxt.Text, "download_url") {
 		t.Fatalf("expected download_url in video response, got %+v", res.Content)
+	}
+}
+
+func TestEmbeddedMCPMetadataFields(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer st.Close()
+
+	jid := "628111111111@s.whatsapp.net"
+	if err := st.SyncConfig(ctx, []privacy.ChatEntry{{JID: jid, Label: "Klien A"}}, 90); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Unix()
+	if err := st.SaveMessage(ctx, store.MessageRecord{
+		ID:        "m1",
+		ChatJID:   jid,
+		SenderJID: jid,
+		Timestamp: now - 30,
+		Text:      "pesan awal",
+		MsgType:   "text",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpdateMessageEdit(ctx, jid, "m1", "pesan sesudah edit", "", now-5); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SetMessagePinned(ctx, jid, "m1", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateMessageReaction(ctx, jid, "m1", jid, "Klien A", "👍"); err != nil {
+		t.Fatal(err)
+	}
+
+	srv := NewEmbeddedMCPServer(st, nil, false, nil)
+	tool := srv.GetTool("get_chat_messages")
+	if tool == nil {
+		t.Fatal("get_chat_messages tool missing")
+	}
+	res, err := tool.Handler(ctx, mcplib.CallToolRequest{
+		Params: mcplib.CallToolParams{
+			Name:      "get_chat_messages",
+			Arguments: map[string]any{"chat": "Klien A", "limit": 5},
+		},
+	})
+	if err != nil || res.IsError {
+		t.Fatalf("get_chat_messages failed: err=%v res=%+v", err, res)
+	}
+	txt, ok := res.Content[0].(mcplib.TextContent)
+	if !ok {
+		t.Fatalf("expected TextContent, got %T", res.Content[0])
+	}
+	var payload struct {
+		Messages []map[string]any `json:"messages"`
+	}
+	if err := json.Unmarshal([]byte(txt.Text), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if len(payload.Messages) != 1 {
+		t.Fatalf("got %d messages, want 1", len(payload.Messages))
+	}
+	m := payload.Messages[0]
+	if m["text"] != "pesan sesudah edit" || m["edited"] != true || m["pinned"] != true || m["edited_at"] == nil || m["reactions"] == nil {
+		t.Fatalf("unexpected MCP message payload: %+v", m)
 	}
 }

@@ -214,3 +214,56 @@ func TestAPIEdgeCasesAndRateLimit(t *testing.T) {
 		t.Fatalf("3rd request = %d, want 429", rec.Code)
 	}
 }
+
+func TestEditedPinnedReactionFieldsInAPI(t *testing.T) {
+	srv, st := setupTestServer(t, true)
+	ctx := context.Background()
+	jidA := "628123456789@s.whatsapp.net"
+	editTS := time.Now().Unix()
+
+	if _, err := st.UpdateMessageEdit(ctx, jidA, "m3", "Oke siap direvisi", "", editTS); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SetMessagePinned(ctx, jidA, "m3", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateMessageReaction(ctx, jidA, "m3", jidA, "Klien A", "👍"); err != nil {
+		t.Fatal(err)
+	}
+
+	h := srv.Handler()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/chats/Klien%20A/messages?limit=5", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /chats/Klien A/messages = %d: %s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		Messages []apiMessage `json:"messages"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Messages) == 0 || resp.Messages[0].ID != "m3" {
+		t.Fatalf("unexpected messages order: %+v", resp.Messages)
+	}
+	m3 := resp.Messages[0]
+	if !m3.Edited || m3.EditedAt == "" || !m3.Pinned || len(m3.Reactions) != 1 || m3.Reactions[0].Emoji != "👍" {
+		t.Fatalf("unexpected REST apiMessage metadata: %+v", m3)
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/admin/messages?chat=Klien%20A&limit=5", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/admin/messages = %d: %s", rec.Code, rec.Body.String())
+	}
+	var adminResp struct {
+		Messages []adminMessage `json:"messages"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &adminResp); err != nil {
+		t.Fatal(err)
+	}
+	am3 := adminResp.Messages[0]
+	if !am3.Edited || am3.EditedAt != editTS || !am3.Pinned || len(am3.Reactions) != 1 {
+		t.Fatalf("unexpected adminMessage metadata: %+v", am3)
+	}
+}

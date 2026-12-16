@@ -126,6 +126,78 @@ func TestQueriesAndScope(t *testing.T) {
 	}
 }
 
+func TestMessageEditPinAndReactions(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("Open(:memory:) failed: %v", err)
+	}
+	defer st.Close()
+
+	jid := "628111111111@s.whatsapp.net"
+	if err := st.SyncConfig(ctx, []privacy.ChatEntry{{JID: jid, Label: "Klien A"}}, 90); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Unix()
+	if err := st.SaveMessage(ctx, MessageRecord{
+		ID:        "m1",
+		ChatJID:   jid,
+		SenderJID: jid,
+		Timestamp: now - 60,
+		Text:      "teks lama",
+		MsgType:   "text",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	updated, err := st.UpdateMessageEdit(ctx, jid, "m1", "teks baru https://reed.local", `["https://reed.local"]`, now-10)
+	if err != nil || !updated {
+		t.Fatalf("UpdateMessageEdit = (%v, %v), want (true, nil)", updated, err)
+	}
+
+	pinned, err := st.SetMessagePinned(ctx, jid, "m1", true)
+	if err != nil || !pinned {
+		t.Fatalf("SetMessagePinned = (%v, %v), want (true, nil)", pinned, err)
+	}
+
+	if preview := st.GetMessagePreview(ctx, jid, "m1"); preview != "teks baru https://reed.local" {
+		t.Fatalf("GetMessagePreview = %q", preview)
+	}
+
+	if err := st.UpdateMessageReaction(ctx, jid, "m1", "628222@s.whatsapp.net", "Andi", "🔥"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateMessageReaction(ctx, jid, "m1", "628222@s.whatsapp.net", "Andi", "👍"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateMessageReaction(ctx, jid, "m1", "628333@s.whatsapp.net", "Siti", "❤️"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateMessageReaction(ctx, jid, "m1", "628333@s.whatsapp.net", "Siti", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	msgs, err := st.GetMessages(ctx, GetMessagesOptions{Chat: "Klien A", Limit: 10})
+	if err != nil || len(msgs) != 1 {
+		t.Fatalf("GetMessages = %+v, err=%v", msgs, err)
+	}
+	m := msgs[0]
+	if !m.IsEdited || m.EditedAt != now-10 || m.Text != "teks baru https://reed.local" {
+		t.Fatalf("unexpected edit fields: %+v", m)
+	}
+	if !m.IsPinned {
+		t.Fatalf("expected IsPinned=true: %+v", m)
+	}
+	if len(m.Reactions) != 1 || m.Reactions[0].Emoji != "👍" || m.Reactions[0].Sender != "Andi" {
+		t.Fatalf("unexpected reactions: %+v", m.Reactions)
+	}
+
+	hits, err := st.Search(ctx, SearchOptions{Query: "baru", Chat: "Klien A"})
+	if err != nil || len(hits) != 1 || !hits[0].IsEdited || !hits[0].IsPinned {
+		t.Fatalf("expected FTS5 search to find edited text with edit/pin flags, got %+v (err=%v)", hits, err)
+	}
+}
+
 func BenchmarkSearch500k(b *testing.B) {
 	ctx := context.Background()
 	dbPath := filepath.Join(b.TempDir(), "bench.db")

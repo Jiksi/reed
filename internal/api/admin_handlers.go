@@ -29,24 +29,28 @@ import (
 )
 
 type adminMessage struct {
-	ID            string   `json:"id"`
-	Chat          string   `json:"chat"`
-	ChatJID       string   `json:"chat_jid"`
-	Sender        string   `json:"sender"`
-	FromMe        bool     `json:"from_me"`
-	Timestamp     string   `json:"timestamp"`
-	TS            int64    `json:"ts"`
-	Type          string   `json:"type"`
-	Text          string   `json:"text"`
-	RedactedText  string   `json:"redacted_text"`
-	IsRedacted    bool     `json:"is_redacted"`
-	ReplyToID     string   `json:"reply_to_id,omitempty"`
-	MediaFilename string   `json:"media_filename,omitempty"`
-	MediaMimetype string   `json:"media_mimetype,omitempty"`
-	MediaSize     int64    `json:"media_size,omitempty"`
-	HasMedia      bool     `json:"has_media"`
-	MediaStorage  string   `json:"media_storage,omitempty"`
-	URLs          []string `json:"urls,omitempty"`
+	ID            string                  `json:"id"`
+	Chat          string                  `json:"chat"`
+	ChatJID       string                  `json:"chat_jid"`
+	Sender        string                  `json:"sender"`
+	FromMe        bool                    `json:"from_me"`
+	Timestamp     string                  `json:"timestamp"`
+	TS            int64                   `json:"ts"`
+	Type          string                  `json:"type"`
+	Text          string                  `json:"text"`
+	RedactedText  string                  `json:"redacted_text"`
+	IsRedacted    bool                    `json:"is_redacted"`
+	ReplyToID     string                  `json:"reply_to_id,omitempty"`
+	MediaFilename string                  `json:"media_filename,omitempty"`
+	MediaMimetype string                  `json:"media_mimetype,omitempty"`
+	MediaSize     int64                   `json:"media_size,omitempty"`
+	HasMedia      bool                    `json:"has_media"`
+	MediaStorage  string                  `json:"media_storage,omitempty"`
+	URLs          []string                `json:"urls,omitempty"`
+	Edited        bool                    `json:"edited,omitempty"`
+	EditedAt      int64                   `json:"edited_at,omitempty"`
+	Pinned        bool                    `json:"pinned,omitempty"`
+	Reactions     []store.MessageReaction `json:"reactions,omitempty"`
 }
 
 type adminSearchResult struct {
@@ -79,6 +83,10 @@ func (s *Server) toAdminMessage(m store.MessageView) adminMessage {
 		HasMedia:      m.MediaLocalPath != "",
 		MediaStorage:  mediastore.StorageKind(m.MediaLocalPath),
 		URLs:          m.URLs,
+		Edited:        m.IsEdited,
+		EditedAt:      m.EditedAt,
+		Pinned:        m.IsPinned,
+		Reactions:     m.Reactions,
 	}
 }
 

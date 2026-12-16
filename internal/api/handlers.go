@@ -28,20 +28,24 @@ type errorBody struct {
 }
 
 type apiMessage struct {
-	ID            string   `json:"id"`
-	Chat          string   `json:"chat"`
-	Sender        string   `json:"sender"`
-	FromMe        bool     `json:"from_me"`
-	Timestamp     string   `json:"timestamp"`
-	Type          string   `json:"type"`
-	Text          string   `json:"text"`
-	ReplyToID     string   `json:"reply_to_id,omitempty"`
-	MediaFilename string   `json:"media_filename,omitempty"`
-	MediaMimetype string   `json:"media_mimetype,omitempty"`
-	MediaSize     int64    `json:"media_size,omitempty"`
-	HasMedia      bool     `json:"has_media,omitempty"`
-	MediaStorage  string   `json:"media_storage,omitempty"`
-	URLs          []string `json:"urls,omitempty"`
+	ID            string                  `json:"id"`
+	Chat          string                  `json:"chat"`
+	Sender        string                  `json:"sender"`
+	FromMe        bool                    `json:"from_me"`
+	Timestamp     string                  `json:"timestamp"`
+	Type          string                  `json:"type"`
+	Text          string                  `json:"text"`
+	ReplyToID     string                  `json:"reply_to_id,omitempty"`
+	MediaFilename string                  `json:"media_filename,omitempty"`
+	MediaMimetype string                  `json:"media_mimetype,omitempty"`
+	MediaSize     int64                   `json:"media_size,omitempty"`
+	HasMedia      bool                    `json:"has_media,omitempty"`
+	MediaStorage  string                  `json:"media_storage,omitempty"`
+	URLs          []string                `json:"urls,omitempty"`
+	Edited        bool                    `json:"edited,omitempty"`
+	EditedAt      string                  `json:"edited_at,omitempty"`
+	Pinned        bool                    `json:"pinned,omitempty"`
+	Reactions     []store.MessageReaction `json:"reactions,omitempty"`
 }
 
 type apiSearchResult struct {
@@ -66,6 +70,10 @@ func (s *Server) toAPIMessage(m store.MessageView) apiMessage {
 	if s.cfg.Redactor != nil {
 		text = s.cfg.Redactor.SanitizeOutput(text)
 	}
+	var editedAt string
+	if m.EditedAt > 0 {
+		editedAt = time.Unix(m.EditedAt, 0).Format(time.RFC3339)
+	}
 	return apiMessage{
 		ID:            m.ID,
 		Chat:          m.Chat,
@@ -81,6 +89,10 @@ func (s *Server) toAPIMessage(m store.MessageView) apiMessage {
 		HasMedia:      m.MediaLocalPath != "",
 		MediaStorage:  mediastore.StorageKind(m.MediaLocalPath),
 		URLs:          m.URLs,
+		Edited:        m.IsEdited,
+		EditedAt:      editedAt,
+		Pinned:        m.IsPinned,
+		Reactions:     m.Reactions,
 	}
 }
 

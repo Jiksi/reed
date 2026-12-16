@@ -3,10 +3,12 @@ package wa
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"mime"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
+	"go.mau.fi/whatsmeow/proto/waWeb"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 )
@@ -180,15 +183,90 @@ func resolveCanonicalDirectoryJID(ctx context.Context, svc *Service, jid types.J
 	return norm
 }
 
+func unwrapMessage(m *waE2E.Message) (inner *waE2E.Message, isEdit bool, isViewOnce bool) {
+	cur := m
+	for i := 0; i < 8 && cur != nil; i++ {
+		switch {
+		case cur.GetDeviceSentMessage().GetMessage() != nil:
+			cur = cur.GetDeviceSentMessage().GetMessage()
+		case cur.GetEditedMessage().GetMessage() != nil:
+			isEdit = true
+			cur = cur.GetEditedMessage().GetMessage()
+		case cur.GetEphemeralMessage().GetMessage() != nil:
+			cur = cur.GetEphemeralMessage().GetMessage()
+		case cur.GetViewOnceMessage().GetMessage() != nil:
+			isViewOnce = true
+			cur = cur.GetViewOnceMessage().GetMessage()
+		case cur.GetViewOnceMessageV2().GetMessage() != nil:
+			isViewOnce = true
+			cur = cur.GetViewOnceMessageV2().GetMessage()
+		case cur.GetViewOnceMessageV2Extension().GetMessage() != nil:
+			isViewOnce = true
+			cur = cur.GetViewOnceMessageV2Extension().GetMessage()
+		case cur.GetDocumentWithCaptionMessage().GetMessage() != nil:
+			cur = cur.GetDocumentWithCaptionMessage().GetMessage()
+		case cur.GetGroupMentionedMessage().GetMessage() != nil:
+			cur = cur.GetGroupMentionedMessage().GetMessage()
+		case cur.GetBotInvokeMessage().GetMessage() != nil:
+			cur = cur.GetBotInvokeMessage().GetMessage()
+		case cur.GetBotForwardedMessage().GetMessage() != nil:
+			cur = cur.GetBotForwardedMessage().GetMessage()
+		case cur.GetLottieStickerMessage().GetMessage() != nil:
+			cur = cur.GetLottieStickerMessage().GetMessage()
+		case cur.GetAudioStickerMessage().GetMessage() != nil:
+			cur = cur.GetAudioStickerMessage().GetMessage()
+		case cur.GetSpoilerMessage().GetMessage() != nil:
+			cur = cur.GetSpoilerMessage().GetMessage()
+		case cur.GetAssociatedChildMessage().GetMessage() != nil:
+			cur = cur.GetAssociatedChildMessage().GetMessage()
+		case cur.GetLimitSharingMessage().GetMessage() != nil:
+			cur = cur.GetLimitSharingMessage().GetMessage()
+		case cur.GetQuestionMessage().GetMessage() != nil:
+			cur = cur.GetQuestionMessage().GetMessage()
+		case cur.GetQuestionReplyMessage().GetMessage() != nil:
+			cur = cur.GetQuestionReplyMessage().GetMessage()
+		case cur.GetStatusMentionMessage().GetMessage() != nil:
+			cur = cur.GetStatusMentionMessage().GetMessage()
+		case cur.GetGroupStatusMentionMessage().GetMessage() != nil:
+			cur = cur.GetGroupStatusMentionMessage().GetMessage()
+		case cur.GetGroupStatusMessage().GetMessage() != nil:
+			cur = cur.GetGroupStatusMessage().GetMessage()
+		case cur.GetGroupStatusMessageV2().GetMessage() != nil:
+			cur = cur.GetGroupStatusMessageV2().GetMessage()
+		case cur.GetPollCreationMessageV4().GetMessage() != nil:
+			cur = cur.GetPollCreationMessageV4().GetMessage()
+		case cur.GetPollCreationOptionImageMessage().GetMessage() != nil:
+			cur = cur.GetPollCreationOptionImageMessage().GetMessage()
+		case cur.GetEventCoverImage().GetMessage() != nil:
+			cur = cur.GetEventCoverImage().GetMessage()
+		default:
+			return cur, isEdit, isViewOnce
+		}
+	}
+	return cur, isEdit, isViewOnce
+}
+
 func isAnchorableMessage(v *events.Message) bool {
 	if v == nil || v.Message == nil || strings.TrimSpace(v.Info.ID) == "" {
 		return false
 	}
-	if v.Message.GetProtocolMessage() != nil {
+	msg, _, _ := unwrapMessage(v.Message)
+	if msg == nil {
 		return false
 	}
-	_, msgType, _, _, _, _, _, _ := extractMessageContent(v.Message)
-	return msgType != "other"
+	if msg.GetProtocolMessage() != nil ||
+		msg.GetSecretEncryptedMessage() != nil ||
+		msg.GetReactionMessage() != nil ||
+		msg.GetEncReactionMessage() != nil ||
+		msg.GetPinInChatMessage() != nil ||
+		msg.GetKeepInChatMessage() != nil ||
+		msg.GetPollUpdateMessage() != nil ||
+		msg.GetEncEventResponseMessage() != nil ||
+		msg.GetAlbumMessage() != nil {
+		return false
+	}
+	_, msgType, _, _, _, _, _, _ := extractMessageContent(msg)
+	return msgType != "other" && msgType != "pin"
 }
 
 func recordDirectoryFromMessage(ctx context.Context, svc *Service, st *store.Store, v *events.Message) {
@@ -303,31 +381,258 @@ func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *s
 	if v == nil || v.Message == nil {
 		return false
 	}
+	if logger == nil {
+		logger = slog.Default()
+	}
 
-	if pm := v.Message.GetProtocolMessage(); pm != nil {
+	msg, unwrappedEdit, _ := unwrapMessage(v.Message)
+	if msg == nil {
+		return false
+	}
+	isEdit := v.IsEdit || unwrappedEdit || v.Info.Edit == types.EditAttributeMessageEdit
+
+	resolveSenderName := func() string {
+		var name string
+		if svc != nil {
+			name = svc.ResolveContactName(ctx, v.Info.Sender)
+		}
+		if name == "" {
+			name = strings.TrimSpace(v.Info.PushName)
+		}
+		if name == "" && v.Info.IsFromMe {
+			name = "Me"
+		}
+		return name
+	}
+
+	applyEdit := func(targetID string, editedBody *waE2E.Message, editTS int64) bool {
+		editedBody, _, _ = unwrapMessage(editedBody)
+		if editedBody != nil && editedBody.GetProtocolMessage() != nil && editedBody.GetProtocolMessage().GetType() == waE2E.ProtocolMessage_MESSAGE_EDIT {
+			if targetID == "" {
+				targetID = editedBody.GetProtocolMessage().GetKey().GetID()
+			}
+			editedBody, _, _ = unwrapMessage(editedBody.GetProtocolMessage().GetEditedMessage())
+		}
+		if targetID == "" || editedBody == nil {
+			return false
+		}
+		newText, newType, replyToID, mediaFilename, mediaMime, mediaSize, _, editedMentions := extractMessageContent(editedBody)
+		if newType == "other" && strings.TrimSpace(newText) == "" {
+			return false
+		}
+		newText = resolveMentions(ctx, svc, st, newText, editedMentions)
+		urlsJSON := ExtractURLsJSON(newText)
+		if editTS <= 0 {
+			editTS = v.Info.Timestamp.Unix()
+		}
+		if editTS <= 0 {
+			editTS = time.Now().Unix()
+		}
+		updated, err := st.UpdateMessageEdit(ctx, canonicalChat, targetID, newText, urlsJSON, editTS)
+		if err != nil {
+			logger.Warn("failed to update edited message", "err", err)
+			return false
+		}
+		if updated {
+			return false
+		}
+		if newType == "other" {
+			return false
+		}
+		msgTS := v.Info.Timestamp.Unix()
+		if msgTS <= 0 {
+			msgTS = editTS
+		}
+		rec := store.MessageRecord{
+			ID:            targetID,
+			ChatJID:       canonicalChat,
+			SenderJID:     v.Info.Sender.ToNonAD().String(),
+			SenderName:    resolveSenderName(),
+			Timestamp:     msgTS,
+			Text:          newText,
+			MsgType:       newType,
+			ReplyToID:     replyToID,
+			IsFromMe:      v.Info.IsFromMe,
+			IsGroup:       v.Info.IsGroup,
+			ChatName:      chatName,
+			MediaFilename: mediaFilename,
+			MediaMimetype: mediaMime,
+			MediaSize:     mediaSize,
+			URLs:          urlsJSON,
+			EditedAt:      editTS,
+		}
+		inserted, saveErr := st.SaveMessageCounted(ctx, rec)
+		if saveErr != nil {
+			logger.Warn("failed to save edited message fallback", "err", saveErr)
+			return false
+		}
+		return inserted
+	}
+
+	if pm := msg.GetProtocolMessage(); pm != nil {
 		switch pm.GetType() {
 		case waE2E.ProtocolMessage_REVOKE:
 			return false
 		case waE2E.ProtocolMessage_MESSAGE_EDIT:
-			if targetID := pm.GetKey().GetID(); targetID != "" && pm.GetEditedMessage() != nil {
-				newText, _, _, _, _, _, _, editedMentions := extractMessageContent(pm.GetEditedMessage())
-				newText = resolveMentions(ctx, svc, st, newText, editedMentions)
-				if err := st.UpdateMessageText(ctx, canonicalChat, targetID, newText); err != nil {
-					logger.Warn("failed to update edited message", "err", err)
-				}
-			}
-			return false
+			editTS := pm.GetTimestampMS() / 1000
+			return applyEdit(pm.GetKey().GetID(), pm.GetEditedMessage(), editTS)
 		default:
 			return false
 		}
 	}
 
-	text, msgType, replyToID, mediaFilename, mediaMime, mediaSize, downloadable, mentionedJIDs := extractMessageContent(v.Message)
-	text = resolveMentions(ctx, svc, st, text, mentionedJIDs)
-	if v.IsEdit {
-		if err := st.UpdateMessageText(ctx, canonicalChat, v.Info.ID, text); err != nil {
-			logger.Warn("failed to update unwrapped edited message", "err", err)
+	if enc := msg.GetSecretEncryptedMessage(); enc != nil {
+		targetID := enc.GetTargetMessageKey().GetID()
+		if svc != nil && svc.Client != nil {
+			evtCopy := *v
+			evtCopy.Message = msg
+			decrypted, err := svc.Client.DecryptSecretEncryptedMessage(ctx, &evtCopy)
+			if err == nil && decrypted != nil {
+				switch enc.GetSecretEncType() {
+				case waE2E.SecretEncryptedMessage_MESSAGE_EDIT,
+					waE2E.SecretEncryptedMessage_EVENT_EDIT,
+					waE2E.SecretEncryptedMessage_POLL_EDIT:
+					return applyEdit(targetID, decrypted, v.Info.Timestamp.Unix())
+				}
+			} else if err != nil {
+				logger.Warn("failed to decrypt secret encrypted message",
+					"chat", canonicalChat,
+					"enc_type", enc.GetSecretEncType().String(),
+					"target_id", targetID,
+					"err", err,
+				)
+			}
 		}
+		return false
+	}
+
+	if v.Info.Edit == types.EditAttributeSenderRevoke || v.Info.Edit == types.EditAttributeAdminRevoke {
+		return false
+	}
+
+	if msg.GetReactionMessage() != nil || msg.GetEncReactionMessage() != nil {
+		rm := msg.GetReactionMessage()
+		if rm == nil && svc != nil && svc.Client != nil {
+			evtCopy := *v
+			evtCopy.Message = msg
+			rm, _ = svc.Client.DecryptReaction(ctx, &evtCopy)
+		}
+		if rm != nil && rm.GetKey().GetID() != "" {
+			_ = st.UpdateMessageReaction(ctx, canonicalChat, rm.GetKey().GetID(), v.Info.Sender.ToNonAD().String(), resolveSenderName(), rm.GetText())
+		}
+		return false
+	}
+
+	if pin := msg.GetPinInChatMessage(); pin != nil {
+		targetID := pin.GetKey().GetID()
+		isPin := pin.GetType() == waE2E.PinInChatMessage_PIN_FOR_ALL
+		isUnpin := pin.GetType() == waE2E.PinInChatMessage_UNPIN_FOR_ALL
+		if targetID != "" && (isPin || isUnpin) {
+			if _, err := st.SetMessagePinned(ctx, canonicalChat, targetID, isPin); err != nil {
+				logger.Warn("failed to update pinned state", "msg_id", targetID, "err", err)
+			}
+		}
+		preview := st.GetMessagePreview(ctx, canonicalChat, targetID)
+		var pinText string
+		if isUnpin {
+			if preview != "" {
+				pinText = "Unpinned a message: " + strconv.Quote(preview)
+			} else {
+				pinText = "Unpinned a message"
+			}
+		} else {
+			if preview != "" {
+				pinText = "Pinned a message: " + strconv.Quote(preview)
+			} else {
+				pinText = "Pinned a message"
+			}
+		}
+		rec := store.MessageRecord{
+			ID:         v.Info.ID,
+			ChatJID:    canonicalChat,
+			SenderJID:  v.Info.Sender.ToNonAD().String(),
+			SenderName: resolveSenderName(),
+			Timestamp:  v.Info.Timestamp.Unix(),
+			Text:       pinText,
+			MsgType:    "pin",
+			ReplyToID:  targetID,
+			IsFromMe:   v.Info.IsFromMe,
+			IsGroup:    v.Info.IsGroup,
+			ChatName:   chatName,
+			URLs:       ExtractURLsJSON(pinText),
+		}
+		inserted, err := st.SaveMessageCounted(ctx, rec)
+		if err != nil {
+			logger.Warn("failed to save pin event", "err", err)
+			return false
+		}
+		return inserted
+	}
+
+	var fallbackReplyID string
+	if encComment := msg.GetEncCommentMessage(); encComment != nil {
+		if svc == nil || svc.Client == nil {
+			return false
+		}
+		evtCopy := *v
+		evtCopy.Message = msg
+		dec, err := svc.Client.DecryptComment(ctx, &evtCopy)
+		if err != nil || dec == nil {
+			return false
+		}
+		msg, _, _ = unwrapMessage(dec)
+		if msg == nil {
+			return false
+		}
+		fallbackReplyID = encComment.GetTargetMessageKey().GetID()
+	}
+
+	if msg.GetKeepInChatMessage() != nil ||
+		msg.GetStickerSyncRmrMessage() != nil ||
+		msg.GetPlaceholderMessage() != nil ||
+		msg.GetMessageHistoryNotice() != nil ||
+		msg.GetMessageHistoryBundle() != nil ||
+		msg.GetAlbumMessage() != nil ||
+		msg.GetPollUpdateMessage() != nil ||
+		msg.GetEncEventResponseMessage() != nil ||
+		msg.GetGroupRootKeyShare() != nil ||
+		msg.GetRootSecretDistributeMessage() != nil ||
+		msg.GetStatusNotificationMessage() != nil {
+		return false
+	}
+
+	text, msgType, replyToID, mediaFilename, mediaMime, mediaSize, downloadable, mentionedJIDs := extractMessageContent(msg)
+	if replyToID == "" && fallbackReplyID != "" {
+		replyToID = fallbackReplyID
+	}
+	text = resolveMentions(ctx, svc, st, text, mentionedJIDs)
+
+	var editedAt int64
+	if isEdit {
+		if msgType == "other" && strings.TrimSpace(text) == "" {
+			return false
+		}
+		urlsJSON := ExtractURLsJSON(text)
+		editTS := v.Info.Timestamp.Unix()
+		if editTS <= 0 {
+			editTS = time.Now().Unix()
+		}
+		updated, err := st.UpdateMessageEdit(ctx, canonicalChat, v.Info.ID, text, urlsJSON, editTS)
+		if err != nil {
+			logger.Warn("failed to update unwrapped edited message", "err", err)
+			return false
+		}
+		if updated {
+			return false
+		}
+		if msgType == "other" {
+			return false
+		}
+		editedAt = editTS
+	}
+
+	if msgType == "other" && strings.TrimSpace(text) == "" && mediaFilename == "" && downloadable == nil {
+		logger.Debug("skipping empty unsupported message", "chat", canonicalChat, "msg_id", v.Info.ID)
 		return false
 	}
 
@@ -360,16 +665,49 @@ func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *s
 		}
 	}
 
-	senderName := svc.ResolveContactName(ctx, v.Info.Sender)
-	if senderName == "" {
-		senderName = strings.TrimSpace(v.Info.PushName)
+	var isPinned bool
+	var reactionsJSON string
+	if v.SourceWebMsg != nil {
+		if v.SourceWebMsg.GetPinInChat().GetType() == waWeb.PinInChat_PIN_FOR_ALL {
+			isPinned = true
+		}
+		if rawReactions := v.SourceWebMsg.GetReactions(); len(rawReactions) > 0 {
+			var list []store.MessageReaction
+			for _, wr := range rawReactions {
+				if wr == nil || strings.TrimSpace(wr.GetText()) == "" {
+					continue
+				}
+				var senderJID, senderDisplay string
+				if p := strings.TrimSpace(wr.GetKey().GetParticipant()); p != "" {
+					senderJID = p
+					if parsed, pErr := types.ParseJID(p); pErr == nil && svc != nil {
+						senderDisplay = svc.ResolveContactName(ctx, parsed)
+					}
+				} else if wr.GetKey().GetFromMe() {
+					senderDisplay = "Me"
+				}
+				if senderDisplay == "" {
+					senderDisplay = senderJID
+				}
+				list = append(list, store.MessageReaction{
+					SenderJID: senderJID,
+					Sender:    senderDisplay,
+					Emoji:     strings.TrimSpace(wr.GetText()),
+				})
+			}
+			if len(list) > 0 {
+				if b, mErr := json.Marshal(list); mErr == nil {
+					reactionsJSON = string(b)
+				}
+			}
+		}
 	}
 
 	rec := store.MessageRecord{
 		ID:             v.Info.ID,
 		ChatJID:        canonicalChat,
 		SenderJID:      v.Info.Sender.ToNonAD().String(),
-		SenderName:     senderName,
+		SenderName:     resolveSenderName(),
 		Timestamp:      v.Info.Timestamp.Unix(),
 		Text:           text,
 		MsgType:        msgType,
@@ -382,6 +720,9 @@ func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *s
 		MediaSize:      mediaSize,
 		MediaLocalPath: mediaLocalPath,
 		URLs:           urlsJSON,
+		EditedAt:       editedAt,
+		IsPinned:       isPinned,
+		Reactions:      reactionsJSON,
 	}
 	inserted, err := st.SaveMessageCounted(ctx, rec)
 	if err != nil {
@@ -553,6 +894,7 @@ func resolveMentions(ctx context.Context, svc *Service, st *store.Store, text st
 }
 
 func extractMessageContent(m *waE2E.Message) (text, msgType, replyToID, mediaFilename, mediaMime string, mediaSize int64, downloadable whatsmeow.DownloadableMessage, mentionedJIDs []string) {
+	m, _, _ = unwrapMessage(m)
 	if m == nil {
 		return "", "other", "", "", "", 0, nil, nil
 	}
@@ -565,8 +907,17 @@ func extractMessageContent(m *waE2E.Message) (text, msgType, replyToID, mediaFil
 	case m.GetImageMessage() != nil:
 		img := m.GetImageMessage()
 		return img.GetCaption(), "image", img.GetContextInfo().GetStanzaID(), "", img.GetMimetype(), int64(img.GetFileLength()), img, img.GetContextInfo().GetMentionedJID()
+	case m.GetInstantImageMessage() != nil:
+		img := m.GetInstantImageMessage()
+		return img.GetCaption(), "image", img.GetContextInfo().GetStanzaID(), "", img.GetMimetype(), int64(img.GetFileLength()), img, img.GetContextInfo().GetMentionedJID()
 	case m.GetVideoMessage() != nil:
 		vid := m.GetVideoMessage()
+		return vid.GetCaption(), "video", vid.GetContextInfo().GetStanzaID(), "", vid.GetMimetype(), int64(vid.GetFileLength()), vid, vid.GetContextInfo().GetMentionedJID()
+	case m.GetPtvMessage() != nil:
+		vid := m.GetPtvMessage()
+		return vid.GetCaption(), "video", vid.GetContextInfo().GetStanzaID(), "", vid.GetMimetype(), int64(vid.GetFileLength()), vid, vid.GetContextInfo().GetMentionedJID()
+	case m.GetInstantVideoMessage() != nil:
+		vid := m.GetInstantVideoMessage()
 		return vid.GetCaption(), "video", vid.GetContextInfo().GetStanzaID(), "", vid.GetMimetype(), int64(vid.GetFileLength()), vid, vid.GetContextInfo().GetMentionedJID()
 	case m.GetDocumentMessage() != nil:
 		doc := m.GetDocumentMessage()
@@ -577,7 +928,357 @@ func extractMessageContent(m *waE2E.Message) (text, msgType, replyToID, mediaFil
 	case m.GetStickerMessage() != nil:
 		stk := m.GetStickerMessage()
 		return "", "sticker", stk.GetContextInfo().GetStanzaID(), "", stk.GetMimetype(), int64(stk.GetFileLength()), nil, nil
+	case m.GetLocationMessage() != nil:
+		loc := m.GetLocationMessage()
+		var parts []string
+		if name := strings.TrimSpace(loc.GetName()); name != "" {
+			parts = append(parts, name)
+		}
+		if addr := strings.TrimSpace(loc.GetAddress()); addr != "" {
+			parts = append(parts, addr)
+		}
+		if comment := strings.TrimSpace(loc.GetComment()); comment != "" {
+			parts = append(parts, comment)
+		}
+		coords := fmt.Sprintf("%.6f, %.6f", loc.GetDegreesLatitude(), loc.GetDegreesLongitude())
+		if loc.GetDegreesLatitude() != 0 || loc.GetDegreesLongitude() != 0 {
+			mapsURL := strings.TrimSpace(loc.GetURL())
+			if mapsURL == "" {
+				mapsURL = fmt.Sprintf("https://maps.google.com/?q=%.6f,%.6f", loc.GetDegreesLatitude(), loc.GetDegreesLongitude())
+			}
+			parts = append(parts, coords+" · "+mapsURL)
+		} else if u := strings.TrimSpace(loc.GetURL()); u != "" {
+			parts = append(parts, u)
+		}
+		return strings.Join(parts, "\n"), "location", loc.GetContextInfo().GetStanzaID(), "", "", 0, nil, loc.GetContextInfo().GetMentionedJID()
+	case m.GetLiveLocationMessage() != nil:
+		loc := m.GetLiveLocationMessage()
+		parts := []string{"Live location"}
+		if capStr := strings.TrimSpace(loc.GetCaption()); capStr != "" {
+			parts = append(parts, capStr)
+		}
+		if loc.GetDegreesLatitude() != 0 || loc.GetDegreesLongitude() != 0 {
+			parts = append(parts, fmt.Sprintf("%.6f, %.6f · https://maps.google.com/?q=%.6f,%.6f",
+				loc.GetDegreesLatitude(), loc.GetDegreesLongitude(), loc.GetDegreesLatitude(), loc.GetDegreesLongitude()))
+		}
+		return strings.Join(parts, "\n"), "location", loc.GetContextInfo().GetStanzaID(), "", "", 0, nil, loc.GetContextInfo().GetMentionedJID()
+	case m.GetContactMessage() != nil:
+		c := m.GetContactMessage()
+		return formatSingleContact(c), "contact", c.GetContextInfo().GetStanzaID(), "", "", 0, nil, c.GetContextInfo().GetMentionedJID()
+	case m.GetContactsArrayMessage() != nil:
+		ca := m.GetContactsArrayMessage()
+		var items []string
+		for _, c := range ca.GetContacts() {
+			if s := formatSingleContact(c); s != "" {
+				items = append(items, strings.TrimPrefix(s, "Contact: "))
+			}
+		}
+		header := "Contacts"
+		if dn := strings.TrimSpace(ca.GetDisplayName()); dn != "" {
+			header = dn
+		}
+		if len(items) > 0 {
+			return header + ": " + strings.Join(items, "; "), "contact", ca.GetContextInfo().GetStanzaID(), "", "", 0, nil, ca.GetContextInfo().GetMentionedJID()
+		}
+		return header, "contact", ca.GetContextInfo().GetStanzaID(), "", "", 0, nil, ca.GetContextInfo().GetMentionedJID()
+	case m.GetPollCreationMessage() != nil:
+		return formatPollCreation(m.GetPollCreationMessage())
+	case m.GetPollCreationMessageV2() != nil:
+		return formatPollCreation(m.GetPollCreationMessageV2())
+	case m.GetPollCreationMessageV3() != nil:
+		return formatPollCreation(m.GetPollCreationMessageV3())
+	case m.GetPollCreationMessageV5() != nil:
+		return formatPollCreation(m.GetPollCreationMessageV5())
+	case m.GetPollCreationMessageV6() != nil:
+		return formatPollCreation(m.GetPollCreationMessageV6())
+	case m.GetPollResultSnapshotMessage() != nil:
+		return formatPollResults(m.GetPollResultSnapshotMessage())
+	case m.GetPollResultSnapshotMessageV3() != nil:
+		return formatPollResults(m.GetPollResultSnapshotMessageV3())
+	case m.GetEventMessage() != nil:
+		ev := m.GetEventMessage()
+		prefix := "Event"
+		if ev.GetIsCanceled() {
+			prefix = "Canceled event"
+		}
+		title := strings.TrimSpace(ev.GetName())
+		var lines []string
+		if title != "" {
+			lines = append(lines, prefix+": "+title)
+		} else {
+			lines = append(lines, prefix)
+		}
+		if stTS := ev.GetStartTime(); stTS > 0 {
+			lines = append(lines, "Start: "+time.Unix(stTS, 0).Format("2006-01-02 15:04"))
+		}
+		if loc := ev.GetLocation(); loc != nil {
+			locStr := joinNonEmpty(" · ", loc.GetName(), loc.GetAddress())
+			if locStr != "" {
+				lines = append(lines, "Location: "+locStr)
+			}
+		}
+		if link := strings.TrimSpace(ev.GetJoinLink()); link != "" {
+			lines = append(lines, "Link: "+link)
+		}
+		if desc := strings.TrimSpace(ev.GetDescription()); desc != "" {
+			lines = append(lines, desc)
+		}
+		return strings.Join(lines, "\n"), "event", ev.GetContextInfo().GetStanzaID(), "", "", 0, nil, ev.GetContextInfo().GetMentionedJID()
+	case m.GetCallLogMesssage() != nil:
+		cl := m.GetCallLogMesssage()
+		kind := "Voice call"
+		if cl.GetIsVideo() {
+			kind = "Video call"
+		}
+		outcome := strings.ToLower(strings.ReplaceAll(cl.GetCallOutcome().String(), "_", " "))
+		var parts []string
+		parts = append(parts, kind)
+		if outcome != "" && outcome != "connected" {
+			parts = append(parts, "("+outcome+")")
+		}
+		if dur := cl.GetDurationSecs(); dur > 0 {
+			parts = append(parts, fmt.Sprintf("%ds", dur))
+		}
+		return strings.Join(parts, " "), "call", "", "", "", 0, nil, nil
+	case m.GetScheduledCallCreationMessage() != nil:
+		sc := m.GetScheduledCallCreationMessage()
+		kind := "Scheduled voice call"
+		if sc.GetCallType() == waE2E.ScheduledCallCreationMessage_VIDEO {
+			kind = "Scheduled video call"
+		}
+		var lines []string
+		if t := strings.TrimSpace(sc.GetTitle()); t != "" {
+			lines = append(lines, kind+": "+t)
+		} else {
+			lines = append(lines, kind)
+		}
+		if ms := sc.GetScheduledTimestampMS(); ms > 0 {
+			lines = append(lines, time.UnixMilli(ms).Format("2006-01-02 15:04"))
+		}
+		return strings.Join(lines, "\n"), "call", "", "", "", 0, nil, nil
+	case m.GetCall() != nil:
+		return "Call", "call", "", "", "", 0, nil, nil
+	case m.GetGroupInviteMessage() != nil:
+		gi := m.GetGroupInviteMessage()
+		var lines []string
+		if gn := strings.TrimSpace(gi.GetGroupName()); gn != "" {
+			lines = append(lines, "Group invite: "+gn)
+		} else {
+			lines = append(lines, "Group invite")
+		}
+		if capStr := strings.TrimSpace(gi.GetCaption()); capStr != "" {
+			lines = append(lines, capStr)
+		}
+		return strings.Join(lines, "\n"), "invite", gi.GetContextInfo().GetStanzaID(), "", "", 0, nil, gi.GetContextInfo().GetMentionedJID()
+	case m.GetCommentMessage() != nil:
+		cm := m.GetCommentMessage()
+		t, mt, rID, fn, mimeType, sz, dl, mentions := extractMessageContent(cm.GetMessage())
+		if rID == "" {
+			rID = cm.GetTargetMessageKey().GetID()
+		}
+		return t, mt, rID, fn, mimeType, sz, dl, mentions
+	case m.GetButtonsMessage() != nil:
+		bm := m.GetButtonsMessage()
+		if bm.GetImageMessage() != nil {
+			img := bm.GetImageMessage()
+			body := joinNonEmpty("\n", img.GetCaption(), bm.GetContentText(), bm.GetFooterText())
+			return body, "image", bm.GetContextInfo().GetStanzaID(), "", img.GetMimetype(), int64(img.GetFileLength()), img, bm.GetContextInfo().GetMentionedJID()
+		}
+		if bm.GetVideoMessage() != nil {
+			vid := bm.GetVideoMessage()
+			body := joinNonEmpty("\n", vid.GetCaption(), bm.GetContentText(), bm.GetFooterText())
+			return body, "video", bm.GetContextInfo().GetStanzaID(), "", vid.GetMimetype(), int64(vid.GetFileLength()), vid, bm.GetContextInfo().GetMentionedJID()
+		}
+		if bm.GetDocumentMessage() != nil {
+			doc := bm.GetDocumentMessage()
+			body := joinNonEmpty("\n", doc.GetCaption(), bm.GetContentText(), bm.GetFooterText())
+			return body, "document", bm.GetContextInfo().GetStanzaID(), doc.GetFileName(), doc.GetMimetype(), int64(doc.GetFileLength()), doc, bm.GetContextInfo().GetMentionedJID()
+		}
+		return joinNonEmpty("\n", bm.GetText(), bm.GetContentText(), bm.GetFooterText()), "text", bm.GetContextInfo().GetStanzaID(), "", "", 0, nil, bm.GetContextInfo().GetMentionedJID()
+	case m.GetButtonsResponseMessage() != nil:
+		br := m.GetButtonsResponseMessage()
+		val := strings.TrimSpace(br.GetSelectedDisplayText())
+		if val == "" {
+			val = strings.TrimSpace(br.GetSelectedButtonID())
+		}
+		return val, "text", br.GetContextInfo().GetStanzaID(), "", "", 0, nil, br.GetContextInfo().GetMentionedJID()
+	case m.GetListMessage() != nil:
+		lm := m.GetListMessage()
+		return joinNonEmpty("\n", lm.GetTitle(), lm.GetDescription(), lm.GetFooterText()), "text", lm.GetContextInfo().GetStanzaID(), "", "", 0, nil, lm.GetContextInfo().GetMentionedJID()
+	case m.GetListResponseMessage() != nil:
+		lr := m.GetListResponseMessage()
+		return joinNonEmpty("\n", lr.GetTitle(), lr.GetDescription()), "text", lr.GetContextInfo().GetStanzaID(), "", "", 0, nil, lr.GetContextInfo().GetMentionedJID()
+	case m.GetTemplateMessage() != nil:
+		tm := m.GetTemplateMessage()
+		if ht := tm.GetHydratedTemplate(); ht != nil {
+			return joinNonEmpty("\n", ht.GetHydratedTitleText(), ht.GetHydratedContentText(), ht.GetHydratedFooterText()), "text", tm.GetContextInfo().GetStanzaID(), "", "", 0, nil, tm.GetContextInfo().GetMentionedJID()
+		}
+		if ht := tm.GetHydratedFourRowTemplate(); ht != nil {
+			return joinNonEmpty("\n", ht.GetHydratedTitleText(), ht.GetHydratedContentText(), ht.GetHydratedFooterText()), "text", tm.GetContextInfo().GetStanzaID(), "", "", 0, nil, tm.GetContextInfo().GetMentionedJID()
+		}
+		if im := tm.GetInteractiveMessageTemplate(); im != nil {
+			return extractInteractiveText(im, tm.GetContextInfo().GetStanzaID(), tm.GetContextInfo().GetMentionedJID())
+		}
+		return "", "other", tm.GetContextInfo().GetStanzaID(), "", "", 0, nil, tm.GetContextInfo().GetMentionedJID()
+	case m.GetTemplateButtonReplyMessage() != nil:
+		tr := m.GetTemplateButtonReplyMessage()
+		val := strings.TrimSpace(tr.GetSelectedDisplayText())
+		if val == "" {
+			val = strings.TrimSpace(tr.GetSelectedID())
+		}
+		return val, "text", tr.GetContextInfo().GetStanzaID(), "", "", 0, nil, tr.GetContextInfo().GetMentionedJID()
+	case m.GetInteractiveMessage() != nil:
+		im := m.GetInteractiveMessage()
+		return extractInteractiveText(im, im.GetContextInfo().GetStanzaID(), im.GetContextInfo().GetMentionedJID())
+	case m.GetInteractiveResponseMessage() != nil:
+		ir := m.GetInteractiveResponseMessage()
+		return strings.TrimSpace(ir.GetBody().GetText()), "text", ir.GetContextInfo().GetStanzaID(), "", "", 0, nil, ir.GetContextInfo().GetMentionedJID()
+	case m.GetProductMessage() != nil:
+		pm := m.GetProductMessage()
+		p := pm.GetProduct()
+		var lines []string
+		if title := strings.TrimSpace(p.GetTitle()); title != "" {
+			lines = append(lines, "Product: "+title)
+		}
+		if p != nil && p.GetPriceAmount1000() > 0 {
+			lines = append(lines, formatMoney1000(p.GetPriceAmount1000(), p.GetCurrencyCode()))
+		}
+		if desc := strings.TrimSpace(p.GetDescription()); desc != "" {
+			lines = append(lines, desc)
+		}
+		if body := strings.TrimSpace(pm.GetBody()); body != "" {
+			lines = append(lines, body)
+		}
+		if footer := strings.TrimSpace(pm.GetFooter()); footer != "" {
+			lines = append(lines, footer)
+		}
+		return strings.Join(lines, "\n"), "product", pm.GetContextInfo().GetStanzaID(), "", "", 0, nil, pm.GetContextInfo().GetMentionedJID()
+	case m.GetOrderMessage() != nil:
+		om := m.GetOrderMessage()
+		var lines []string
+		if title := strings.TrimSpace(om.GetOrderTitle()); title != "" {
+			lines = append(lines, "Order: "+title)
+		} else {
+			lines = append(lines, "Order")
+		}
+		if om.GetItemCount() > 0 {
+			lines = append(lines, fmt.Sprintf("Items: %d", om.GetItemCount()))
+		}
+		if om.GetTotalAmount1000() > 0 {
+			lines = append(lines, "Total: "+formatMoney1000(om.GetTotalAmount1000(), om.GetTotalCurrencyCode()))
+		}
+		if msgBody := strings.TrimSpace(om.GetMessage()); msgBody != "" {
+			lines = append(lines, msgBody)
+		}
+		return strings.Join(lines, "\n"), "order", om.GetContextInfo().GetStanzaID(), "", "", 0, nil, om.GetContextInfo().GetMentionedJID()
 	default:
 		return "", "other", "", "", "", 0, nil, nil
 	}
+}
+
+func joinNonEmpty(sep string, items ...string) string {
+	var out []string
+	for _, item := range items {
+		if trimmed := strings.TrimSpace(item); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return strings.Join(out, sep)
+}
+
+func formatMoney1000(amount1000 int64, currency string) string {
+	val := float64(amount1000) / 1000.0
+	cur := strings.TrimSpace(currency)
+	if cur != "" {
+		return fmt.Sprintf("%s %.2f", cur, val)
+	}
+	return fmt.Sprintf("%.2f", val)
+}
+
+func formatSingleContact(c *waE2E.ContactMessage) string {
+	if c == nil {
+		return ""
+	}
+	name := strings.TrimSpace(c.GetDisplayName())
+	var phone string
+	for _, line := range strings.Split(c.GetVcard(), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(strings.ToUpper(trimmed), "TEL") {
+			if idx := strings.Index(trimmed, ":"); idx >= 0 && idx+1 < len(trimmed) {
+				phone = strings.TrimSpace(trimmed[idx+1:])
+				break
+			}
+		}
+	}
+	switch {
+	case name != "" && phone != "":
+		return fmt.Sprintf("Contact: %s (%s)", name, phone)
+	case name != "":
+		return "Contact: " + name
+	case phone != "":
+		return "Contact: " + phone
+	default:
+		return "Contact"
+	}
+}
+
+func formatPollCreation(p *waE2E.PollCreationMessage) (text, msgType, replyToID, mediaFilename, mediaMime string, mediaSize int64, downloadable whatsmeow.DownloadableMessage, mentionedJIDs []string) {
+	if p == nil {
+		return "", "other", "", "", "", 0, nil, nil
+	}
+	var lines []string
+	if name := strings.TrimSpace(p.GetName()); name != "" {
+		lines = append(lines, "Poll: "+name)
+	} else {
+		lines = append(lines, "Poll")
+	}
+	for _, opt := range p.GetOptions() {
+		if optName := strings.TrimSpace(opt.GetOptionName()); optName != "" {
+			lines = append(lines, "- "+optName)
+		}
+	}
+	return strings.Join(lines, "\n"), "poll", p.GetContextInfo().GetStanzaID(), "", "", 0, nil, p.GetContextInfo().GetMentionedJID()
+}
+
+func formatPollResults(p *waE2E.PollResultSnapshotMessage) (text, msgType, replyToID, mediaFilename, mediaMime string, mediaSize int64, downloadable whatsmeow.DownloadableMessage, mentionedJIDs []string) {
+	if p == nil {
+		return "", "other", "", "", "", 0, nil, nil
+	}
+	var lines []string
+	if name := strings.TrimSpace(p.GetName()); name != "" {
+		lines = append(lines, "Poll results: "+name)
+	} else {
+		lines = append(lines, "Poll results")
+	}
+	for _, v := range p.GetPollVotes() {
+		if optName := strings.TrimSpace(v.GetOptionName()); optName != "" {
+			lines = append(lines, fmt.Sprintf("- %s (%d)", optName, v.GetOptionVoteCount()))
+		}
+	}
+	return strings.Join(lines, "\n"), "poll", p.GetContextInfo().GetStanzaID(), "", "", 0, nil, p.GetContextInfo().GetMentionedJID()
+}
+
+func extractInteractiveText(im *waE2E.InteractiveMessage, replyToID string, mentions []string) (text, msgType, rID, mediaFilename, mediaMime string, mediaSize int64, downloadable whatsmeow.DownloadableMessage, mentionedJIDs []string) {
+	if im == nil {
+		return "", "other", replyToID, "", "", 0, nil, mentions
+	}
+	if im.GetHeader() != nil {
+		if img := im.GetHeader().GetImageMessage(); img != nil {
+			body := joinNonEmpty("\n", im.GetHeader().GetTitle(), im.GetHeader().GetSubtitle(), im.GetBody().GetText(), im.GetFooter().GetText(), img.GetCaption())
+			return body, "image", replyToID, "", img.GetMimetype(), int64(img.GetFileLength()), img, mentions
+		}
+		if vid := im.GetHeader().GetVideoMessage(); vid != nil {
+			body := joinNonEmpty("\n", im.GetHeader().GetTitle(), im.GetHeader().GetSubtitle(), im.GetBody().GetText(), im.GetFooter().GetText(), vid.GetCaption())
+			return body, "video", replyToID, "", vid.GetMimetype(), int64(vid.GetFileLength()), vid, mentions
+		}
+		if doc := im.GetHeader().GetDocumentMessage(); doc != nil {
+			body := joinNonEmpty("\n", im.GetHeader().GetTitle(), im.GetHeader().GetSubtitle(), im.GetBody().GetText(), im.GetFooter().GetText(), doc.GetCaption())
+			return body, "document", replyToID, doc.GetFileName(), doc.GetMimetype(), int64(doc.GetFileLength()), doc, mentions
+		}
+	}
+	body := joinNonEmpty("\n", im.GetHeader().GetTitle(), im.GetHeader().GetSubtitle(), im.GetBody().GetText(), im.GetFooter().GetText())
+	if body == "" {
+		return "", "other", replyToID, "", "", 0, nil, mentions
+	}
+	return body, "text", replyToID, "", "", 0, nil, mentions
 }

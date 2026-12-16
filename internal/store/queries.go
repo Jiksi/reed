@@ -28,20 +28,24 @@ type ChatSummary struct {
 }
 
 type MessageView struct {
-	ID             string   `json:"id"`
-	Chat           string   `json:"chat"`
-	ChatJID        string   `json:"chat_jid,omitempty"`
-	Sender         string   `json:"sender"`
-	FromMe         bool     `json:"from_me"`
-	Timestamp      int64    `json:"timestamp"`
-	Type           string   `json:"type"`
-	Text           string   `json:"text"`
-	ReplyToID      string   `json:"reply_to_id,omitempty"`
-	MediaFilename  string   `json:"media_filename,omitempty"`
-	MediaMimetype  string   `json:"media_mimetype,omitempty"`
-	MediaSize      int64    `json:"media_size,omitempty"`
-	MediaLocalPath string   `json:"media_local_path,omitempty"`
-	URLs           []string `json:"urls,omitempty"`
+	ID             string            `json:"id"`
+	Chat           string            `json:"chat"`
+	ChatJID        string            `json:"chat_jid,omitempty"`
+	Sender         string            `json:"sender"`
+	FromMe         bool              `json:"from_me"`
+	Timestamp      int64             `json:"timestamp"`
+	Type           string            `json:"type"`
+	Text           string            `json:"text"`
+	ReplyToID      string            `json:"reply_to_id,omitempty"`
+	MediaFilename  string            `json:"media_filename,omitempty"`
+	MediaMimetype  string            `json:"media_mimetype,omitempty"`
+	MediaSize      int64             `json:"media_size,omitempty"`
+	MediaLocalPath string            `json:"media_local_path,omitempty"`
+	URLs           []string          `json:"urls,omitempty"`
+	EditedAt       int64             `json:"edited_at,omitempty"`
+	IsEdited       bool              `json:"edited,omitempty"`
+	IsPinned       bool              `json:"pinned,omitempty"`
+	Reactions      []MessageReaction `json:"reactions,omitempty"`
 }
 
 type SearchResult struct {
@@ -169,6 +173,21 @@ func parseURLsJSON(raw string) []string {
 	return out
 }
 
+func parseReactionsJSON(raw string) []MessageReaction {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	var out []MessageReaction
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		return nil
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 func appendMsgTypeFilter(where []string, args []any, msgType string) ([]string, []any) {
 	mt := strings.ToLower(strings.TrimSpace(msgType))
 	if mt == "" || mt == "all" {
@@ -284,7 +303,8 @@ func (s *Store) GetMessages(ctx context.Context, opts GetMessagesOptions) ([]Mes
 		SELECT r.id, COALESCE(NULLIF(r.sender_name, ''), ?), r.is_from_me, r.ts, r.msg_type,
 		       COALESCE(r.text, ''), COALESCE(r.reply_to_id, ''),
 		       COALESCE(r.media_filename, ''), COALESCE(r.media_mimetype, ''), COALESCE(r.media_size, 0),
-		       COALESCE(r.media_local_path, ''), COALESCE(r.urls, '')
+		       COALESCE(r.media_local_path, ''), COALESCE(r.urls, ''),
+		       COALESCE(r.edited_at, 0), COALESCE(r.is_pinned, 0), COALESCE(r.reactions, '')
 		FROM readable_messages r
 		WHERE ` + strings.Join(where, " AND ") + `
 		ORDER BY r.ts DESC, r.rid DESC
@@ -301,11 +321,12 @@ func (s *Store) GetMessages(ctx context.Context, opts GetMessagesOptions) ([]Mes
 	var out []MessageView
 	for rows.Next() {
 		var m MessageView
-		var fromMe int
-		var urlsJSON string
+		var fromMe, isPinned int
+		var urlsJSON, reactionsJSON string
 		if err := rows.Scan(
 			&m.ID, &m.Sender, &fromMe, &m.Timestamp, &m.Type, &m.Text, &m.ReplyToID,
 			&m.MediaFilename, &m.MediaMimetype, &m.MediaSize, &m.MediaLocalPath, &urlsJSON,
+			&m.EditedAt, &isPinned, &reactionsJSON,
 		); err != nil {
 			return nil, fmt.Errorf("scan message: %w", err)
 		}
@@ -313,6 +334,9 @@ func (s *Store) GetMessages(ctx context.Context, opts GetMessagesOptions) ([]Mes
 		m.ChatJID = chatJID
 		m.FromMe = fromMe != 0
 		m.URLs = parseURLsJSON(urlsJSON)
+		m.IsEdited = m.EditedAt > 0
+		m.IsPinned = isPinned != 0
+		m.Reactions = parseReactionsJSON(reactionsJSON)
 		out = append(out, m)
 	}
 	return out, rows.Err()
@@ -367,6 +391,7 @@ func (s *Store) Search(ctx context.Context, opts SearchOptions) ([]SearchResult,
 		       r.ts, r.msg_type, COALESCE(r.text, ''), COALESCE(r.reply_to_id, ''),
 		       COALESCE(r.media_filename, ''), COALESCE(r.media_mimetype, ''), COALESCE(r.media_size, 0),
 		       COALESCE(r.media_local_path, ''), COALESCE(r.urls, ''),
+		       COALESCE(r.edited_at, 0), COALESCE(r.is_pinned, 0), COALESCE(r.reactions, ''),
 		       snippet(messages_fts, 0, '[', ']', '…', 12)
 		FROM messages_fts
 		JOIN readable_messages r ON r.rid = messages_fts.rowid
@@ -385,18 +410,22 @@ func (s *Store) Search(ctx context.Context, opts SearchOptions) ([]SearchResult,
 	var out []SearchResult
 	for rows.Next() {
 		var res SearchResult
-		var fromMe int
-		var urlsJSON string
+		var fromMe, isPinned int
+		var urlsJSON, reactionsJSON string
 		if err := rows.Scan(
 			&res.ID, &res.Chat, &res.ChatJID, &res.Sender, &fromMe,
 			&res.Timestamp, &res.Type, &res.Text, &res.ReplyToID,
 			&res.MediaFilename, &res.MediaMimetype, &res.MediaSize, &res.MediaLocalPath, &urlsJSON,
+			&res.EditedAt, &isPinned, &reactionsJSON,
 			&res.Snippet,
 		); err != nil {
 			return nil, fmt.Errorf("scan search result: %w", err)
 		}
 		res.FromMe = fromMe != 0
 		res.URLs = parseURLsJSON(urlsJSON)
+		res.IsEdited = res.EditedAt > 0
+		res.IsPinned = isPinned != 0
+		res.Reactions = parseReactionsJSON(reactionsJSON)
 		out = append(out, res)
 	}
 	return out, rows.Err()
@@ -418,8 +447,8 @@ func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]Messa
 
 	var targetRID int64
 	var target MessageView
-	var fromMe int
-	var urlsJSON string
+	var fromMe, isPinned int
+	var urlsJSON, reactionsJSON string
 	var minAgeClause string
 	targetArgs := []any{opts.MessageID, chatJID}
 	if minTS := opts.Scope.minTimestamp(time.Now()); minTS != nil {
@@ -431,7 +460,8 @@ func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]Messa
 		SELECT r.rid, r.id, COALESCE(NULLIF(r.sender_name, ''), ?), r.is_from_me, r.ts, r.msg_type,
 		       COALESCE(r.text, ''), COALESCE(r.reply_to_id, ''),
 		       COALESCE(r.media_filename, ''), COALESCE(r.media_mimetype, ''), COALESCE(r.media_size, 0),
-		       COALESCE(r.media_local_path, ''), COALESCE(r.urls, '')
+		       COALESCE(r.media_local_path, ''), COALESCE(r.urls, ''),
+		       COALESCE(r.edited_at, 0), COALESCE(r.is_pinned, 0), COALESCE(r.reactions, '')
 		FROM readable_messages r
 		WHERE r.id = ? AND r.chat_jid = ?`+minAgeClause+`
 		LIMIT 1`,
@@ -440,6 +470,7 @@ func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]Messa
 		&targetRID, &target.ID, &target.Sender, &fromMe, &target.Timestamp, &target.Type,
 		&target.Text, &target.ReplyToID,
 		&target.MediaFilename, &target.MediaMimetype, &target.MediaSize, &target.MediaLocalPath, &urlsJSON,
+		&target.EditedAt, &isPinned, &reactionsJSON,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -451,6 +482,9 @@ func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]Messa
 	target.ChatJID = chatJID
 	target.FromMe = fromMe != 0
 	target.URLs = parseURLsJSON(urlsJSON)
+	target.IsEdited = target.EditedAt > 0
+	target.IsPinned = isPinned != 0
+	target.Reactions = parseReactionsJSON(reactionsJSON)
 
 	beforeMsgs, err := s.fetchAdjacent(ctx, chatJID, chatLabel, target.Timestamp, targetRID, beforeN, true, opts.Scope)
 	if err != nil {
@@ -491,7 +525,8 @@ func (s *Store) fetchAdjacent(ctx context.Context, chatJID, chatLabel string, ts
 		SELECT r.id, COALESCE(NULLIF(r.sender_name, ''), ?), r.is_from_me, r.ts, r.msg_type,
 		       COALESCE(r.text, ''), COALESCE(r.reply_to_id, ''),
 		       COALESCE(r.media_filename, ''), COALESCE(r.media_mimetype, ''), COALESCE(r.media_size, 0),
-		       COALESCE(r.media_local_path, ''), COALESCE(r.urls, '')
+		       COALESCE(r.media_local_path, ''), COALESCE(r.urls, ''),
+		       COALESCE(r.edited_at, 0), COALESCE(r.is_pinned, 0), COALESCE(r.reactions, '')
 		FROM readable_messages r
 		WHERE r.chat_jid = ? AND (r.ts %s ? OR (r.ts = ? AND r.rid %s ?))%s
 		ORDER BY r.ts %s, r.rid %s
@@ -506,11 +541,12 @@ func (s *Store) fetchAdjacent(ctx context.Context, chatJID, chatLabel string, ts
 	var msgs []MessageView
 	for rows.Next() {
 		var m MessageView
-		var fromMe int
-		var urlsJSON string
+		var fromMe, isPinned int
+		var urlsJSON, reactionsJSON string
 		if err := rows.Scan(
 			&m.ID, &m.Sender, &fromMe, &m.Timestamp, &m.Type, &m.Text, &m.ReplyToID,
 			&m.MediaFilename, &m.MediaMimetype, &m.MediaSize, &m.MediaLocalPath, &urlsJSON,
+			&m.EditedAt, &isPinned, &reactionsJSON,
 		); err != nil {
 			return nil, fmt.Errorf("scan adjacent message: %w", err)
 		}
@@ -518,6 +554,9 @@ func (s *Store) fetchAdjacent(ctx context.Context, chatJID, chatLabel string, ts
 		m.ChatJID = chatJID
 		m.FromMe = fromMe != 0
 		m.URLs = parseURLsJSON(urlsJSON)
+		m.IsEdited = m.EditedAt > 0
+		m.IsPinned = isPinned != 0
+		m.Reactions = parseReactionsJSON(reactionsJSON)
 		msgs = append(msgs, m)
 	}
 	if err := rows.Err(); err != nil {
@@ -735,7 +774,8 @@ func (s *Store) ExportMessages(ctx context.Context, chatRef string, since, until
 		SELECT r.id, a.label, r.chat_jid, COALESCE(NULLIF(r.sender_name, ''), a.label), r.is_from_me,
 		       r.ts, r.msg_type, COALESCE(r.text, ''), COALESCE(r.reply_to_id, ''),
 		       COALESCE(r.media_filename, ''), COALESCE(r.media_mimetype, ''), COALESCE(r.media_size, 0),
-		       COALESCE(r.media_local_path, ''), COALESCE(r.urls, '')
+		       COALESCE(r.media_local_path, ''), COALESCE(r.urls, ''),
+		       COALESCE(r.edited_at, 0), COALESCE(r.is_pinned, 0), COALESCE(r.reactions, '')
 		FROM readable_messages r
 		JOIN allowed_chats a ON a.jid = r.chat_jid
 		WHERE ` + strings.Join(where, " AND ") + `
@@ -750,17 +790,21 @@ func (s *Store) ExportMessages(ctx context.Context, chatRef string, since, until
 	var out []MessageView
 	for rows.Next() {
 		var m MessageView
-		var fromMe int
-		var urlsJSON string
+		var fromMe, isPinned int
+		var urlsJSON, reactionsJSON string
 		if err := rows.Scan(
 			&m.ID, &m.Chat, &m.ChatJID, &m.Sender, &fromMe,
 			&m.Timestamp, &m.Type, &m.Text, &m.ReplyToID,
 			&m.MediaFilename, &m.MediaMimetype, &m.MediaSize, &m.MediaLocalPath, &urlsJSON,
+			&m.EditedAt, &isPinned, &reactionsJSON,
 		); err != nil {
 			return nil, "", fmt.Errorf("scan export message: %w", err)
 		}
 		m.FromMe = fromMe != 0
 		m.URLs = parseURLsJSON(urlsJSON)
+		m.IsEdited = m.EditedAt > 0
+		m.IsPinned = isPinned != 0
+		m.Reactions = parseReactionsJSON(reactionsJSON)
 		out = append(out, m)
 	}
 	return out, exportLabel, rows.Err()

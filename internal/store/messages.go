@@ -3,11 +3,18 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 )
+
+type MessageReaction struct {
+	SenderJID string `json:"sender_jid,omitempty"`
+	Sender    string `json:"sender"`
+	Emoji     string `json:"emoji"`
+}
 
 type MessageRecord struct {
 	ID             string
@@ -26,6 +33,9 @@ type MessageRecord struct {
 	MediaSize      int64
 	MediaLocalPath string
 	URLs           string
+	EditedAt       int64
+	IsPinned       bool
+	Reactions      string
 }
 
 func (s *Store) SaveMessage(ctx context.Context, msg MessageRecord) error {
@@ -48,6 +58,10 @@ func (s *Store) SaveMessageCounted(ctx context.Context, msg MessageRecord) (bool
 	if msg.IsGroup {
 		isGroup = 1
 	}
+	isPinned := 0
+	if msg.IsPinned {
+		isPinned = 1
+	}
 
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO chats (jid, name, is_group, last_message_at)
@@ -68,13 +82,16 @@ func (s *Store) SaveMessageCounted(ctx context.Context, msg MessageRecord) (bool
 	res, err := tx.ExecContext(ctx, `
 		INSERT OR IGNORE INTO messages (
 			id, chat_jid, sender_jid, sender_name, ts, text, msg_type, reply_to_id, is_from_me,
-			media_filename, media_mimetype, media_size, media_local_path, urls
+			media_filename, media_mimetype, media_size, media_local_path, urls,
+			edited_at, is_pinned, reactions
 		) VALUES (
 			?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''), ?,
-			NULLIF(?, ''), NULLIF(?, ''), ?, NULLIF(?, ''), NULLIF(?, '')
+			NULLIF(?, ''), NULLIF(?, ''), ?, NULLIF(?, ''), NULLIF(?, ''),
+			?, ?, NULLIF(?, '')
 		)
 	`, msg.ID, msg.ChatJID, msg.SenderJID, msg.SenderName, msg.Timestamp, msg.Text, msg.MsgType, msg.ReplyToID, isFromMe,
-		msg.MediaFilename, msg.MediaMimetype, mediaSize, msg.MediaLocalPath, msg.URLs)
+		msg.MediaFilename, msg.MediaMimetype, mediaSize, msg.MediaLocalPath, msg.URLs,
+		msg.EditedAt, isPinned, msg.Reactions)
 	if err != nil {
 		return false, fmt.Errorf("insert message: %w", err)
 	}
@@ -87,14 +104,140 @@ func (s *Store) SaveMessageCounted(ctx context.Context, msg MessageRecord) (bool
 }
 
 func (s *Store) UpdateMessageText(ctx context.Context, chatJID, msgID, newText string) error {
-	_, err := s.db.ExecContext(ctx,
-		`UPDATE messages SET text = ? WHERE id = ? AND chat_jid = ?`,
-		newText, msgID, chatJID,
-	)
+	_, err := s.UpdateMessageEdit(ctx, chatJID, msgID, newText, "", 0)
+	return err
+}
+
+func (s *Store) UpdateMessageEdit(ctx context.Context, chatJID, msgID, newText, urlsJSON string, editedAt int64) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE messages
+		SET text = ?,
+		    urls = CASE WHEN ? != '' THEN ? ELSE NULLIF(urls, '') END,
+		    edited_at = CASE WHEN ? > 0 THEN ? ELSE edited_at END
+		WHERE id = ? AND chat_jid = ?
+	`, newText, urlsJSON, urlsJSON, editedAt, editedAt, msgID, chatJID)
 	if err != nil && err != sql.ErrNoRows {
-		return fmt.Errorf("update edited message: %w", err)
+		return false, fmt.Errorf("update edited message: %w", err)
 	}
-	return nil
+	if res == nil {
+		return false, nil
+	}
+	affected, _ := res.RowsAffected()
+	return affected > 0, nil
+}
+
+func (s *Store) SetMessagePinned(ctx context.Context, chatJID, msgID string, pinned bool) (bool, error) {
+	val := 0
+	if pinned {
+		val = 1
+	}
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE messages SET is_pinned = ? WHERE id = ? AND chat_jid = ?`,
+		val, msgID, chatJID,
+	)
+	if err != nil {
+		return false, fmt.Errorf("set message pinned: %w", err)
+	}
+	affected, _ := res.RowsAffected()
+	return affected > 0, nil
+}
+
+func (s *Store) GetMessagePreview(ctx context.Context, chatJID, msgID string) string {
+	if strings.TrimSpace(chatJID) == "" || strings.TrimSpace(msgID) == "" {
+		return ""
+	}
+	var text, msgType, filename string
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COALESCE(text, ''), msg_type, COALESCE(media_filename, '') FROM messages WHERE chat_jid = ? AND id = ? LIMIT 1`,
+		chatJID, msgID,
+	).Scan(&text, &msgType, &filename)
+	if err != nil {
+		return ""
+	}
+	collapsed := strings.Join(strings.Fields(text), " ")
+	if collapsed != "" {
+		runes := []rune(collapsed)
+		if len(runes) > 120 {
+			return string(runes[:120]) + "…"
+		}
+		return collapsed
+	}
+	if filename != "" {
+		return fmt.Sprintf("[%s: %s]", msgType, filename)
+	}
+	if msgType != "" && msgType != "text" && msgType != "other" {
+		return fmt.Sprintf("[%s]", msgType)
+	}
+	return ""
+}
+
+func (s *Store) UpdateMessageReaction(ctx context.Context, chatJID, msgID, senderJID, senderName, emoji string) error {
+	if strings.TrimSpace(chatJID) == "" || strings.TrimSpace(msgID) == "" {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin reaction tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var raw sql.NullString
+	err = tx.QueryRowContext(ctx,
+		`SELECT COALESCE(reactions, '') FROM messages WHERE chat_jid = ? AND id = ? LIMIT 1`,
+		chatJID, msgID,
+	).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("query message reactions: %w", err)
+	}
+
+	var existing []MessageReaction
+	if strings.TrimSpace(raw.String) != "" {
+		_ = json.Unmarshal([]byte(raw.String), &existing)
+	}
+
+	filtered := make([]MessageReaction, 0, len(existing)+1)
+	for _, r := range existing {
+		if senderJID != "" && r.SenderJID == senderJID {
+			continue
+		}
+		if senderJID == "" && senderName != "" && strings.EqualFold(r.Sender, senderName) {
+			continue
+		}
+		filtered = append(filtered, r)
+	}
+
+	cleanEmoji := strings.TrimSpace(emoji)
+	if cleanEmoji != "" {
+		displaySender := strings.TrimSpace(senderName)
+		if displaySender == "" {
+			displaySender = senderJID
+		}
+		filtered = append(filtered, MessageReaction{
+			SenderJID: senderJID,
+			Sender:    displaySender,
+			Emoji:     cleanEmoji,
+		})
+	}
+
+	var encoded string
+	if len(filtered) > 0 {
+		b, mErr := json.Marshal(filtered)
+		if mErr != nil {
+			return fmt.Errorf("marshal reactions: %w", mErr)
+		}
+		encoded = string(b)
+	}
+
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE messages SET reactions = NULLIF(?, '') WHERE chat_jid = ? AND id = ?`,
+		encoded, chatJID, msgID,
+	); err != nil {
+		return fmt.Errorf("update message reactions: %w", err)
+	}
+	return tx.Commit()
 }
 
 type MessageAnchor struct {
