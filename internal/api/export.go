@@ -93,10 +93,12 @@ func (s *Server) handleAdminExport(w http.ResponseWriter, r *http.Request) {
 				MediaFilename: m.MediaFilename,
 				MediaMimetype: m.MediaMimetype,
 				URLs:          m.URLs,
-				Edited:        m.IsEdited,
-				EditedAt:      editedAt,
-				Pinned:        m.IsPinned,
-				Reactions:     m.Reactions,
+				Edited:          m.IsEdited,
+				EditedAt:        editedAt,
+				Pinned:          m.IsPinned,
+				Reactions:       m.Reactions,
+				Forwarded:       m.IsForwarded,
+				ForwardingScore: m.ForwardingScore,
 			})
 		}
 		enc := json.NewEncoder(w)

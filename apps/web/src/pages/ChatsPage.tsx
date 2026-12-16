@@ -16,6 +16,7 @@ import {
   BarChart3,
   Download,
   Eye,
+  Forward,
   History,
   MessageSquareText,
   MoreVertical,
@@ -87,7 +88,6 @@ type TimelineItem =
       key: string
       msg: AdminMessage
       isFirstInGroup: boolean
-      isLastInGroup: boolean
     }
 
 type ScrollIntent =
@@ -230,11 +230,9 @@ export function ChatsPage({ waStatus, eventTick = 0 }: ChatsPageProps) {
     for (let i = 0; i < messages.length; i++) {
       const m = messages[i]
       const prev = i > 0 ? messages[i - 1] : null
-      const next = i < messages.length - 1 ? messages[i + 1] : null
 
       const dayKey = formatDayKey(m.ts)
       const prevDayKey = prev ? formatDayKey(prev.ts) : null
-      const nextDayKey = next ? formatDayKey(next.ts) : null
 
       if (!prev || dayKey !== prevDayKey) {
         items.push({
@@ -251,19 +249,11 @@ export function ChatsPage({ waStatus, eventTick = 0 }: ChatsPageProps) {
         (m.from_me || prev!.sender === m.sender) &&
         m.ts - prev!.ts <= 300
 
-      const sameAsNext =
-        Boolean(next) &&
-        dayKey === nextDayKey &&
-        next!.from_me === m.from_me &&
-        (m.from_me || next!.sender === m.sender) &&
-        next!.ts - m.ts <= 300
-
       items.push({
         kind: "message",
         key: `msg:${m.id}`,
         msg: m,
         isFirstInGroup: !sameAsPrev,
-        isLastInGroup: !sameAsNext,
       })
     }
     return items
@@ -299,10 +289,10 @@ export function ChatsPage({ waStatus, eventTick = 0 }: ChatsPageProps) {
       const lineEst = text ? Math.min(12, Math.max(1, Math.ceil(text.length / 44))) : 0
       let h = 44 + lineEst * 20
       if (item.isFirstInGroup) h += 16
+      if (m.forwarded || (m.forwarding_score && m.forwarding_score > 0)) h += 20
       if (m.reply_to_id) h += 44
       if (m.has_media && (m.type === "image" || m.type === "video")) h += 230
       else if (m.type !== "text") h += 52
-      if (m.urls && m.urls.length > 0) h += 28
       if (m.reactions && m.reactions.length > 0) h += 24
       return h
     },
@@ -690,6 +680,14 @@ export function ChatsPage({ waStatus, eventTick = 0 }: ChatsPageProps) {
                               <Badge variant="secondary" className="gap-1">
                                 <Pin className="h-2.5 w-2.5" />
                                 {t("chats.pinnedBadge")}
+                              </Badge>
+                            )}
+                            {(hit.forwarded || (hit.forwarding_score && hit.forwarding_score > 0)) && (
+                              <Badge variant="outline" className="gap-1">
+                                <Forward className="h-2.5 w-2.5" />
+                                {(hit.forwarding_score ?? 0) >= 5
+                                  ? t("chats.forwardedManyTimesBadge")
+                                  : t("chats.forwardedBadge")}
                               </Badge>
                             )}
                             {hit.edited && (
@@ -1146,7 +1144,6 @@ export function ChatsPage({ waStatus, eventTick = 0 }: ChatsPageProps) {
                             aiView={aiView}
                             isGroup={Boolean(currentChatEntry?.is_group)}
                             isFirstInGroup={item.isFirstInGroup}
-                            isLastInGroup={item.isLastInGroup}
                             language={language}
                             t={t}
                           />

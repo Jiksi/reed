@@ -33,9 +33,11 @@ type MessageRecord struct {
 	MediaSize      int64
 	MediaLocalPath string
 	URLs           string
-	EditedAt       int64
-	IsPinned       bool
-	Reactions      string
+	EditedAt        int64
+	IsPinned        bool
+	Reactions       string
+	IsForwarded     bool
+	ForwardingScore int
 }
 
 func (s *Store) SaveMessage(ctx context.Context, msg MessageRecord) error {
@@ -62,6 +64,10 @@ func (s *Store) SaveMessageCounted(ctx context.Context, msg MessageRecord) (bool
 	if msg.IsPinned {
 		isPinned = 1
 	}
+	isForwarded := 0
+	if msg.IsForwarded || msg.ForwardingScore > 0 {
+		isForwarded = 1
+	}
 
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO chats (jid, name, is_group, last_message_at)
@@ -83,15 +89,15 @@ func (s *Store) SaveMessageCounted(ctx context.Context, msg MessageRecord) (bool
 		INSERT OR IGNORE INTO messages (
 			id, chat_jid, sender_jid, sender_name, ts, text, msg_type, reply_to_id, is_from_me,
 			media_filename, media_mimetype, media_size, media_local_path, urls,
-			edited_at, is_pinned, reactions
+			edited_at, is_pinned, reactions, is_forwarded, forwarding_score
 		) VALUES (
 			?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''), ?,
 			NULLIF(?, ''), NULLIF(?, ''), ?, NULLIF(?, ''), NULLIF(?, ''),
-			?, ?, NULLIF(?, '')
+			?, ?, NULLIF(?, ''), ?, ?
 		)
 	`, msg.ID, msg.ChatJID, msg.SenderJID, msg.SenderName, msg.Timestamp, msg.Text, msg.MsgType, msg.ReplyToID, isFromMe,
 		msg.MediaFilename, msg.MediaMimetype, mediaSize, msg.MediaLocalPath, msg.URLs,
-		msg.EditedAt, isPinned, msg.Reactions)
+		msg.EditedAt, isPinned, msg.Reactions, isForwarded, msg.ForwardingScore)
 	if err != nil {
 		return false, fmt.Errorf("insert message: %w", err)
 	}

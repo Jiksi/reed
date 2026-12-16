@@ -93,6 +93,8 @@ func upgradeSchema(ctx context.Context, db *sql.DB) error {
 		{"messages", "edited_at", "INTEGER NOT NULL DEFAULT 0"},
 		{"messages", "is_pinned", "INTEGER NOT NULL DEFAULT 0"},
 		{"messages", "reactions", "TEXT"},
+		{"messages", "is_forwarded", "INTEGER NOT NULL DEFAULT 0"},
+		{"messages", "forwarding_score", "INTEGER NOT NULL DEFAULT 0"},
 		{"chat_directory", "gap_cursor_msg_id", "TEXT"},
 		{"chat_directory", "gap_cursor_sender_jid", "TEXT"},
 		{"chat_directory", "gap_cursor_ts", "INTEGER NOT NULL DEFAULT 0"},

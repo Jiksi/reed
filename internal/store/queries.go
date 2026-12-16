@@ -42,10 +42,12 @@ type MessageView struct {
 	MediaSize      int64             `json:"media_size,omitempty"`
 	MediaLocalPath string            `json:"media_local_path,omitempty"`
 	URLs           []string          `json:"urls,omitempty"`
-	EditedAt       int64             `json:"edited_at,omitempty"`
-	IsEdited       bool              `json:"edited,omitempty"`
-	IsPinned       bool              `json:"pinned,omitempty"`
-	Reactions      []MessageReaction `json:"reactions,omitempty"`
+	EditedAt        int64             `json:"edited_at,omitempty"`
+	IsEdited        bool              `json:"edited,omitempty"`
+	IsPinned        bool              `json:"pinned,omitempty"`
+	Reactions       []MessageReaction `json:"reactions,omitempty"`
+	IsForwarded     bool              `json:"forwarded,omitempty"`
+	ForwardingScore int               `json:"forwarding_score,omitempty"`
 }
 
 type SearchResult struct {
@@ -349,7 +351,8 @@ func (s *Store) GetMessages(ctx context.Context, opts GetMessagesOptions) ([]Mes
 		       COALESCE(r.text, ''), COALESCE(r.reply_to_id, ''),
 		       COALESCE(r.media_filename, ''), COALESCE(r.media_mimetype, ''), COALESCE(r.media_size, 0),
 		       COALESCE(r.media_local_path, ''), COALESCE(r.urls, ''),
-		       COALESCE(r.edited_at, 0), COALESCE(r.is_pinned, 0), COALESCE(r.reactions, '')
+		       COALESCE(r.edited_at, 0), COALESCE(r.is_pinned, 0), COALESCE(r.reactions, ''),
+		       COALESCE(r.is_forwarded, 0), COALESCE(r.forwarding_score, 0)
 		FROM messages r
 		WHERE ` + strings.Join(where, " AND ") + `
 		ORDER BY r.ts DESC
@@ -366,12 +369,13 @@ func (s *Store) GetMessages(ctx context.Context, opts GetMessagesOptions) ([]Mes
 	var out []MessageView
 	for rows.Next() {
 		var m MessageView
-		var fromMe, isPinned int
+		var fromMe, isPinned, isForwarded int
 		var urlsJSON, reactionsJSON string
 		if err := rows.Scan(
 			&m.ID, &m.Sender, &fromMe, &m.Timestamp, &m.Type, &m.Text, &m.ReplyToID,
 			&m.MediaFilename, &m.MediaMimetype, &m.MediaSize, &m.MediaLocalPath, &urlsJSON,
 			&m.EditedAt, &isPinned, &reactionsJSON,
+			&isForwarded, &m.ForwardingScore,
 		); err != nil {
 			return nil, fmt.Errorf("scan message: %w", err)
 		}
@@ -382,6 +386,7 @@ func (s *Store) GetMessages(ctx context.Context, opts GetMessagesOptions) ([]Mes
 		m.IsEdited = m.EditedAt > 0
 		m.IsPinned = isPinned != 0
 		m.Reactions = parseReactionsJSON(reactionsJSON)
+		m.IsForwarded = isForwarded != 0 || m.ForwardingScore > 0
 		out = append(out, m)
 	}
 	return out, rows.Err()
@@ -437,6 +442,7 @@ func (s *Store) Search(ctx context.Context, opts SearchOptions) ([]SearchResult,
 		       COALESCE(r.media_filename, ''), COALESCE(r.media_mimetype, ''), COALESCE(r.media_size, 0),
 		       COALESCE(r.media_local_path, ''), COALESCE(r.urls, ''),
 		       COALESCE(r.edited_at, 0), COALESCE(r.is_pinned, 0), COALESCE(r.reactions, ''),
+		       COALESCE(r.is_forwarded, 0), COALESCE(r.forwarding_score, 0),
 		       snippet(messages_fts, 0, '[', ']', '…', 12)
 		FROM messages_fts
 		JOIN readable_messages r ON r.rid = messages_fts.rowid
@@ -455,13 +461,14 @@ func (s *Store) Search(ctx context.Context, opts SearchOptions) ([]SearchResult,
 	var out []SearchResult
 	for rows.Next() {
 		var res SearchResult
-		var fromMe, isPinned int
+		var fromMe, isPinned, isForwarded int
 		var urlsJSON, reactionsJSON string
 		if err := rows.Scan(
 			&res.ID, &res.Chat, &res.ChatJID, &res.Sender, &fromMe,
 			&res.Timestamp, &res.Type, &res.Text, &res.ReplyToID,
 			&res.MediaFilename, &res.MediaMimetype, &res.MediaSize, &res.MediaLocalPath, &urlsJSON,
 			&res.EditedAt, &isPinned, &reactionsJSON,
+			&isForwarded, &res.ForwardingScore,
 			&res.Snippet,
 		); err != nil {
 			return nil, fmt.Errorf("scan search result: %w", err)
@@ -471,6 +478,7 @@ func (s *Store) Search(ctx context.Context, opts SearchOptions) ([]SearchResult,
 		res.IsEdited = res.EditedAt > 0
 		res.IsPinned = isPinned != 0
 		res.Reactions = parseReactionsJSON(reactionsJSON)
+		res.IsForwarded = isForwarded != 0 || res.ForwardingScore > 0
 		out = append(out, res)
 	}
 	return out, rows.Err()
@@ -492,7 +500,7 @@ func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]Messa
 
 	var targetRID int64
 	var target MessageView
-	var fromMe, isPinned int
+	var fromMe, isPinned, isForwarded int
 	var urlsJSON, reactionsJSON string
 	var minAgeClause string
 	targetArgs := []any{opts.MessageID, chatJID}
@@ -506,7 +514,8 @@ func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]Messa
 		       COALESCE(r.text, ''), COALESCE(r.reply_to_id, ''),
 		       COALESCE(r.media_filename, ''), COALESCE(r.media_mimetype, ''), COALESCE(r.media_size, 0),
 		       COALESCE(r.media_local_path, ''), COALESCE(r.urls, ''),
-		       COALESCE(r.edited_at, 0), COALESCE(r.is_pinned, 0), COALESCE(r.reactions, '')
+		       COALESCE(r.edited_at, 0), COALESCE(r.is_pinned, 0), COALESCE(r.reactions, ''),
+		       COALESCE(r.is_forwarded, 0), COALESCE(r.forwarding_score, 0)
 		FROM readable_messages r
 		WHERE r.id = ? AND r.chat_jid = ?`+minAgeClause+`
 		LIMIT 1`,
@@ -516,6 +525,7 @@ func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]Messa
 		&target.Text, &target.ReplyToID,
 		&target.MediaFilename, &target.MediaMimetype, &target.MediaSize, &target.MediaLocalPath, &urlsJSON,
 		&target.EditedAt, &isPinned, &reactionsJSON,
+		&isForwarded, &target.ForwardingScore,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -530,6 +540,7 @@ func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]Messa
 	target.IsEdited = target.EditedAt > 0
 	target.IsPinned = isPinned != 0
 	target.Reactions = parseReactionsJSON(reactionsJSON)
+	target.IsForwarded = isForwarded != 0 || target.ForwardingScore > 0
 
 	beforeMsgs, err := s.fetchAdjacent(ctx, chatJID, chatLabel, target.Timestamp, targetRID, beforeN, true, opts.Scope)
 	if err != nil {
@@ -571,7 +582,8 @@ func (s *Store) fetchAdjacent(ctx context.Context, chatJID, chatLabel string, ts
 		       COALESCE(r.text, ''), COALESCE(r.reply_to_id, ''),
 		       COALESCE(r.media_filename, ''), COALESCE(r.media_mimetype, ''), COALESCE(r.media_size, 0),
 		       COALESCE(r.media_local_path, ''), COALESCE(r.urls, ''),
-		       COALESCE(r.edited_at, 0), COALESCE(r.is_pinned, 0), COALESCE(r.reactions, '')
+		       COALESCE(r.edited_at, 0), COALESCE(r.is_pinned, 0), COALESCE(r.reactions, ''),
+		       COALESCE(r.is_forwarded, 0), COALESCE(r.forwarding_score, 0)
 		FROM readable_messages r
 		WHERE r.chat_jid = ? AND (r.ts %s ? OR (r.ts = ? AND r.rid %s ?))%s
 		ORDER BY r.ts %s, r.rid %s
@@ -586,12 +598,13 @@ func (s *Store) fetchAdjacent(ctx context.Context, chatJID, chatLabel string, ts
 	var msgs []MessageView
 	for rows.Next() {
 		var m MessageView
-		var fromMe, isPinned int
+		var fromMe, isPinned, isForwarded int
 		var urlsJSON, reactionsJSON string
 		if err := rows.Scan(
 			&m.ID, &m.Sender, &fromMe, &m.Timestamp, &m.Type, &m.Text, &m.ReplyToID,
 			&m.MediaFilename, &m.MediaMimetype, &m.MediaSize, &m.MediaLocalPath, &urlsJSON,
 			&m.EditedAt, &isPinned, &reactionsJSON,
+			&isForwarded, &m.ForwardingScore,
 		); err != nil {
 			return nil, fmt.Errorf("scan adjacent message: %w", err)
 		}
@@ -602,6 +615,7 @@ func (s *Store) fetchAdjacent(ctx context.Context, chatJID, chatLabel string, ts
 		m.IsEdited = m.EditedAt > 0
 		m.IsPinned = isPinned != 0
 		m.Reactions = parseReactionsJSON(reactionsJSON)
+		m.IsForwarded = isForwarded != 0 || m.ForwardingScore > 0
 		msgs = append(msgs, m)
 	}
 	if err := rows.Err(); err != nil {
@@ -820,7 +834,8 @@ func (s *Store) ExportMessages(ctx context.Context, chatRef string, since, until
 		       r.ts, r.msg_type, COALESCE(r.text, ''), COALESCE(r.reply_to_id, ''),
 		       COALESCE(r.media_filename, ''), COALESCE(r.media_mimetype, ''), COALESCE(r.media_size, 0),
 		       COALESCE(r.media_local_path, ''), COALESCE(r.urls, ''),
-		       COALESCE(r.edited_at, 0), COALESCE(r.is_pinned, 0), COALESCE(r.reactions, '')
+		       COALESCE(r.edited_at, 0), COALESCE(r.is_pinned, 0), COALESCE(r.reactions, ''),
+		       COALESCE(r.is_forwarded, 0), COALESCE(r.forwarding_score, 0)
 		FROM readable_messages r
 		JOIN allowed_chats a ON a.jid = r.chat_jid
 		WHERE ` + strings.Join(where, " AND ") + `
@@ -835,13 +850,14 @@ func (s *Store) ExportMessages(ctx context.Context, chatRef string, since, until
 	var out []MessageView
 	for rows.Next() {
 		var m MessageView
-		var fromMe, isPinned int
+		var fromMe, isPinned, isForwarded int
 		var urlsJSON, reactionsJSON string
 		if err := rows.Scan(
 			&m.ID, &m.Chat, &m.ChatJID, &m.Sender, &fromMe,
 			&m.Timestamp, &m.Type, &m.Text, &m.ReplyToID,
 			&m.MediaFilename, &m.MediaMimetype, &m.MediaSize, &m.MediaLocalPath, &urlsJSON,
 			&m.EditedAt, &isPinned, &reactionsJSON,
+			&isForwarded, &m.ForwardingScore,
 		); err != nil {
 			return nil, "", fmt.Errorf("scan export message: %w", err)
 		}
@@ -850,6 +866,7 @@ func (s *Store) ExportMessages(ctx context.Context, chatRef string, since, until
 		m.IsEdited = m.EditedAt > 0
 		m.IsPinned = isPinned != 0
 		m.Reactions = parseReactionsJSON(reactionsJSON)
+		m.IsForwarded = isForwarded != 0 || m.ForwardingScore > 0
 		out = append(out, m)
 	}
 	return out, exportLabel, rows.Err()

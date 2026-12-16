@@ -1,13 +1,13 @@
-import { r as reactExports, j as jsxRuntimeExports, l as Primitive, k as useComposedRefs, af as useSize, m as composeEventHandlers, C as createContextScope, I as useControllableState, ag as useIsHydrated2, M as cn } from './index-DcAGw5BJ.js';
+import { r as reactExports, j as jsxRuntimeExports, p as Presence, l as Primitive, k as useComposedRefs, af as useSize, m as composeEventHandlers, C as createContextScope, I as useControllableState, ag as useIsHydrated2, N as Check, M as cn } from './index-BLrtCf5t.js';
 
 var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
-var SWITCH_NAME = "Switch";
-var [createSwitchContext, createSwitchScope] = createContextScope(SWITCH_NAME);
-var [SwitchProviderImpl, useSwitchContext] = createSwitchContext(SWITCH_NAME);
-function SwitchProvider(props) {
+var CHECKBOX_NAME = "Checkbox";
+var [createCheckboxContext, createCheckboxScope] = createContextScope(CHECKBOX_NAME);
+var [CheckboxProviderImpl, useCheckboxContext] = createCheckboxContext(CHECKBOX_NAME);
+function CheckboxProvider(props) {
   const {
-    __scopeSwitch,
+    __scopeCheckbox,
     checked: checkedProp,
     children,
     defaultChecked,
@@ -24,7 +24,7 @@ function SwitchProvider(props) {
     prop: checkedProp,
     defaultProp: defaultChecked ?? false,
     onChange: onCheckedChange,
-    caller: SWITCH_NAME
+    caller: CHECKBOX_NAME
   });
   const [control, setControl] = reactExports.useState(null);
   const [bubbleInput, setBubbleInput] = reactExports.useState(null);
@@ -36,8 +36,8 @@ function SwitchProvider(props) {
   );
   const context = {
     checked,
-    setChecked,
     disabled,
+    setChecked,
     control,
     setControl,
     name,
@@ -46,20 +46,26 @@ function SwitchProvider(props) {
     userClick,
     onUserClick: setUserClick,
     required,
-    defaultChecked,
+    defaultChecked: isIndeterminate(defaultChecked) ? false : defaultChecked,
     isFormControl,
     bubbleInput,
     setBubbleInput
   };
-  return /* @__PURE__ */ jsxRuntimeExports.jsx(SwitchProviderImpl, { scope: __scopeSwitch, ...context, children: isFunction(internal_do_not_use_render) ? internal_do_not_use_render(context) : children });
+  return /* @__PURE__ */ jsxRuntimeExports.jsx(
+    CheckboxProviderImpl,
+    {
+      scope: __scopeCheckbox,
+      ...context,
+      children: isFunction(internal_do_not_use_render) ? internal_do_not_use_render(context) : children
+    }
+  );
 }
-__name(SwitchProvider, "SwitchProvider");
-var TRIGGER_NAME = "SwitchTrigger";
-var SwitchTrigger = /* @__PURE__ */ reactExports.forwardRef(
-  /* @__PURE__ */ __name(function SwitchTrigger2({ __scopeSwitch, onClick, ...switchProps }, forwardedRef) {
+__name(CheckboxProvider, "CheckboxProvider");
+var TRIGGER_NAME = "CheckboxTrigger";
+var CheckboxTrigger = /* @__PURE__ */ reactExports.forwardRef(
+  /* @__PURE__ */ __name(function CheckboxTrigger2({ __scopeCheckbox, onKeyDown, onClick, ...checkboxProps }, forwardedRef) {
     const {
       control,
-      form,
       value,
       disabled,
       checked,
@@ -69,49 +75,53 @@ var SwitchTrigger = /* @__PURE__ */ reactExports.forwardRef(
       onUserClick,
       isFormControl,
       bubbleInput
-    } = useSwitchContext(TRIGGER_NAME, __scopeSwitch);
+    } = useCheckboxContext(TRIGGER_NAME, __scopeCheckbox);
     const composedRefs = useComposedRefs(forwardedRef, setControl);
     const initialCheckedStateRef = reactExports.useRef(checked);
     reactExports.useEffect(() => {
-      const associatedForm = form ? control?.ownerDocument.getElementById(form) : control?.form;
-      if (associatedForm instanceof HTMLFormElement) {
+      const form = control?.form;
+      if (form) {
         const reset = /* @__PURE__ */ __name(() => setChecked(initialCheckedStateRef.current), "reset");
-        associatedForm.addEventListener("reset", reset);
-        return () => associatedForm.removeEventListener("reset", reset);
+        form.addEventListener("reset", reset);
+        return () => form.removeEventListener("reset", reset);
       }
-    }, [control, form, setChecked]);
+    }, [control, setChecked]);
     return /* @__PURE__ */ jsxRuntimeExports.jsx(
       Primitive.button,
       {
         type: "button",
-        role: "switch",
-        "aria-checked": checked,
+        role: "checkbox",
+        "aria-checked": isIndeterminate(checked) ? "mixed" : checked,
         "aria-required": required,
         "data-state": getState(checked),
         "data-disabled": disabled ? "" : void 0,
         disabled,
         value,
-        ...switchProps,
+        ...checkboxProps,
         ref: composedRefs,
+        onKeyDown: composeEventHandlers(onKeyDown, (event) => {
+          if (event.key === "Enter") event.preventDefault();
+        }),
         onClick: composeEventHandlers(onClick, (event) => {
           const hasConsumerStoppedPropagation = event.isPropagationStopped();
-          onUserClick({ requestedChecked: !checked, hasConsumerStoppedPropagation });
-          setChecked((prevChecked) => !prevChecked);
+          onUserClick({
+            requestedChecked: isIndeterminate(checked) ? true : !checked,
+            hasConsumerStoppedPropagation
+          });
+          setChecked((prevChecked) => isIndeterminate(prevChecked) ? true : !prevChecked);
           if (bubbleInput && isFormControl) {
-            if (!hasConsumerStoppedPropagation) {
-              event.stopPropagation();
-            }
+            if (!hasConsumerStoppedPropagation) event.stopPropagation();
           }
         })
       }
     );
-  }, "SwitchTrigger")
+  }, "CheckboxTrigger")
 );
-var Switch$1 = /* @__PURE__ */ reactExports.forwardRef(
+var Checkbox$1 = /* @__PURE__ */ reactExports.forwardRef(
   // blank line to reduce diff noise
-  /* @__PURE__ */ __name(function Switch2(props, forwardedRef) {
+  /* @__PURE__ */ __name(function Checkbox2(props, forwardedRef) {
     const {
-      __scopeSwitch,
+      __scopeCheckbox,
       name,
       checked,
       defaultChecked,
@@ -120,12 +130,12 @@ var Switch$1 = /* @__PURE__ */ reactExports.forwardRef(
       value,
       onCheckedChange,
       form,
-      ...switchProps
+      ...checkboxProps
     } = props;
     return /* @__PURE__ */ jsxRuntimeExports.jsx(
-      SwitchProvider,
+      CheckboxProvider,
       {
-        __scopeSwitch,
+        __scopeCheckbox,
         checked,
         defaultChecked,
         disabled,
@@ -136,44 +146,52 @@ var Switch$1 = /* @__PURE__ */ reactExports.forwardRef(
         value,
         internal_do_not_use_render: ({ isFormControl }) => /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
           /* @__PURE__ */ jsxRuntimeExports.jsx(
-            SwitchTrigger,
+            CheckboxTrigger,
             {
-              ...switchProps,
+              ...checkboxProps,
               ref: forwardedRef,
-              __scopeSwitch
+              __scopeCheckbox
             }
           ),
           isFormControl && /* @__PURE__ */ jsxRuntimeExports.jsx(
-            SwitchBubbleInput,
+            CheckboxBubbleInput,
             {
-              __scopeSwitch
+              __scopeCheckbox
             }
           )
         ] })
       }
     );
-  }, "Switch")
+  }, "Checkbox")
 );
-var THUMB_NAME = "SwitchThumb";
-var SwitchThumb = /* @__PURE__ */ reactExports.forwardRef(
-  /* @__PURE__ */ __name(function SwitchThumb2(props, forwardedRef) {
-    const { __scopeSwitch, ...thumbProps } = props;
-    const context = useSwitchContext(THUMB_NAME, __scopeSwitch);
+var INDICATOR_NAME = "CheckboxIndicator";
+var CheckboxIndicator = /* @__PURE__ */ reactExports.forwardRef(
+  // blank line to reduce diff noise
+  /* @__PURE__ */ __name(function CheckboxIndicator2(props, forwardedRef) {
+    const { __scopeCheckbox, forceMount, ...indicatorProps } = props;
+    const context = useCheckboxContext(INDICATOR_NAME, __scopeCheckbox);
     return /* @__PURE__ */ jsxRuntimeExports.jsx(
-      Primitive.span,
+      Presence,
       {
-        "data-state": getState(context.checked),
-        "data-disabled": context.disabled ? "" : void 0,
-        ...thumbProps,
-        ref: forwardedRef
+        present: forceMount || isIndeterminate(context.checked) || context.checked === true,
+        children: /* @__PURE__ */ jsxRuntimeExports.jsx(
+          Primitive.span,
+          {
+            "data-state": getState(context.checked),
+            "data-disabled": context.disabled ? "" : void 0,
+            ...indicatorProps,
+            ref: forwardedRef,
+            style: { pointerEvents: "none", ...props.style }
+          }
+        )
       }
     );
-  }, "SwitchThumb")
+  }, "CheckboxIndicator")
 );
-var BUBBLE_INPUT_NAME = "SwitchBubbleInput";
-var SwitchBubbleInput = /* @__PURE__ */ reactExports.forwardRef(
+var BUBBLE_INPUT_NAME = "CheckboxBubbleInput";
+var CheckboxBubbleInput = /* @__PURE__ */ reactExports.forwardRef(
   // blank line to reduce diff noise
-  /* @__PURE__ */ __name(function SwitchBubbleInput2({ __scopeSwitch, onClick, ...props }, forwardedRef) {
+  /* @__PURE__ */ __name(function CheckboxBubbleInput2({ __scopeCheckbox, onClick, ...props }, forwardedRef) {
     const {
       control,
       userClick,
@@ -186,7 +204,7 @@ var SwitchBubbleInput = /* @__PURE__ */ reactExports.forwardRef(
       form,
       bubbleInput,
       setBubbleInput
-    } = useSwitchContext(BUBBLE_INPUT_NAME, __scopeSwitch);
+    } = useCheckboxContext(BUBBLE_INPUT_NAME, __scopeCheckbox);
     const composedRefs = useComposedRefs(forwardedRef, setBubbleInput);
     const controlSize = useSize(control);
     const shouldStopClickPropagationRef = reactExports.useRef(false);
@@ -202,9 +220,7 @@ var SwitchBubbleInput = /* @__PURE__ */ reactExports.forwardRef(
         "checked"
       );
       const setChecked = descriptor.set;
-      if (!setChecked) {
-        return;
-      }
+      if (!setChecked) return;
       const checkedChanged = prevCheckedRef.current !== checked;
       prevCheckedRef.current = checked;
       const isNewUserClick = userClick !== null && userClick !== handledUserClickRef.current;
@@ -212,7 +228,8 @@ var SwitchBubbleInput = /* @__PURE__ */ reactExports.forwardRef(
       if (isNewUserClick) {
         pendingUserClickRef.current = checkedChanged ? null : userClick;
         if (checkedChanged) {
-          setChecked.call(input, checked);
+          input.indeterminate = isIndeterminate(checked);
+          setChecked.call(input, isIndeterminate(checked) ? false : checked);
         }
         input.dispatchEvent(
           new Event("click", { bubbles: !userClick.hasConsumerStoppedPropagation })
@@ -222,7 +239,8 @@ var SwitchBubbleInput = /* @__PURE__ */ reactExports.forwardRef(
         pendingUserClickRef.current = null;
         const isPendingUserChange = pendingUserClick?.requestedChecked === checked;
         shouldStopClickPropagationRef.current = true;
-        setChecked.call(input, checked);
+        input.indeterminate = isIndeterminate(checked);
+        setChecked.call(input, isIndeterminate(checked) ? false : checked);
         input.dispatchEvent(
           new Event("click", {
             bubbles: !(isPendingUserChange && pendingUserClick.hasConsumerStoppedPropagation)
@@ -231,7 +249,7 @@ var SwitchBubbleInput = /* @__PURE__ */ reactExports.forwardRef(
         shouldStopClickPropagationRef.current = false;
       }
     }, [bubbleInput, checked, userClick]);
-    const defaultCheckedRef = reactExports.useRef(checked);
+    const defaultCheckedRef = reactExports.useRef(isIndeterminate(checked) ? false : checked);
     return /* @__PURE__ */ jsxRuntimeExports.jsx(
       Primitive.input,
       {
@@ -265,18 +283,22 @@ var SwitchBubbleInput = /* @__PURE__ */ reactExports.forwardRef(
         }
       }
     );
-  }, "SwitchBubbleInput")
+  }, "CheckboxBubbleInput")
 );
 function isFunction(value) {
   return typeof value === "function";
 }
 __name(isFunction, "isFunction");
+function isIndeterminate(checked) {
+  return checked === "indeterminate";
+}
+__name(isIndeterminate, "isIndeterminate");
 function getState(checked) {
-  return checked ? "checked" : "unchecked";
+  return isIndeterminate(checked) ? "indeterminate" : checked ? "checked" : "unchecked";
 }
 __name(getState, "getState");
 
-const Switch = reactExports.forwardRef(({ className, ...props }, ref) => (jsxRuntimeExports.jsx(Switch$1, { className: cn("peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=unchecked]:bg-input", className), ...props, ref: ref, children: jsxRuntimeExports.jsx(SwitchThumb, { className: cn("pointer-events-none block h-4 w-4 rounded-full bg-background shadow-lg ring-0 transition-transform data-[state=checked]:translate-x-4 data-[state=unchecked]:translate-x-0") }) })));
-Switch.displayName = Switch$1.displayName;
+const Checkbox = reactExports.forwardRef(({ className, ...props }, ref) => (jsxRuntimeExports.jsx(Checkbox$1, { ref: ref, className: cn("peer h-4 w-4 shrink-0 rounded-sm border border-primary shadow focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground", className), ...props, children: jsxRuntimeExports.jsx(CheckboxIndicator, { className: cn("flex items-center justify-center text-current"), children: jsxRuntimeExports.jsx(Check, { className: "h-3.5 w-3.5" }) }) })));
+Checkbox.displayName = Checkbox$1.displayName;
 
-export { Switch as S };
+export { Checkbox as C };

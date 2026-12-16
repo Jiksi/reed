@@ -230,6 +230,18 @@ func TestEditedPinnedReactionFieldsInAPI(t *testing.T) {
 	if err := st.UpdateMessageReaction(ctx, jidA, "m3", jidA, "Klien A", "👍"); err != nil {
 		t.Fatal(err)
 	}
+	if err := st.SaveMessage(ctx, store.MessageRecord{
+		ID:              "m4",
+		ChatJID:         jidA,
+		SenderName:      "Klien A",
+		Timestamp:       editTS + 5,
+		Text:            "pesan forward",
+		MsgType:         "text",
+		IsForwarded:     true,
+		ForwardingScore: 6,
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	h := srv.Handler()
 	rec := httptest.NewRecorder()
@@ -243,10 +255,14 @@ func TestEditedPinnedReactionFieldsInAPI(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	if len(resp.Messages) == 0 || resp.Messages[0].ID != "m3" {
+	if len(resp.Messages) < 2 || resp.Messages[0].ID != "m4" || resp.Messages[1].ID != "m3" {
 		t.Fatalf("unexpected messages order: %+v", resp.Messages)
 	}
-	m3 := resp.Messages[0]
+	m4 := resp.Messages[0]
+	if !m4.Forwarded || m4.ForwardingScore != 6 {
+		t.Fatalf("unexpected REST forwarded metadata: %+v", m4)
+	}
+	m3 := resp.Messages[1]
 	if !m3.Edited || m3.EditedAt == "" || !m3.Pinned || len(m3.Reactions) != 1 || m3.Reactions[0].Emoji != "👍" {
 		t.Fatalf("unexpected REST apiMessage metadata: %+v", m3)
 	}
@@ -262,7 +278,11 @@ func TestEditedPinnedReactionFieldsInAPI(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &adminResp); err != nil {
 		t.Fatal(err)
 	}
-	am3 := adminResp.Messages[0]
+	am4 := adminResp.Messages[0]
+	if !am4.Forwarded || am4.ForwardingScore != 6 {
+		t.Fatalf("unexpected adminMessage forwarded metadata: %+v", am4)
+	}
+	am3 := adminResp.Messages[1]
 	if !am3.Edited || am3.EditedAt != editTS || !am3.Pinned || len(am3.Reactions) != 1 {
 		t.Fatalf("unexpected adminMessage metadata: %+v", am3)
 	}

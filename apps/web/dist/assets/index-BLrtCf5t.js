@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/DashboardPage-TDZtq9TU.js","assets/card-cCJtMO3K.js","assets/dialog-Cuis7Mu4.js","assets/progress-DLhFGGZR.js","assets/download-CNkpAGL4.js","assets/rotate-ccw-QI7-FH3X.js","assets/wifi-CmjWT1vo.js","assets/generateCategoricalChart-CGIuhqYw.js","assets/CartesianGrid-DiB3P8N-.js","assets/circle-x-xnXEgiD6.js","assets/WhitelistPage-y6uDYAHa.js","assets/checkbox-fAmrfQ-B.js","assets/label-CWHD8-69.js","assets/switch-DDzEFBqq.js","assets/tabs-BwSi2PbV.js","assets/users-BztUbGhY.js","assets/search-CMeXTDCf.js","assets/trash-2-DuFRD8ZK.js","assets/ChatsPage-CyaZ5XeI.js","assets/McpPage-PByXSTuy.js","assets/plus-BDRHIsZv.js","assets/ConnectorsPage-CXBPUTua.js","assets/triangle-alert-DeRnoFIt.js","assets/PrivacyPage-C1rCARfX.js","assets/AuditPage-C_XjtwTR.js","assets/BarChart-udqOnIDx.js"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/DashboardPage-CfV8sjkY.js","assets/card-CaO9bg5q.js","assets/dialog-CoOyG1fD.js","assets/progress-shBElHfN.js","assets/download-Dbgu304X.js","assets/rotate-ccw-DrfpxgTM.js","assets/wifi-DwF93-el.js","assets/generateCategoricalChart-aQcVMlIH.js","assets/CartesianGrid-l3DtxPds.js","assets/circle-x-t27yrWkf.js","assets/WhitelistPage-BhKD62rq.js","assets/checkbox-CYZS1M_X.js","assets/label-B9EbWuM5.js","assets/switch-BEVyHYf2.js","assets/tabs-XbpQge0p.js","assets/users-D45nzPDP.js","assets/search-BzaYmL2g.js","assets/trash-2-Dp3csoyK.js","assets/ChatsPage-z9tuoWfm.js","assets/McpPage-fid6S2GY.js","assets/plus-BgE4Ms2T.js","assets/ConnectorsPage-DK4OK2FS.js","assets/triangle-alert--cvKi9j_.js","assets/PrivacyPage-DYOMtU0Q.js","assets/AuditPage-CFhj4v8v.js","assets/BarChart-DqG3u0bp.js"])))=>i.map(i=>d[i]);
 function _mergeNamespaces(n, m) {
   for (var i = 0; i < m.length; i++) {
     const e = m[i];
@@ -28176,6 +28176,8 @@ const translations = {
         "chats.meSender": "Saya",
         "chats.editedBadge": "Diedit",
         "chats.pinnedBadge": "Disematkan",
+        "chats.forwardedBadge": "Diteruskan",
+        "chats.forwardedManyTimesBadge": "Diteruskan berkali-kali",
         "chats.redactedForAi": "Disensor untuk AI",
         "chats.containsRedactedData": "Berisi Data Sensitif",
         "chats.openMedia": "Buka",
@@ -28622,6 +28624,8 @@ const translations = {
         "chats.meSender": "Me",
         "chats.editedBadge": "Edited",
         "chats.pinnedBadge": "Pinned",
+        "chats.forwardedBadge": "Forwarded",
+        "chats.forwardedManyTimesBadge": "Forwarded many times",
         "chats.redactedForAi": "Redacted for AI",
         "chats.containsRedactedData": "Contains Sensitive Data",
         "chats.openMedia": "Open",
@@ -36864,13 +36868,13 @@ function AppShell({ waStatus, paused, activeJobs, onPausedChange, children, }) {
                             : "flex-1 p-3 sm:p-4 md:p-5 max-w-7xl w-full mx-auto min-w-0"), children: children })] })] }));
 }
 
-const DashboardPage = reactExports.lazy(() => __vitePreload(() => import('./DashboardPage-TDZtq9TU.js'),true              ?__vite__mapDeps([0,1,2,3,4,5,6,7,8,9]):void 0).then((m) => ({ default: m.DashboardPage })));
-const WhitelistPage = reactExports.lazy(() => __vitePreload(() => import('./WhitelistPage-y6uDYAHa.js'),true              ?__vite__mapDeps([10,1,11,2,12,3,13,14,15,16,9,4,17]):void 0).then((m) => ({ default: m.WhitelistPage })));
-const ChatsPage = reactExports.lazy(() => __vitePreload(() => import('./ChatsPage-CyaZ5XeI.js'),true              ?__vite__mapDeps([18,15,1,13,16,4]):void 0).then((m) => ({ default: m.ChatsPage })));
-const McpPage = reactExports.lazy(() => __vitePreload(() => import('./McpPage-PByXSTuy.js'),true              ?__vite__mapDeps([19,1,11,2,12,14,20,17]):void 0).then((m) => ({ default: m.McpPage })));
-const ConnectorsPage = reactExports.lazy(() => __vitePreload(() => import('./ConnectorsPage-CXBPUTua.js'),true              ?__vite__mapDeps([21,1,11,12,13,22,9,6]):void 0).then((m) => ({ default: m.ConnectorsPage })));
-const PrivacyPage = reactExports.lazy(() => __vitePreload(() => import('./PrivacyPage-C1rCARfX.js'),true              ?__vite__mapDeps([23,1,2,12,13,20,22,5,17]):void 0).then((m) => ({ default: m.PrivacyPage })));
-const AuditPage = reactExports.lazy(() => __vitePreload(() => import('./AuditPage-C_XjtwTR.js'),true              ?__vite__mapDeps([24,1,7,25,8,16]):void 0).then((m) => ({ default: m.AuditPage })));
+const DashboardPage = reactExports.lazy(() => __vitePreload(() => import('./DashboardPage-CfV8sjkY.js'),true              ?__vite__mapDeps([0,1,2,3,4,5,6,7,8,9]):void 0).then((m) => ({ default: m.DashboardPage })));
+const WhitelistPage = reactExports.lazy(() => __vitePreload(() => import('./WhitelistPage-BhKD62rq.js'),true              ?__vite__mapDeps([10,1,11,2,12,3,13,14,15,16,9,4,17]):void 0).then((m) => ({ default: m.WhitelistPage })));
+const ChatsPage = reactExports.lazy(() => __vitePreload(() => import('./ChatsPage-z9tuoWfm.js'),true              ?__vite__mapDeps([18,15,1,13,16,4]):void 0).then((m) => ({ default: m.ChatsPage })));
+const McpPage = reactExports.lazy(() => __vitePreload(() => import('./McpPage-fid6S2GY.js'),true              ?__vite__mapDeps([19,1,11,2,12,14,20,17]):void 0).then((m) => ({ default: m.McpPage })));
+const ConnectorsPage = reactExports.lazy(() => __vitePreload(() => import('./ConnectorsPage-DK4OK2FS.js'),true              ?__vite__mapDeps([21,1,11,12,13,22,9,6]):void 0).then((m) => ({ default: m.ConnectorsPage })));
+const PrivacyPage = reactExports.lazy(() => __vitePreload(() => import('./PrivacyPage-DYOMtU0Q.js'),true              ?__vite__mapDeps([23,1,2,12,13,20,22,5,17]):void 0).then((m) => ({ default: m.PrivacyPage })));
+const AuditPage = reactExports.lazy(() => __vitePreload(() => import('./AuditPage-CFhj4v8v.js'),true              ?__vite__mapDeps([24,1,7,25,8,16]):void 0).then((m) => ({ default: m.AuditPage })));
 function RouteFallback() {
     return (jsxRuntimeExports.jsx("div", { className: "flex flex-1 items-center justify-center py-16 text-sm text-muted-foreground", children: "\u2026" }));
 }

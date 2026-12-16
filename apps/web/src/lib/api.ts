@@ -135,6 +135,8 @@ export interface AdminMessage {
   edited_at?: number
   pinned?: boolean
   reactions?: MessageReaction[]
+  forwarded?: boolean
+  forwarding_score?: number
 }
 
 export interface AdminSearchResult extends AdminMessage {

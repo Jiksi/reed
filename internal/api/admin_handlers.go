@@ -47,10 +47,12 @@ type adminMessage struct {
 	HasMedia      bool                    `json:"has_media"`
 	MediaStorage  string                  `json:"media_storage,omitempty"`
 	URLs          []string                `json:"urls,omitempty"`
-	Edited        bool                    `json:"edited,omitempty"`
-	EditedAt      int64                   `json:"edited_at,omitempty"`
-	Pinned        bool                    `json:"pinned,omitempty"`
-	Reactions     []store.MessageReaction `json:"reactions,omitempty"`
+	Edited          bool                    `json:"edited,omitempty"`
+	EditedAt        int64                   `json:"edited_at,omitempty"`
+	Pinned          bool                    `json:"pinned,omitempty"`
+	Reactions       []store.MessageReaction `json:"reactions,omitempty"`
+	Forwarded       bool                    `json:"forwarded,omitempty"`
+	ForwardingScore int                     `json:"forwarding_score,omitempty"`
 }
 
 type adminSearchResult struct {
@@ -83,10 +85,12 @@ func (s *Server) toAdminMessage(m store.MessageView) adminMessage {
 		HasMedia:      m.MediaLocalPath != "",
 		MediaStorage:  mediastore.StorageKind(m.MediaLocalPath),
 		URLs:          m.URLs,
-		Edited:        m.IsEdited,
-		EditedAt:      m.EditedAt,
-		Pinned:        m.IsPinned,
-		Reactions:     m.Reactions,
+		Edited:          m.IsEdited,
+		EditedAt:        m.EditedAt,
+		Pinned:          m.IsPinned,
+		Reactions:       m.Reactions,
+		Forwarded:       m.IsForwarded,
+		ForwardingScore: m.ForwardingScore,
 	}
 }
 

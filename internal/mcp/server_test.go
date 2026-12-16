@@ -191,12 +191,14 @@ func TestEmbeddedMCPMetadataFields(t *testing.T) {
 	}
 	now := time.Now().Unix()
 	if err := st.SaveMessage(ctx, store.MessageRecord{
-		ID:        "m1",
-		ChatJID:   jid,
-		SenderJID: jid,
-		Timestamp: now - 30,
-		Text:      "pesan awal",
-		MsgType:   "text",
+		ID:              "m1",
+		ChatJID:         jid,
+		SenderJID:       jid,
+		Timestamp:       now - 30,
+		Text:            "pesan awal",
+		MsgType:         "text",
+		IsForwarded:     true,
+		ForwardingScore: 5,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +240,7 @@ func TestEmbeddedMCPMetadataFields(t *testing.T) {
 		t.Fatalf("got %d messages, want 1", len(payload.Messages))
 	}
 	m := payload.Messages[0]
-	if m["text"] != "pesan sesudah edit" || m["edited"] != true || m["pinned"] != true || m["edited_at"] == nil || m["reactions"] == nil {
+	if m["text"] != "pesan sesudah edit" || m["edited"] != true || m["pinned"] != true || m["edited_at"] == nil || m["reactions"] == nil || m["forwarded"] != true || m["forwarding_score"] != float64(5) {
 		t.Fatalf("unexpected MCP message payload: %+v", m)
 	}
 }

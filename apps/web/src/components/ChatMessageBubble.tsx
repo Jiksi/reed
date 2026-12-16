@@ -4,8 +4,8 @@ import {
   Contact,
   ExternalLink,
   FileText,
+  Forward,
   Image as ImageIcon,
-  Link2,
   ListChecks,
   MapPin,
   Mic,
@@ -31,7 +31,6 @@ export interface ChatMessageBubbleProps {
   aiView: boolean
   isGroup: boolean
   isFirstInGroup: boolean
-  isLastInGroup: boolean
   language: Language
   t: TranslateFn
 }
@@ -151,7 +150,8 @@ export function formatMsgTypeLabel(type: string, t: TranslateFn) {
   }
 }
 
-const TOKEN_RE = /(\[REDACTED-(?:CARD|OTP|SENSITIVE)\]|(?<![A-Za-z0-9_.])@[A-Za-z0-9_.\-\u00C0-\u024F]{2,32})/g
+const TOKEN_RE =
+  /(\[REDACTED-(?:CARD|OTP|SENSITIVE)\]|https?:\/\/(?:(?!\[REDACTED-(?:CARD|OTP|SENSITIVE)\])[^\s<>"'\)\]])+|(?<![A-Za-z0-9_.])@[A-Za-z0-9_.\-\u00C0-\u024F]{2,32})/g
 
 function renderFormattedText(text: string): React.ReactNode {
   const parts = text.split(TOKEN_RE)
@@ -172,6 +172,27 @@ function renderFormattedText(text: string): React.ReactNode {
         </span>
       )
     }
+    if (part.startsWith("http://") || part.startsWith("https://")) {
+      const m = part.match(/[.,;:!?)]+$/)
+      const trailing = m ? m[0] : ""
+      const href = trailing ? part.slice(0, -trailing.length) : part
+      if (href.length > 8) {
+        return (
+          <React.Fragment key={i}>
+            <a
+              href={href}
+              target="_blank"
+              rel="noreferrer"
+              className="text-primary underline decoration-primary/70 underline-offset-2 hover:opacity-80 break-all"
+            >
+              {href}
+            </a>
+            {trailing}
+          </React.Fragment>
+        )
+      }
+      return <React.Fragment key={i}>{part}</React.Fragment>
+    }
     if (part.startsWith("@")) {
       return (
         <span key={i} className="font-medium text-primary">
@@ -189,14 +210,14 @@ export const ChatMessageBubble = memo(function ChatMessageBubble({
   aiView,
   isGroup,
   isFirstInGroup,
-  isLastInGroup,
   language,
   t,
 }: ChatMessageBubbleProps) {
   const displayText = aiView ? m.redacted_text : m.text
   const groupedReactions = groupReactions(m.reactions)
-  const hasUrls = Boolean(m.urls && m.urls.length > 0)
-  const inlineTimestamp = Boolean(displayText) && !hasUrls
+  const inlineTimestamp = Boolean(displayText)
+  const isForwarded = Boolean(m.forwarded || (m.forwarding_score && m.forwarding_score > 0))
+  const isForwardedManyTimes = Boolean(m.forwarding_score && m.forwarding_score >= 5)
 
   const mediaUrl = `/api/admin/media/${encodeURIComponent(m.chat_jid)}/${encodeURIComponent(m.id)}`
   const showSenderHeader = isGroup && !m.from_me && isFirstInGroup
@@ -250,16 +271,8 @@ export const ChatMessageBubble = memo(function ChatMessageBubble({
           className={cn(
             "relative w-fit min-w-[88px] max-w-full rounded-2xl px-3 py-1.5 text-[13.5px] shadow-[0_1px_2px_rgba(0,0,0,0.06)]",
             m.from_me
-              ? cn(
-                  "bg-[hsl(var(--chat-outgoing))] border border-[hsl(var(--chat-outgoing-border))] text-foreground",
-                  isFirstInGroup && "rounded-tr-[4px]",
-                  !isLastInGroup && "rounded-br-[6px]"
-                )
-              : cn(
-                  "bg-card border border-border/70 text-card-foreground",
-                  isFirstInGroup && "rounded-tl-[4px]",
-                  !isLastInGroup && "rounded-bl-[6px]"
-                )
+              ? "rounded-tr-[4px] bg-[hsl(var(--chat-outgoing))] border border-[hsl(var(--chat-outgoing-border))] text-foreground"
+              : "rounded-tl-[4px] bg-card border border-border/70 text-card-foreground"
           )}
         >
           {(showSenderHeader || showTopBadges) && (
@@ -288,6 +301,17 @@ export const ChatMessageBubble = memo(function ChatMessageBubble({
                   )}
                 </div>
               )}
+            </div>
+          )}
+
+          {isForwarded && (
+            <div className="mb-1 flex items-center gap-1 text-[11px] italic text-muted-foreground select-none">
+              <Forward className="h-3 w-3 shrink-0" />
+              <span>
+                {isForwardedManyTimes
+                  ? t("chats.forwardedManyTimesBadge")
+                  : t("chats.forwardedBadge")}
+              </span>
             </div>
           )}
 
@@ -452,23 +476,6 @@ export const ChatMessageBubble = memo(function ChatMessageBubble({
                   <span className="block clear-both h-0" aria-hidden="true" />
                 </>
               )}
-            </div>
-          )}
-
-          {hasUrls && (
-            <div className="flex flex-wrap gap-1.5 pt-1.5">
-              {m.urls!.map((u) => (
-                <a
-                  key={u}
-                  href={u}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded-md border border-border/50 bg-secondary/75 px-2 py-0.5 text-[11px] text-primary hover:underline max-w-full truncate"
-                >
-                  <Link2 className="h-3 w-3 shrink-0" />
-                  <span className="truncate">{u}</span>
-                </a>
-              ))}
             </div>
           )}
 

@@ -1,10 +1,10 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/ChatStatsDialog-BBO3TkRM.js","assets/index-DcAGw5BJ.js","assets/index-l-YfppJ3.css","assets/dialog-Cuis7Mu4.js","assets/generateCategoricalChart-CGIuhqYw.js","assets/BarChart-udqOnIDx.js"])))=>i.map(i=>d[i]);
-import { c as createLucideIcon, r as reactExports, v as reactDomExports, j as jsxRuntimeExports, h as formatUnixDate, M as cn, g as Badge, a2 as formatBytes, R as React, u as useLanguage, a3 as useSearchParams, a4 as getDirectoryWhitelistedCache, a5 as getMessagesCache, i as api, a6 as setCached, t as toast, a7 as setMessagesCache, B as Button, d as ShieldCheck, Y as Input, Z as DropdownMenu, _ as DropdownMenuTrigger, $ as DropdownMenuContent, a1 as DropdownMenuSeparator, a0 as DropdownMenuItem, e as formatRelativeTime, f as formatNumber, a8 as X, a9 as MessageSquareText, aa as __vitePreload } from './index-DcAGw5BJ.js';
-import { E as ExternalLink, H as History, U as Users } from './users-BztUbGhY.js';
-import { C as Card, c as CardContent } from './card-cCJtMO3K.js';
-import { S as Switch } from './switch-DDzEFBqq.js';
-import { S as Search } from './search-CMeXTDCf.js';
-import { D as Download } from './download-CNkpAGL4.js';
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/ChatStatsDialog-BNsHiEg5.js","assets/index-BLrtCf5t.js","assets/index-Cph5P2TQ.css","assets/dialog-CoOyG1fD.js","assets/generateCategoricalChart-aQcVMlIH.js","assets/BarChart-DqG3u0bp.js"])))=>i.map(i=>d[i]);
+import { c as createLucideIcon, r as reactExports, v as reactDomExports, j as jsxRuntimeExports, h as formatUnixDate, M as cn, g as Badge, a2 as formatBytes, R as React, u as useLanguage, a3 as useSearchParams, a4 as getDirectoryWhitelistedCache, a5 as getMessagesCache, i as api, a6 as setCached, t as toast, a7 as setMessagesCache, B as Button, d as ShieldCheck, Y as Input, Z as DropdownMenu, _ as DropdownMenuTrigger, $ as DropdownMenuContent, a1 as DropdownMenuSeparator, a0 as DropdownMenuItem, e as formatRelativeTime, f as formatNumber, a8 as X, a9 as MessageSquareText, aa as __vitePreload } from './index-BLrtCf5t.js';
+import { E as ExternalLink, H as History, U as Users } from './users-D45nzPDP.js';
+import { C as Card, c as CardContent } from './card-CaO9bg5q.js';
+import { S as Switch } from './switch-BEVyHYf2.js';
+import { S as Search } from './search-BzaYmL2g.js';
+import { D as Download } from './download-Dbgu304X.js';
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -130,11 +130,10 @@ const FileText = createLucideIcon("FileText", __iconNode$d);
 
 
 const __iconNode$c = [
-  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", ry: "2", key: "1m3agn" }],
-  ["circle", { cx: "9", cy: "9", r: "2", key: "af1f0g" }],
-  ["path", { d: "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21", key: "1xmnt7" }]
+  ["polyline", { points: "15 17 20 12 15 7", key: "1w3sku" }],
+  ["path", { d: "M4 18v-2a4 4 0 0 1 4-4h12", key: "jmiej9" }]
 ];
-const Image = createLucideIcon("Image", __iconNode$c);
+const Forward = createLucideIcon("Forward", __iconNode$c);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -145,11 +144,11 @@ const Image = createLucideIcon("Image", __iconNode$c);
 
 
 const __iconNode$b = [
-  ["path", { d: "M9 17H7A5 5 0 0 1 7 7h2", key: "8i5ue5" }],
-  ["path", { d: "M15 7h2a5 5 0 1 1 0 10h-2", key: "1b9ql8" }],
-  ["line", { x1: "8", x2: "16", y1: "12", y2: "12", key: "1jonct" }]
+  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", ry: "2", key: "1m3agn" }],
+  ["circle", { cx: "9", cy: "9", r: "2", key: "af1f0g" }],
+  ["path", { d: "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21", key: "1xmnt7" }]
 ];
-const Link2 = createLucideIcon("Link2", __iconNode$b);
+const Image = createLucideIcon("Image", __iconNode$b);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -2808,7 +2807,7 @@ function formatMsgTypeLabel(type, t) {
             return type;
     }
 }
-const TOKEN_RE = /(\[REDACTED-(?:CARD|OTP|SENSITIVE)\]|(?<![A-Za-z0-9_.])@[A-Za-z0-9_.\-\u00C0-\u024F]{2,32})/g;
+const TOKEN_RE = /(\[REDACTED-(?:CARD|OTP|SENSITIVE)\]|https?:\/\/(?:(?!\[REDACTED-(?:CARD|OTP|SENSITIVE)\])[^\s<>"'\)\]])+|(?<![A-Za-z0-9_.])@[A-Za-z0-9_.\-\u00C0-\u024F]{2,32})/g;
 function renderFormattedText(text) {
     const parts = text.split(TOKEN_RE);
     if (parts.length === 1)
@@ -2821,17 +2820,27 @@ function renderFormattedText(text) {
             part === "[REDACTED-SENSITIVE]") {
             return (jsxRuntimeExports.jsx("span", { className: "mx-0.5 inline-flex items-center rounded bg-amber-500/15 px-1 py-0.5 font-mono text-[11px] font-medium text-amber-800 dark:text-amber-200", children: part }, i));
         }
+        if (part.startsWith("http://") || part.startsWith("https://")) {
+            const m = part.match(/[.,;:!?)]+$/);
+            const trailing = m ? m[0] : "";
+            const href = trailing ? part.slice(0, -trailing.length) : part;
+            if (href.length > 8) {
+                return (jsxRuntimeExports.jsxs(React.Fragment, { children: [jsxRuntimeExports.jsx("a", { href: href, target: "_blank", rel: "noreferrer", className: "text-primary underline decoration-primary/70 underline-offset-2 hover:opacity-80 break-all", children: href }), trailing] }, i));
+            }
+            return jsxRuntimeExports.jsx(React.Fragment, { children: part }, i);
+        }
         if (part.startsWith("@")) {
             return (jsxRuntimeExports.jsx("span", { className: "font-medium text-primary", children: part }, i));
         }
         return jsxRuntimeExports.jsx(React.Fragment, { children: part }, i);
     });
 }
-const ChatMessageBubble = reactExports.memo(function ChatMessageBubble({ message: m, replyTarget, aiView, isGroup, isFirstInGroup, isLastInGroup, language, t, }) {
+const ChatMessageBubble = reactExports.memo(function ChatMessageBubble({ message: m, replyTarget, aiView, isGroup, isFirstInGroup, language, t, }) {
     const displayText = aiView ? m.redacted_text : m.text;
     const groupedReactions = groupReactions(m.reactions);
-    const hasUrls = Boolean(m.urls && m.urls.length > 0);
-    const inlineTimestamp = Boolean(displayText) && !hasUrls;
+    const inlineTimestamp = Boolean(displayText);
+    const isForwarded = Boolean(m.forwarded || (m.forwarding_score && m.forwarding_score > 0));
+    const isForwardedManyTimes = Boolean(m.forwarding_score && m.forwarding_score >= 5);
     const mediaUrl = `/api/admin/media/${encodeURIComponent(m.chat_jid)}/${encodeURIComponent(m.id)}`;
     const showSenderHeader = isGroup && !m.from_me && isFirstInGroup;
     const showTopBadges = Boolean(m.pinned || m.is_redacted);
@@ -2845,14 +2854,16 @@ const ChatMessageBubble = reactExports.memo(function ChatMessageBubble({ message
                     ? `${t("chats.editedBadge")} · ${formatUnixDate(m.edited_at, language)}`
                     : t("chats.editedBadge"), className: "inline-flex items-center gap-0.5 italic", children: [jsxRuntimeExports.jsx(Pencil, { className: "h-2.5 w-2.5" }), t("chats.editedBadge")] })), jsxRuntimeExports.jsx("span", { children: formatTimeHM(m.ts, language) })] }));
     return (jsxRuntimeExports.jsx("div", { className: cn("flex w-full", m.from_me ? "justify-end" : "justify-start", isFirstInGroup ? "pt-2.5" : "pt-0.5", groupedReactions.length > 0 && "pb-2.5"), children: jsxRuntimeExports.jsxs("div", { className: cn("flex flex-col max-w-[86%] sm:max-w-[74%] lg:max-w-[66%]", m.from_me ? "items-end" : "items-start"), children: [jsxRuntimeExports.jsxs("div", { className: cn("relative w-fit min-w-[88px] max-w-full rounded-2xl px-3 py-1.5 text-[13.5px] shadow-[0_1px_2px_rgba(0,0,0,0.06)]", m.from_me
-                        ? cn("bg-[hsl(var(--chat-outgoing))] border border-[hsl(var(--chat-outgoing-border))] text-foreground", isFirstInGroup && "rounded-tr-[4px]", !isLastInGroup && "rounded-br-[6px]")
-                        : cn("bg-card border border-border/70 text-card-foreground", isFirstInGroup && "rounded-tl-[4px]", !isLastInGroup && "rounded-bl-[6px]")), children: [(showSenderHeader || showTopBadges) && (jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2 mb-1 text-xs", children: [showSenderHeader ? (jsxRuntimeExports.jsx("span", { className: cn("font-semibold truncate max-w-[240px]", getSenderColorClass(m.sender)), children: m.sender })) : (jsxRuntimeExports.jsx("span", {})), showTopBadges && (jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-1 ml-auto", children: [m.pinned && (jsxRuntimeExports.jsxs(Badge, { variant: "secondary", className: "text-[10px] py-0 px-1.5 gap-0.5", children: [jsxRuntimeExports.jsx(Pin, { className: "h-2.5 w-2.5" }), t("chats.pinnedBadge")] })), m.is_redacted && (jsxRuntimeExports.jsxs(Badge, { variant: "warning", className: "text-[10px] py-0 px-1.5 gap-0.5", children: [jsxRuntimeExports.jsx(ShieldAlert, { className: "h-2.5 w-2.5" }), aiView ? t("chats.redactedForAi") : t("chats.containsRedactedData")] }))] }))] })), m.reply_to_id && (jsxRuntimeExports.jsx("div", { className: "mb-1.5 max-w-full rounded-lg border-l-[3px] border-primary/70 bg-black/[0.045] dark:bg-white/[0.06] px-2.5 py-1.5 text-xs", children: replyTarget ? (jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [jsxRuntimeExports.jsx("div", { className: "font-semibold text-primary truncate", children: replyTarget.from_me ? t("chats.meSender") : replyTarget.sender }), jsxRuntimeExports.jsx("div", { className: "line-clamp-2 text-[11.5px] text-muted-foreground break-words", children: replyPreviewText })] })) : (jsxRuntimeExports.jsx("div", { className: "text-[11.5px] italic text-muted-foreground", children: t("chats.replyToEarlier") })) })), m.has_media && m.type === "image" && (jsxRuntimeExports.jsxs("div", { className: "my-1 space-y-1", children: [jsxRuntimeExports.jsx("img", { src: mediaUrl, alt: m.media_filename || "image", className: "max-h-64 max-w-full rounded-xl border border-border/50 object-contain bg-black/5", loading: "lazy" }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground", children: [jsxRuntimeExports.jsxs("span", { className: "truncate max-w-[200px]", children: [m.media_filename || formatMsgTypeLabel(m.type, t), m.media_size ? ` · ${formatBytes(m.media_size)}` : ""] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5", children: [m.media_storage && (jsxRuntimeExports.jsx(Badge, { variant: "outline", className: "text-[10px] px-1.5 py-0", children: m.media_storage === "crate" ? t("chats.storageCrate") : t("chats.storageLocal") })), jsxRuntimeExports.jsxs("a", { href: mediaUrl, target: "_blank", rel: "noreferrer", className: "inline-flex items-center gap-0.5 font-medium text-primary hover:underline", children: [t("chats.openMedia"), " ", jsxRuntimeExports.jsx(ExternalLink, { className: "h-3 w-3" })] })] })] })] })), m.has_media && m.type === "video" && (jsxRuntimeExports.jsxs("div", { className: "my-1 space-y-1", children: [jsxRuntimeExports.jsx("video", { src: mediaUrl, controls: true, preload: "metadata", className: "max-h-64 w-full max-w-sm rounded-xl border border-border/50 bg-black" }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground", children: [jsxRuntimeExports.jsxs("span", { className: "truncate max-w-[200px]", children: [m.media_filename || formatMsgTypeLabel(m.type, t), m.media_size ? ` · ${formatBytes(m.media_size)}` : ""] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5", children: [m.media_storage && (jsxRuntimeExports.jsx(Badge, { variant: "outline", className: "text-[10px] px-1.5 py-0", children: m.media_storage === "crate" ? t("chats.storageCrate") : t("chats.storageLocal") })), jsxRuntimeExports.jsxs("a", { href: mediaUrl, target: "_blank", rel: "noreferrer", className: "inline-flex items-center gap-0.5 font-medium text-primary hover:underline", children: [t("chats.openMedia"), " ", jsxRuntimeExports.jsx(ExternalLink, { className: "h-3 w-3" })] })] })] })] })), m.has_media && m.type === "audio" && (jsxRuntimeExports.jsxs("div", { className: "my-1 rounded-xl border border-border/60 bg-background/60 dark:bg-black/20 p-2 space-y-1.5", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2 text-xs text-muted-foreground", children: [jsxRuntimeExports.jsx("span", { className: "flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary", children: jsxRuntimeExports.jsx(Mic, { className: "h-3.5 w-3.5" }) }), jsxRuntimeExports.jsx("span", { className: "truncate font-medium text-foreground", children: m.media_filename || formatMsgTypeLabel(m.type, t) }), m.media_size ? jsxRuntimeExports.jsxs("span", { className: "shrink-0 text-[11px]", children: ["(", formatBytes(m.media_size), ")"] }) : null, jsxRuntimeExports.jsxs("div", { className: "ml-auto flex items-center gap-1.5 shrink-0", children: [m.media_storage && (jsxRuntimeExports.jsx(Badge, { variant: "outline", className: "text-[10px] px-1.5 py-0", children: m.media_storage === "crate" ? t("chats.storageCrate") : t("chats.storageLocal") })), jsxRuntimeExports.jsxs("a", { href: mediaUrl, target: "_blank", rel: "noreferrer", className: "inline-flex items-center gap-0.5 text-[11px] font-medium text-primary hover:underline", children: [t("chats.openMedia"), " ", jsxRuntimeExports.jsx(ExternalLink, { className: "h-3 w-3" })] })] })] }), jsxRuntimeExports.jsx("audio", { src: mediaUrl, controls: true, preload: "metadata", className: "w-64 max-w-full h-8" })] })), m.type !== "text" &&
+                        ? "rounded-tr-[4px] bg-[hsl(var(--chat-outgoing))] border border-[hsl(var(--chat-outgoing-border))] text-foreground"
+                        : "rounded-tl-[4px] bg-card border border-border/70 text-card-foreground"), children: [(showSenderHeader || showTopBadges) && (jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2 mb-1 text-xs", children: [showSenderHeader ? (jsxRuntimeExports.jsx("span", { className: cn("font-semibold truncate max-w-[240px]", getSenderColorClass(m.sender)), children: m.sender })) : (jsxRuntimeExports.jsx("span", {})), showTopBadges && (jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-1 ml-auto", children: [m.pinned && (jsxRuntimeExports.jsxs(Badge, { variant: "secondary", className: "text-[10px] py-0 px-1.5 gap-0.5", children: [jsxRuntimeExports.jsx(Pin, { className: "h-2.5 w-2.5" }), t("chats.pinnedBadge")] })), m.is_redacted && (jsxRuntimeExports.jsxs(Badge, { variant: "warning", className: "text-[10px] py-0 px-1.5 gap-0.5", children: [jsxRuntimeExports.jsx(ShieldAlert, { className: "h-2.5 w-2.5" }), aiView ? t("chats.redactedForAi") : t("chats.containsRedactedData")] }))] }))] })), isForwarded && (jsxRuntimeExports.jsxs("div", { className: "mb-1 flex items-center gap-1 text-[11px] italic text-muted-foreground select-none", children: [jsxRuntimeExports.jsx(Forward, { className: "h-3 w-3 shrink-0" }), jsxRuntimeExports.jsx("span", { children: isForwardedManyTimes
+                                        ? t("chats.forwardedManyTimesBadge")
+                                        : t("chats.forwardedBadge") })] })), m.reply_to_id && (jsxRuntimeExports.jsx("div", { className: "mb-1.5 max-w-full rounded-lg border-l-[3px] border-primary/70 bg-black/[0.045] dark:bg-white/[0.06] px-2.5 py-1.5 text-xs", children: replyTarget ? (jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [jsxRuntimeExports.jsx("div", { className: "font-semibold text-primary truncate", children: replyTarget.from_me ? t("chats.meSender") : replyTarget.sender }), jsxRuntimeExports.jsx("div", { className: "line-clamp-2 text-[11.5px] text-muted-foreground break-words", children: replyPreviewText })] })) : (jsxRuntimeExports.jsx("div", { className: "text-[11.5px] italic text-muted-foreground", children: t("chats.replyToEarlier") })) })), m.has_media && m.type === "image" && (jsxRuntimeExports.jsxs("div", { className: "my-1 space-y-1", children: [jsxRuntimeExports.jsx("img", { src: mediaUrl, alt: m.media_filename || "image", className: "max-h-64 max-w-full rounded-xl border border-border/50 object-contain bg-black/5", loading: "lazy" }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground", children: [jsxRuntimeExports.jsxs("span", { className: "truncate max-w-[200px]", children: [m.media_filename || formatMsgTypeLabel(m.type, t), m.media_size ? ` · ${formatBytes(m.media_size)}` : ""] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5", children: [m.media_storage && (jsxRuntimeExports.jsx(Badge, { variant: "outline", className: "text-[10px] px-1.5 py-0", children: m.media_storage === "crate" ? t("chats.storageCrate") : t("chats.storageLocal") })), jsxRuntimeExports.jsxs("a", { href: mediaUrl, target: "_blank", rel: "noreferrer", className: "inline-flex items-center gap-0.5 font-medium text-primary hover:underline", children: [t("chats.openMedia"), " ", jsxRuntimeExports.jsx(ExternalLink, { className: "h-3 w-3" })] })] })] })] })), m.has_media && m.type === "video" && (jsxRuntimeExports.jsxs("div", { className: "my-1 space-y-1", children: [jsxRuntimeExports.jsx("video", { src: mediaUrl, controls: true, preload: "metadata", className: "max-h-64 w-full max-w-sm rounded-xl border border-border/50 bg-black" }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground", children: [jsxRuntimeExports.jsxs("span", { className: "truncate max-w-[200px]", children: [m.media_filename || formatMsgTypeLabel(m.type, t), m.media_size ? ` · ${formatBytes(m.media_size)}` : ""] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5", children: [m.media_storage && (jsxRuntimeExports.jsx(Badge, { variant: "outline", className: "text-[10px] px-1.5 py-0", children: m.media_storage === "crate" ? t("chats.storageCrate") : t("chats.storageLocal") })), jsxRuntimeExports.jsxs("a", { href: mediaUrl, target: "_blank", rel: "noreferrer", className: "inline-flex items-center gap-0.5 font-medium text-primary hover:underline", children: [t("chats.openMedia"), " ", jsxRuntimeExports.jsx(ExternalLink, { className: "h-3 w-3" })] })] })] })] })), m.has_media && m.type === "audio" && (jsxRuntimeExports.jsxs("div", { className: "my-1 rounded-xl border border-border/60 bg-background/60 dark:bg-black/20 p-2 space-y-1.5", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2 text-xs text-muted-foreground", children: [jsxRuntimeExports.jsx("span", { className: "flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary", children: jsxRuntimeExports.jsx(Mic, { className: "h-3.5 w-3.5" }) }), jsxRuntimeExports.jsx("span", { className: "truncate font-medium text-foreground", children: m.media_filename || formatMsgTypeLabel(m.type, t) }), m.media_size ? jsxRuntimeExports.jsxs("span", { className: "shrink-0 text-[11px]", children: ["(", formatBytes(m.media_size), ")"] }) : null, jsxRuntimeExports.jsxs("div", { className: "ml-auto flex items-center gap-1.5 shrink-0", children: [m.media_storage && (jsxRuntimeExports.jsx(Badge, { variant: "outline", className: "text-[10px] px-1.5 py-0", children: m.media_storage === "crate" ? t("chats.storageCrate") : t("chats.storageLocal") })), jsxRuntimeExports.jsxs("a", { href: mediaUrl, target: "_blank", rel: "noreferrer", className: "inline-flex items-center gap-0.5 text-[11px] font-medium text-primary hover:underline", children: [t("chats.openMedia"), " ", jsxRuntimeExports.jsx(ExternalLink, { className: "h-3 w-3" })] })] })] }), jsxRuntimeExports.jsx("audio", { src: mediaUrl, controls: true, preload: "metadata", className: "w-64 max-w-full h-8" })] })), m.type !== "text" &&
                             !(m.has_media && (m.type === "image" || m.type === "video" || m.type === "audio")) && (jsxRuntimeExports.jsxs("div", { className: "my-1 flex items-center gap-2.5 rounded-xl border border-border/60 bg-background/60 dark:bg-black/20 px-2.5 py-2 text-xs", children: [jsxRuntimeExports.jsx("span", { className: "flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary", children: renderTypeIcon(m.type, "h-4 w-4") }), jsxRuntimeExports.jsxs("div", { className: "min-w-0 flex-1", children: [jsxRuntimeExports.jsx("div", { className: "font-medium text-foreground truncate", children: m.media_filename || formatMsgTypeLabel(m.type, t) }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground", children: [jsxRuntimeExports.jsx("span", { className: "uppercase", children: formatMsgTypeLabel(m.type, t) }), m.media_size ? jsxRuntimeExports.jsxs("span", { children: ["\u00B7 ", formatBytes(m.media_size)] }) : null] })] }), m.has_media && (jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5 shrink-0", children: [m.media_storage && (jsxRuntimeExports.jsx(Badge, { variant: "outline", className: "text-[10px] px-1.5 py-0", children: m.media_storage === "crate"
                                                 ? t("chats.storageCrate")
-                                                : t("chats.storageLocal") })), jsxRuntimeExports.jsxs("a", { href: mediaUrl, target: "_blank", rel: "noreferrer", className: "inline-flex items-center gap-0.5 font-medium text-primary hover:underline", children: [t("chats.openMedia"), " ", jsxRuntimeExports.jsx(ExternalLink, { className: "h-3 w-3" })] })] }))] })), displayText && (jsxRuntimeExports.jsxs("div", { className: "whitespace-pre-wrap [overflow-wrap:anywhere] leading-[1.42]", children: [renderFormattedText(displayText), inlineTimestamp && (jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [jsxRuntimeExports.jsx("span", { className: "float-right ml-3 mt-1.5 inline-flex items-center", children: timestampMeta }), jsxRuntimeExports.jsx("span", { className: "block clear-both h-0", "aria-hidden": "true" })] }))] })), hasUrls && (jsxRuntimeExports.jsx("div", { className: "flex flex-wrap gap-1.5 pt-1.5", children: m.urls.map((u) => (jsxRuntimeExports.jsxs("a", { href: u, target: "_blank", rel: "noreferrer", className: "inline-flex items-center gap-1 rounded-md border border-border/50 bg-secondary/75 px-2 py-0.5 text-[11px] text-primary hover:underline max-w-full truncate", children: [jsxRuntimeExports.jsx(Link2, { className: "h-3 w-3 shrink-0" }), jsxRuntimeExports.jsx("span", { className: "truncate", children: u })] }, u))) })), !inlineTimestamp && (jsxRuntimeExports.jsx("div", { className: "mt-1 flex justify-end", children: timestampMeta }))] }), groupedReactions.length > 0 && (jsxRuntimeExports.jsx("div", { className: cn("relative z-10 -mt-2 flex flex-wrap gap-1", m.from_me ? "mr-2 justify-end" : "ml-2 justify-start"), children: groupedReactions.map((gr) => (jsxRuntimeExports.jsxs("span", { title: gr.senders, className: "inline-flex items-center gap-1 rounded-full border border-border/80 bg-card px-1.5 py-0.5 text-[11px] shadow-sm", children: [jsxRuntimeExports.jsx("span", { children: gr.emoji }), gr.count > 1 && (jsxRuntimeExports.jsx("span", { className: "text-[10px] font-medium text-muted-foreground", children: gr.count }))] }, gr.emoji))) }))] }) }));
+                                                : t("chats.storageLocal") })), jsxRuntimeExports.jsxs("a", { href: mediaUrl, target: "_blank", rel: "noreferrer", className: "inline-flex items-center gap-0.5 font-medium text-primary hover:underline", children: [t("chats.openMedia"), " ", jsxRuntimeExports.jsx(ExternalLink, { className: "h-3 w-3" })] })] }))] })), displayText && (jsxRuntimeExports.jsxs("div", { className: "whitespace-pre-wrap [overflow-wrap:anywhere] leading-[1.42]", children: [renderFormattedText(displayText), inlineTimestamp && (jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [jsxRuntimeExports.jsx("span", { className: "float-right ml-3 mt-1.5 inline-flex items-center", children: timestampMeta }), jsxRuntimeExports.jsx("span", { className: "block clear-both h-0", "aria-hidden": "true" })] }))] })), !inlineTimestamp && (jsxRuntimeExports.jsx("div", { className: "mt-1 flex justify-end", children: timestampMeta }))] }), groupedReactions.length > 0 && (jsxRuntimeExports.jsx("div", { className: cn("relative z-10 -mt-2 flex flex-wrap gap-1", m.from_me ? "mr-2 justify-end" : "ml-2 justify-start"), children: groupedReactions.map((gr) => (jsxRuntimeExports.jsxs("span", { title: gr.senders, className: "inline-flex items-center gap-1 rounded-full border border-border/80 bg-card px-1.5 py-0.5 text-[11px] shadow-sm", children: [jsxRuntimeExports.jsx("span", { children: gr.emoji }), gr.count > 1 && (jsxRuntimeExports.jsx("span", { className: "text-[10px] font-medium text-muted-foreground", children: gr.count }))] }, gr.emoji))) }))] }) }));
 });
 
-const ChatStatsDialog = reactExports.lazy(() => __vitePreload(() => import('./ChatStatsDialog-BBO3TkRM.js'),true              ?__vite__mapDeps([0,1,2,3,4,5]):void 0).then((m) => ({ default: m.ChatStatsDialog })));
+const ChatStatsDialog = reactExports.lazy(() => __vitePreload(() => import('./ChatStatsDialog-BNsHiEg5.js'),true              ?__vite__mapDeps([0,1,2,3,4,5]):void 0).then((m) => ({ default: m.ChatStatsDialog })));
 function getInitials(label) {
     const clean = label.trim();
     if (!clean)
@@ -2983,10 +2994,8 @@ function ChatsPage({ waStatus, eventTick = 0 }) {
         for (let i = 0; i < messages.length; i++) {
             const m = messages[i];
             const prev = i > 0 ? messages[i - 1] : null;
-            const next = i < messages.length - 1 ? messages[i + 1] : null;
             const dayKey = formatDayKey(m.ts);
             const prevDayKey = prev ? formatDayKey(prev.ts) : null;
-            const nextDayKey = next ? formatDayKey(next.ts) : null;
             if (!prev || dayKey !== prevDayKey) {
                 items.push({
                     kind: "day",
@@ -2999,17 +3008,11 @@ function ChatsPage({ waStatus, eventTick = 0 }) {
                 prev.from_me === m.from_me &&
                 (m.from_me || prev.sender === m.sender) &&
                 m.ts - prev.ts <= 300;
-            const sameAsNext = Boolean(next) &&
-                dayKey === nextDayKey &&
-                next.from_me === m.from_me &&
-                (m.from_me || next.sender === m.sender) &&
-                next.ts - m.ts <= 300;
             items.push({
                 kind: "message",
                 key: `msg:${m.id}`,
                 msg: m,
                 isFirstInGroup: !sameAsPrev,
-                isLastInGroup: !sameAsNext,
             });
         }
         return items;
@@ -3045,14 +3048,14 @@ function ChatsPage({ waStatus, eventTick = 0 }) {
             let h = 44 + lineEst * 20;
             if (item.isFirstInGroup)
                 h += 16;
+            if (m.forwarded || (m.forwarding_score && m.forwarding_score > 0))
+                h += 20;
             if (m.reply_to_id)
                 h += 44;
             if (m.has_media && (m.type === "image" || m.type === "video"))
                 h += 230;
             else if (m.type !== "text")
                 h += 52;
-            if (m.urls && m.urls.length > 0)
-                h += 28;
             if (m.reactions && m.reactions.length > 0)
                 h += 24;
             return h;
@@ -3332,7 +3335,9 @@ function ChatsPage({ waStatus, eventTick = 0 }) {
                                     left: 0,
                                     width: "100%",
                                     transform: `translateY(${virtualRow.start}px)`,
-                                }, children: jsxRuntimeExports.jsx(Card, { children: jsxRuntimeExports.jsxs(CardContent, { className: "p-3 sm:p-3.5 space-y-1.5", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2 text-xs", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-1.5", children: [jsxRuntimeExports.jsx(Badge, { variant: "outline", children: hit.chat }), jsxRuntimeExports.jsx("span", { className: "font-semibold", children: hit.from_me ? t("chats.meSender") : hit.sender }), hit.pinned && (jsxRuntimeExports.jsxs(Badge, { variant: "secondary", className: "gap-1", children: [jsxRuntimeExports.jsx(Pin, { className: "h-2.5 w-2.5" }), t("chats.pinnedBadge")] })), hit.edited && (jsxRuntimeExports.jsxs(Badge, { variant: "outline", className: "gap-1", children: [jsxRuntimeExports.jsx(Pencil, { className: "h-2.5 w-2.5" }), t("chats.editedBadge")] })), hit.is_redacted && (jsxRuntimeExports.jsx(Badge, { variant: "warning", children: t("chats.redactedLabel") }))] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-3 text-muted-foreground", children: [jsxRuntimeExports.jsx("span", { children: formatUnixDate(hit.ts, language) }), jsxRuntimeExports.jsx(Button, { variant: "link", size: "sm", className: "h-auto p-0 text-xs", onClick: () => handleSelectChat(hit.chat), children: t("chats.openChatBtn") })] })] }), jsxRuntimeExports.jsx("p", { className: "text-sm whitespace-pre-wrap break-words", children: aiView ? hit.redacted_text : hit.text })] }) }) }, virtualRow.key));
+                                }, children: jsxRuntimeExports.jsx(Card, { children: jsxRuntimeExports.jsxs(CardContent, { className: "p-3 sm:p-3.5 space-y-1.5", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2 text-xs", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-1.5", children: [jsxRuntimeExports.jsx(Badge, { variant: "outline", children: hit.chat }), jsxRuntimeExports.jsx("span", { className: "font-semibold", children: hit.from_me ? t("chats.meSender") : hit.sender }), hit.pinned && (jsxRuntimeExports.jsxs(Badge, { variant: "secondary", className: "gap-1", children: [jsxRuntimeExports.jsx(Pin, { className: "h-2.5 w-2.5" }), t("chats.pinnedBadge")] })), (hit.forwarded || (hit.forwarding_score && hit.forwarding_score > 0)) && (jsxRuntimeExports.jsxs(Badge, { variant: "outline", className: "gap-1", children: [jsxRuntimeExports.jsx(Forward, { className: "h-2.5 w-2.5" }), (hit.forwarding_score ?? 0) >= 5
+                                                                        ? t("chats.forwardedManyTimesBadge")
+                                                                        : t("chats.forwardedBadge")] })), hit.edited && (jsxRuntimeExports.jsxs(Badge, { variant: "outline", className: "gap-1", children: [jsxRuntimeExports.jsx(Pencil, { className: "h-2.5 w-2.5" }), t("chats.editedBadge")] })), hit.is_redacted && (jsxRuntimeExports.jsx(Badge, { variant: "warning", children: t("chats.redactedLabel") }))] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-3 text-muted-foreground", children: [jsxRuntimeExports.jsx("span", { children: formatUnixDate(hit.ts, language) }), jsxRuntimeExports.jsx(Button, { variant: "link", size: "sm", className: "h-auto p-0 text-xs", onClick: () => handleSelectChat(hit.chat), children: t("chats.openChatBtn") })] })] }), jsxRuntimeExports.jsx("p", { className: "text-sm whitespace-pre-wrap break-words", children: aiView ? hit.redacted_text : hit.text })] }) }) }, virtualRow.key));
                         }) })) })] }));
     }
     return (jsxRuntimeExports.jsxs("div", { className: "flex-1 min-h-0 flex w-full bg-card lg:rounded-xl lg:border lg:overflow-hidden", children: [jsxRuntimeExports.jsxs("div", { className: cn("w-full lg:w-[330px] xl:w-[360px] lg:border-r flex flex-col min-h-0 bg-card", mobileShowChat ? "hidden lg:flex" : "flex"), children: [jsxRuntimeExports.jsxs("div", { className: "px-3 py-2 border-b flex items-center gap-1.5 shrink-0", children: [jsxRuntimeExports.jsxs("div", { className: "relative flex-1 min-w-0", children: [jsxRuntimeExports.jsx(Search, { className: "absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" }), jsxRuntimeExports.jsx(Input, { placeholder: t("chats.filterWhitelistedPlaceholder"), value: chatFilter, onChange: (e) => setChatFilter(e.target.value), className: "h-9 rounded-full bg-muted/60 border-0 pl-9 pr-3 text-sm focus-visible:ring-1" })] }), jsxRuntimeExports.jsx(Button, { variant: "ghost", size: "icon", className: "h-9 w-9 shrink-0 rounded-full", title: t("chats.tabSearch"), onClick: () => setMode("search"), children: jsxRuntimeExports.jsx(Search, { className: "h-4 w-4" }) }), jsxRuntimeExports.jsxs(DropdownMenu, { children: [jsxRuntimeExports.jsx(DropdownMenuTrigger, { asChild: true, children: jsxRuntimeExports.jsx(Button, { variant: "ghost", size: "icon", className: "h-9 w-9 shrink-0 rounded-full", title: t("chats.moreActions"), children: jsxRuntimeExports.jsx(EllipsisVertical, { className: "h-4 w-4" }) }) }), jsxRuntimeExports.jsxs(DropdownMenuContent, { align: "end", className: "w-56", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-2 px-2 py-1.5 text-xs cursor-pointer", onClick: (e) => {
@@ -3381,7 +3386,7 @@ function ChatsPage({ waStatus, eventTick = 0 }) {
                                                     ? t("chats.loadingOlder")
                                                     : t("chats.loadOlderMessages") }) })) : item.kind === "day" ? (jsxRuntimeExports.jsx("div", { className: "flex justify-center py-2", children: jsxRuntimeExports.jsx("span", { className: "rounded-full border bg-card/90 px-3 py-0.5 text-[11px] font-medium text-muted-foreground shadow-sm", children: item.label }) })) : (jsxRuntimeExports.jsx(ChatMessageBubble, { message: item.msg, replyTarget: item.msg.reply_to_id
                                                 ? messageById.get(item.msg.reply_to_id)
-                                                : undefined, aiView: aiView, isGroup: Boolean(currentChatEntry?.is_group), isFirstInGroup: item.isFirstInGroup, isLastInGroup: item.isLastInGroup, language: language, t: t })) }, virtualRow.key));
+                                                : undefined, aiView: aiView, isGroup: Boolean(currentChatEntry?.is_group), isFirstInGroup: item.isFirstInGroup, language: language, t: t })) }, virtualRow.key));
                                 }) })) })] })) : (jsxRuntimeExports.jsxs("div", { className: "flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground", children: [jsxRuntimeExports.jsx(MessageSquareText, { className: "h-8 w-8 opacity-40" }), jsxRuntimeExports.jsx("span", { children: t("chats.selectChatPrompt") })] })) }), statsOpen && (jsxRuntimeExports.jsx(reactExports.Suspense, { fallback: null, children: jsxRuntimeExports.jsx(ChatStatsDialog, { open: statsOpen, onOpenChange: setStatsOpen, selectedChat: selectedChat, loading: loadingStats, stats: chatStats }) }))] }));
 }
 

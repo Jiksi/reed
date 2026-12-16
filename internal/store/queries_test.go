@@ -198,6 +198,56 @@ func TestMessageEditPinAndReactions(t *testing.T) {
 	}
 }
 
+func TestMessageForwardedRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("Open(:memory:) failed: %v", err)
+	}
+	defer st.Close()
+
+	jid := "628111111111@s.whatsapp.net"
+	if err := st.SyncConfig(ctx, []privacy.ChatEntry{{JID: jid, Label: "Klien A"}}, 90); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Unix()
+	if err := st.SaveMessage(ctx, MessageRecord{
+		ID:              "mfwd",
+		ChatJID:         jid,
+		SenderJID:       jid,
+		Timestamp:       now - 10,
+		Text:            "pesan diteruskan berkali-kali",
+		MsgType:         "text",
+		IsForwarded:     true,
+		ForwardingScore: 7,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	msgs, err := st.GetMessages(ctx, GetMessagesOptions{Chat: "Klien A", Limit: 10})
+	if err != nil || len(msgs) != 1 {
+		t.Fatalf("GetMessages = %+v, err=%v", msgs, err)
+	}
+	if !msgs[0].IsForwarded || msgs[0].ForwardingScore != 7 {
+		t.Fatalf("GetMessages forward mismatch: %+v", msgs[0])
+	}
+
+	hits, err := st.Search(ctx, SearchOptions{Query: "diteruskan", Chat: "Klien A"})
+	if err != nil || len(hits) != 1 || !hits[0].IsForwarded || hits[0].ForwardingScore != 7 {
+		t.Fatalf("Search forward mismatch: %+v (err=%v)", hits, err)
+	}
+
+	ctxMsgs, err := st.GetContext(ctx, GetContextOptions{Chat: "Klien A", MessageID: "mfwd", Before: 1, After: 1})
+	if err != nil || len(ctxMsgs) != 1 || !ctxMsgs[0].IsForwarded || ctxMsgs[0].ForwardingScore != 7 {
+		t.Fatalf("GetContext forward mismatch: %+v (err=%v)", ctxMsgs, err)
+	}
+
+	expMsgs, _, err := st.ExportMessages(ctx, "Klien A", nil, nil)
+	if err != nil || len(expMsgs) != 1 || !expMsgs[0].IsForwarded || expMsgs[0].ForwardingScore != 7 {
+		t.Fatalf("ExportMessages forward mismatch: %+v (err=%v)", expMsgs, err)
+	}
+}
+
 func BenchmarkSearch500k(b *testing.B) {
 	ctx := context.Background()
 	dbPath := filepath.Join(b.TempDir(), "bench.db")

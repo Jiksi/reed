@@ -411,3 +411,119 @@ func TestHandleMessageEditsPinsAndReactions(t *testing.T) {
 		t.Fatalf("unexpected MSG-HIST-EDIT record: %+v", histMsg)
 	}
 }
+
+func TestHandleMessageForwarded(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer st.Close()
+
+	chatStr := "628111111111@s.whatsapp.net"
+	if err := st.SyncConfig(ctx, []privacy.ChatEntry{{JID: chatStr, Label: "Budi"}}, 90); err != nil {
+		t.Fatal(err)
+	}
+	chatJID, _ := types.ParseJID(chatStr)
+	senderJID, _ := types.ParseJID(chatStr)
+	baseTS := time.Now().Add(-5 * time.Minute)
+
+	// 1. Normal non-forwarded message
+	if !handleMessage(ctx, nil, st, nil, chatStr, &events.Message{
+		Info: types.MessageInfo{
+			MessageSource: types.MessageSource{Chat: chatJID, Sender: senderJID},
+			ID:            "NORM-1",
+			Timestamp:     baseTS,
+			PushName:      "Budi",
+		},
+		Message: &waE2E.Message{Conversation: proto.String("pesan biasa")},
+	}, "Budi", nil) {
+		t.Fatal("expected NORM-1 to insert")
+	}
+
+	// 2. Forwarded ExtendedTextMessage (score 1)
+	if !handleMessage(ctx, nil, st, nil, chatStr, &events.Message{
+		Info: types.MessageInfo{
+			MessageSource: types.MessageSource{Chat: chatJID, Sender: senderJID},
+			ID:            "FWD-1",
+			Timestamp:     baseTS.Add(10 * time.Second),
+			PushName:      "Budi",
+		},
+		Message: &waE2E.Message{
+			ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+				Text: proto.String("info diteruskan"),
+				ContextInfo: &waE2E.ContextInfo{
+					IsForwarded:     proto.Bool(true),
+					ForwardingScore: proto.Uint32(1),
+				},
+			},
+		},
+	}, "Budi", nil) {
+		t.Fatal("expected FWD-1 to insert")
+	}
+
+	// 3. Frequently forwarded image (score 5, IsForwarded omitted)
+	if !handleMessage(ctx, nil, st, nil, chatStr, &events.Message{
+		Info: types.MessageInfo{
+			MessageSource: types.MessageSource{Chat: chatJID, Sender: senderJID},
+			ID:            "FWD-MANY",
+			Timestamp:     baseTS.Add(20 * time.Second),
+			PushName:      "Budi",
+		},
+		Message: &waE2E.Message{
+			ImageMessage: &waE2E.ImageMessage{
+				Caption:  proto.String("broadcast ramai"),
+				Mimetype: proto.String("image/jpeg"),
+				ContextInfo: &waE2E.ContextInfo{
+					ForwardingScore: proto.Uint32(5),
+				},
+			},
+		},
+	}, "Budi", nil) {
+		t.Fatal("expected FWD-MANY to insert")
+	}
+
+	// 4. BotForwardedMessage wrapper
+	if !handleMessage(ctx, nil, st, nil, chatStr, &events.Message{
+		Info: types.MessageInfo{
+			MessageSource: types.MessageSource{Chat: chatJID, Sender: senderJID},
+			ID:            "FWD-BOT",
+			Timestamp:     baseTS.Add(30 * time.Second),
+			PushName:      "Budi",
+		},
+		Message: &waE2E.Message{
+			BotForwardedMessage: &waE2E.FutureProofMessage{
+				Message: &waE2E.Message{
+					Conversation: proto.String("dari bot"),
+				},
+			},
+		},
+	}, "Budi", nil) {
+		t.Fatal("expected FWD-BOT to insert")
+	}
+
+	msgs, err := st.GetMessages(ctx, store.GetMessagesOptions{Chat: "Budi", Limit: 10})
+	if err != nil {
+		t.Fatalf("GetMessages: %v", err)
+	}
+	if len(msgs) != 4 {
+		t.Fatalf("got %d messages, want 4", len(msgs))
+	}
+	byID := make(map[string]store.MessageView, len(msgs))
+	for _, m := range msgs {
+		byID[m.ID] = m
+	}
+
+	if byID["NORM-1"].IsForwarded || byID["NORM-1"].ForwardingScore != 0 {
+		t.Fatalf("NORM-1 should not be forwarded: %+v", byID["NORM-1"])
+	}
+	if !byID["FWD-1"].IsForwarded || byID["FWD-1"].ForwardingScore != 1 {
+		t.Fatalf("FWD-1 unexpected forward state: %+v", byID["FWD-1"])
+	}
+	if !byID["FWD-MANY"].IsForwarded || byID["FWD-MANY"].ForwardingScore != 5 {
+		t.Fatalf("FWD-MANY unexpected forward state: %+v", byID["FWD-MANY"])
+	}
+	if !byID["FWD-BOT"].IsForwarded {
+		t.Fatalf("FWD-BOT expected IsForwarded=true: %+v", byID["FWD-BOT"])
+	}
+}

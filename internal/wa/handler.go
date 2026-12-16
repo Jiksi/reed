@@ -420,6 +420,7 @@ func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *s
 		if newType == "other" && strings.TrimSpace(newText) == "" {
 			return false
 		}
+		isForwarded, forwardingScore := extractForwardInfo(editedBody)
 		newText = resolveMentions(ctx, svc, st, newText, editedMentions)
 		urlsJSON := ExtractURLsJSON(newText)
 		if editTS <= 0 {
@@ -444,22 +445,24 @@ func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *s
 			msgTS = editTS
 		}
 		rec := store.MessageRecord{
-			ID:            targetID,
-			ChatJID:       canonicalChat,
-			SenderJID:     v.Info.Sender.ToNonAD().String(),
-			SenderName:    resolveSenderName(),
-			Timestamp:     msgTS,
-			Text:          newText,
-			MsgType:       newType,
-			ReplyToID:     replyToID,
-			IsFromMe:      v.Info.IsFromMe,
-			IsGroup:       v.Info.IsGroup,
-			ChatName:      chatName,
-			MediaFilename: mediaFilename,
-			MediaMimetype: mediaMime,
-			MediaSize:     mediaSize,
-			URLs:          urlsJSON,
-			EditedAt:      editTS,
+			ID:              targetID,
+			ChatJID:         canonicalChat,
+			SenderJID:       v.Info.Sender.ToNonAD().String(),
+			SenderName:      resolveSenderName(),
+			Timestamp:       msgTS,
+			Text:            newText,
+			MsgType:         newType,
+			ReplyToID:       replyToID,
+			IsFromMe:        v.Info.IsFromMe,
+			IsGroup:         v.Info.IsGroup,
+			ChatName:        chatName,
+			MediaFilename:   mediaFilename,
+			MediaMimetype:   mediaMime,
+			MediaSize:       mediaSize,
+			URLs:            urlsJSON,
+			EditedAt:        editTS,
+			IsForwarded:     isForwarded,
+			ForwardingScore: forwardingScore,
 		}
 		inserted, saveErr := st.SaveMessageCounted(ctx, rec)
 		if saveErr != nil {
@@ -569,6 +572,7 @@ func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *s
 		return inserted
 	}
 
+	isForwarded, forwardingScore := extractForwardInfo(v.Message)
 	var fallbackReplyID string
 	if encComment := msg.GetEncCommentMessage(); encComment != nil {
 		if svc == nil || svc.Client == nil {
@@ -585,6 +589,11 @@ func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *s
 			return false
 		}
 		fallbackReplyID = encComment.GetTargetMessageKey().GetID()
+		decFwd, decScore := extractForwardInfo(msg)
+		isForwarded = isForwarded || decFwd
+		if decScore > forwardingScore {
+			forwardingScore = decScore
+		}
 	}
 
 	if msg.GetKeepInChatMessage() != nil ||
@@ -704,25 +713,27 @@ func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *s
 	}
 
 	rec := store.MessageRecord{
-		ID:             v.Info.ID,
-		ChatJID:        canonicalChat,
-		SenderJID:      v.Info.Sender.ToNonAD().String(),
-		SenderName:     resolveSenderName(),
-		Timestamp:      v.Info.Timestamp.Unix(),
-		Text:           text,
-		MsgType:        msgType,
-		ReplyToID:      replyToID,
-		IsFromMe:       v.Info.IsFromMe,
-		IsGroup:        v.Info.IsGroup,
-		ChatName:       chatName,
-		MediaFilename:  mediaFilename,
-		MediaMimetype:  mediaMime,
-		MediaSize:      mediaSize,
-		MediaLocalPath: mediaLocalPath,
-		URLs:           urlsJSON,
-		EditedAt:       editedAt,
-		IsPinned:       isPinned,
-		Reactions:      reactionsJSON,
+		ID:              v.Info.ID,
+		ChatJID:         canonicalChat,
+		SenderJID:       v.Info.Sender.ToNonAD().String(),
+		SenderName:      resolveSenderName(),
+		Timestamp:       v.Info.Timestamp.Unix(),
+		Text:            text,
+		MsgType:         msgType,
+		ReplyToID:       replyToID,
+		IsFromMe:        v.Info.IsFromMe,
+		IsGroup:         v.Info.IsGroup,
+		ChatName:        chatName,
+		MediaFilename:   mediaFilename,
+		MediaMimetype:   mediaMime,
+		MediaSize:       mediaSize,
+		MediaLocalPath:  mediaLocalPath,
+		URLs:            urlsJSON,
+		EditedAt:        editedAt,
+		IsPinned:        isPinned,
+		Reactions:       reactionsJSON,
+		IsForwarded:     isForwarded,
+		ForwardingScore: forwardingScore,
 	}
 	inserted, err := st.SaveMessageCounted(ctx, rec)
 	if err != nil {
@@ -891,6 +902,158 @@ func resolveMentions(ctx context.Context, svc *Service, st *store.Store, text st
 
 	resolved, _ := store.ReplaceMentionsInText(text, nameByID)
 	return resolved
+}
+
+func extractForwardInfo(m *waE2E.Message) (isForwarded bool, forwardingScore int) {
+	cur := m
+	wrapperForwarded := false
+	for i := 0; i < 8 && cur != nil; i++ {
+		switch {
+		case cur.GetDeviceSentMessage().GetMessage() != nil:
+			cur = cur.GetDeviceSentMessage().GetMessage()
+		case cur.GetEditedMessage().GetMessage() != nil:
+			cur = cur.GetEditedMessage().GetMessage()
+		case cur.GetEphemeralMessage().GetMessage() != nil:
+			cur = cur.GetEphemeralMessage().GetMessage()
+		case cur.GetViewOnceMessage().GetMessage() != nil:
+			cur = cur.GetViewOnceMessage().GetMessage()
+		case cur.GetViewOnceMessageV2().GetMessage() != nil:
+			cur = cur.GetViewOnceMessageV2().GetMessage()
+		case cur.GetViewOnceMessageV2Extension().GetMessage() != nil:
+			cur = cur.GetViewOnceMessageV2Extension().GetMessage()
+		case cur.GetDocumentWithCaptionMessage().GetMessage() != nil:
+			cur = cur.GetDocumentWithCaptionMessage().GetMessage()
+		case cur.GetGroupMentionedMessage().GetMessage() != nil:
+			cur = cur.GetGroupMentionedMessage().GetMessage()
+		case cur.GetBotInvokeMessage().GetMessage() != nil:
+			cur = cur.GetBotInvokeMessage().GetMessage()
+		case cur.GetBotForwardedMessage().GetMessage() != nil:
+			wrapperForwarded = true
+			cur = cur.GetBotForwardedMessage().GetMessage()
+		case cur.GetLottieStickerMessage().GetMessage() != nil:
+			cur = cur.GetLottieStickerMessage().GetMessage()
+		case cur.GetAudioStickerMessage().GetMessage() != nil:
+			cur = cur.GetAudioStickerMessage().GetMessage()
+		case cur.GetSpoilerMessage().GetMessage() != nil:
+			cur = cur.GetSpoilerMessage().GetMessage()
+		case cur.GetAssociatedChildMessage().GetMessage() != nil:
+			cur = cur.GetAssociatedChildMessage().GetMessage()
+		case cur.GetLimitSharingMessage().GetMessage() != nil:
+			cur = cur.GetLimitSharingMessage().GetMessage()
+		case cur.GetQuestionMessage().GetMessage() != nil:
+			cur = cur.GetQuestionMessage().GetMessage()
+		case cur.GetQuestionReplyMessage().GetMessage() != nil:
+			cur = cur.GetQuestionReplyMessage().GetMessage()
+		case cur.GetStatusMentionMessage().GetMessage() != nil:
+			cur = cur.GetStatusMentionMessage().GetMessage()
+		case cur.GetGroupStatusMentionMessage().GetMessage() != nil:
+			cur = cur.GetGroupStatusMentionMessage().GetMessage()
+		case cur.GetGroupStatusMessage().GetMessage() != nil:
+			cur = cur.GetGroupStatusMessage().GetMessage()
+		case cur.GetGroupStatusMessageV2().GetMessage() != nil:
+			cur = cur.GetGroupStatusMessageV2().GetMessage()
+		case cur.GetPollCreationMessageV4().GetMessage() != nil:
+			cur = cur.GetPollCreationMessageV4().GetMessage()
+		case cur.GetPollCreationOptionImageMessage().GetMessage() != nil:
+			cur = cur.GetPollCreationOptionImageMessage().GetMessage()
+		case cur.GetEventCoverImage().GetMessage() != nil:
+			cur = cur.GetEventCoverImage().GetMessage()
+		default:
+			goto unwrapped
+		}
+	}
+unwrapped:
+	if cur == nil {
+		return wrapperForwarded, 0
+	}
+	if cm := cur.GetCommentMessage(); cm != nil {
+		innerFwd, innerScore := extractForwardInfo(cm.GetMessage())
+		return wrapperForwarded || innerFwd, innerScore
+	}
+	ci := extractMessageContextInfo(cur)
+	score := int(ci.GetForwardingScore())
+	forwarded := wrapperForwarded ||
+		ci.GetIsForwarded() ||
+		score > 0 ||
+		ci.GetForwardOrigin() != waE2E.ContextInfo_UNKNOWN ||
+		ci.GetForwardedNewsletterMessageInfo() != nil ||
+		ci.GetBusinessMessageForwardInfo() != nil ||
+		ci.GetForwardedAiBotMessageInfo() != nil
+	return forwarded, score
+}
+
+func extractMessageContextInfo(m *waE2E.Message) *waE2E.ContextInfo {
+	if m == nil {
+		return nil
+	}
+	switch {
+	case m.GetExtendedTextMessage() != nil:
+		return m.GetExtendedTextMessage().GetContextInfo()
+	case m.GetImageMessage() != nil:
+		return m.GetImageMessage().GetContextInfo()
+	case m.GetInstantImageMessage() != nil:
+		return m.GetInstantImageMessage().GetContextInfo()
+	case m.GetVideoMessage() != nil:
+		return m.GetVideoMessage().GetContextInfo()
+	case m.GetPtvMessage() != nil:
+		return m.GetPtvMessage().GetContextInfo()
+	case m.GetInstantVideoMessage() != nil:
+		return m.GetInstantVideoMessage().GetContextInfo()
+	case m.GetDocumentMessage() != nil:
+		return m.GetDocumentMessage().GetContextInfo()
+	case m.GetAudioMessage() != nil:
+		return m.GetAudioMessage().GetContextInfo()
+	case m.GetStickerMessage() != nil:
+		return m.GetStickerMessage().GetContextInfo()
+	case m.GetLocationMessage() != nil:
+		return m.GetLocationMessage().GetContextInfo()
+	case m.GetLiveLocationMessage() != nil:
+		return m.GetLiveLocationMessage().GetContextInfo()
+	case m.GetContactMessage() != nil:
+		return m.GetContactMessage().GetContextInfo()
+	case m.GetContactsArrayMessage() != nil:
+		return m.GetContactsArrayMessage().GetContextInfo()
+	case m.GetPollCreationMessage() != nil:
+		return m.GetPollCreationMessage().GetContextInfo()
+	case m.GetPollCreationMessageV2() != nil:
+		return m.GetPollCreationMessageV2().GetContextInfo()
+	case m.GetPollCreationMessageV3() != nil:
+		return m.GetPollCreationMessageV3().GetContextInfo()
+	case m.GetPollCreationMessageV5() != nil:
+		return m.GetPollCreationMessageV5().GetContextInfo()
+	case m.GetPollCreationMessageV6() != nil:
+		return m.GetPollCreationMessageV6().GetContextInfo()
+	case m.GetPollResultSnapshotMessage() != nil:
+		return m.GetPollResultSnapshotMessage().GetContextInfo()
+	case m.GetPollResultSnapshotMessageV3() != nil:
+		return m.GetPollResultSnapshotMessageV3().GetContextInfo()
+	case m.GetEventMessage() != nil:
+		return m.GetEventMessage().GetContextInfo()
+	case m.GetGroupInviteMessage() != nil:
+		return m.GetGroupInviteMessage().GetContextInfo()
+	case m.GetButtonsMessage() != nil:
+		return m.GetButtonsMessage().GetContextInfo()
+	case m.GetButtonsResponseMessage() != nil:
+		return m.GetButtonsResponseMessage().GetContextInfo()
+	case m.GetListMessage() != nil:
+		return m.GetListMessage().GetContextInfo()
+	case m.GetListResponseMessage() != nil:
+		return m.GetListResponseMessage().GetContextInfo()
+	case m.GetTemplateMessage() != nil:
+		return m.GetTemplateMessage().GetContextInfo()
+	case m.GetTemplateButtonReplyMessage() != nil:
+		return m.GetTemplateButtonReplyMessage().GetContextInfo()
+	case m.GetInteractiveMessage() != nil:
+		return m.GetInteractiveMessage().GetContextInfo()
+	case m.GetInteractiveResponseMessage() != nil:
+		return m.GetInteractiveResponseMessage().GetContextInfo()
+	case m.GetProductMessage() != nil:
+		return m.GetProductMessage().GetContextInfo()
+	case m.GetOrderMessage() != nil:
+		return m.GetOrderMessage().GetContextInfo()
+	default:
+		return nil
+	}
 }
 
 func extractMessageContent(m *waE2E.Message) (text, msgType, replyToID, mediaFilename, mediaMime string, mediaSize int64, downloadable whatsmeow.DownloadableMessage, mentionedJIDs []string) {

@@ -42,10 +42,12 @@ type apiMessage struct {
 	HasMedia      bool                    `json:"has_media,omitempty"`
 	MediaStorage  string                  `json:"media_storage,omitempty"`
 	URLs          []string                `json:"urls,omitempty"`
-	Edited        bool                    `json:"edited,omitempty"`
-	EditedAt      string                  `json:"edited_at,omitempty"`
-	Pinned        bool                    `json:"pinned,omitempty"`
-	Reactions     []store.MessageReaction `json:"reactions,omitempty"`
+	Edited          bool                    `json:"edited,omitempty"`
+	EditedAt        string                  `json:"edited_at,omitempty"`
+	Pinned          bool                    `json:"pinned,omitempty"`
+	Reactions       []store.MessageReaction `json:"reactions,omitempty"`
+	Forwarded       bool                    `json:"forwarded,omitempty"`
+	ForwardingScore int                     `json:"forwarding_score,omitempty"`
 }
 
 type apiSearchResult struct {
@@ -89,10 +91,12 @@ func (s *Server) toAPIMessage(m store.MessageView) apiMessage {
 		HasMedia:      m.MediaLocalPath != "",
 		MediaStorage:  mediastore.StorageKind(m.MediaLocalPath),
 		URLs:          m.URLs,
-		Edited:        m.IsEdited,
-		EditedAt:      editedAt,
-		Pinned:        m.IsPinned,
-		Reactions:     m.Reactions,
+		Edited:          m.IsEdited,
+		EditedAt:        editedAt,
+		Pinned:          m.IsPinned,
+		Reactions:       m.Reactions,
+		Forwarded:       m.IsForwarded,
+		ForwardingScore: m.ForwardingScore,
 	}
 }
 

@@ -122,6 +122,12 @@ func NewEmbeddedMCPServer(st *store.Store, redactor *privacy.Redactor, auditEnab
 		if len(m.Reactions) > 0 {
 			out["reactions"] = m.Reactions
 		}
+		if m.IsForwarded {
+			out["forwarded"] = true
+			if m.ForwardingScore > 0 {
+				out["forwarding_score"] = m.ForwardingScore
+			}
+		}
 		return out
 	}
 

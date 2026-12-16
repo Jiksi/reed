@@ -1345,12 +1345,6 @@ video {
 .rounded-xl {
   border-radius: 0.75rem;
 }
-.rounded-bl-\[6px\] {
-  border-bottom-left-radius: 6px;
-}
-.rounded-br-\[6px\] {
-  border-bottom-right-radius: 6px;
-}
 .rounded-tl-\[4px\] {
   border-top-left-radius: 4px;
 }
@@ -1575,9 +1569,6 @@ video {
 .bg-secondary {
   background-color: hsl(var(--secondary));
 }
-.bg-secondary\/75 {
-  background-color: hsl(var(--secondary) / 0.75);
-}
 .bg-sidebar {
   background-color: hsl(var(--sidebar-background));
 }
@@ -1751,9 +1742,6 @@ video {
 }
 .pt-1 {
   padding-top: 0.25rem;
-}
-.pt-1\.5 {
-  padding-top: 0.375rem;
 }
 .pt-12 {
   padding-top: 3rem;
@@ -1956,6 +1944,12 @@ video {
 }
 .underline {
   text-decoration-line: underline;
+}
+.decoration-primary\/70 {
+  text-decoration-color: hsl(var(--primary) / 0.7);
+}
+.underline-offset-2 {
+  text-underline-offset: 2px;
 }
 .underline-offset-4 {
   text-underline-offset: 4px;
@@ -2249,6 +2243,9 @@ video {
 }
 .hover\:opacity-100:hover {
   opacity: 1;
+}
+.hover\:opacity-80:hover {
+  opacity: 0.8;
 }
 .hover\:shadow-\[0_0_0_1px_hsl\(var\(--sidebar-accent\)\)\]:hover {
   --tw-shadow: 0 0 0 1px hsl(var(--sidebar-accent));
