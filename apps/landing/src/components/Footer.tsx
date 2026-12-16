@@ -1,0 +1,159 @@
+import { ReedLogo } from "@/components/ReedLogo"
+import { LINKS } from "@/lib/links"
+
+export function Footer() {
+  return (
+    <footer className="border-t border-border bg-card/50 py-12">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6">
+        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <a href="#" className="inline-flex items-center gap-2.5">
+              <ReedLogo className="h-7 w-7 rounded-md" />
+              <span className="font-brand text-lg font-bold tracking-[-0.04em] text-foreground">
+                reed
+              </span>
+            </a>
+            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+              Local, strictly read-only WhatsApp MCP server and REST API written in Go with an
+              embedded React + shadcn/ui Web App.
+            </p>
+          </div>
+
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">
+              Documentation
+            </h3>
+            <ul className="mt-3 space-y-2 text-xs text-muted-foreground">
+              <li>
+                <a href={LINKS.docsGettingStarted} className="hover:text-foreground">
+                  Getting Started
+                </a>
+              </li>
+              <li>
+                <a href={LINKS.docsArchitecture} className="hover:text-foreground">
+                  Architecture &amp; Security
+                </a>
+              </li>
+              <li>
+                <a href={LINKS.docsWebUi} className="hover:text-foreground">
+                  Web App Guide
+                </a>
+              </li>
+              <li>
+                <a href={LINKS.docsConnectors} className="hover:text-foreground">
+                  Storage Connectors
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">
+              Reference
+            </h3>
+            <ul className="mt-3 space-y-2 text-xs text-muted-foreground">
+              <li>
+                <a href={LINKS.docsMcp} className="hover:text-foreground">
+                  MCP Tools
+                </a>
+              </li>
+              <li>
+                <a href={LINKS.docsRestApi} className="hover:text-foreground">
+                  REST API
+                </a>
+              </li>
+              <li>
+                <a href={LINKS.docsCli} className="hover:text-foreground">
+                  CLI Reference
+                </a>
+              </li>
+              <li>
+                <a href={LINKS.docsDeployment} className="hover:text-foreground">
+                  Deployment &amp; Tailscale
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground">
+              Project &amp; Community
+            </h3>
+            <ul className="mt-3 space-y-2 text-xs text-muted-foreground">
+              <li>
+                <a
+                  href={LINKS.github}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hover:text-foreground"
+                >
+                  GitHub Repository
+                </a>
+              </li>
+              <li>
+                <a
+                  href={LINKS.githubContributing}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hover:text-foreground"
+                >
+                  Contributing Guide
+                </a>
+              </li>
+              <li>
+                <a
+                  href={LINKS.githubCodeOfConduct}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hover:text-foreground"
+                >
+                  Code of Conduct
+                </a>
+              </li>
+              <li>
+                <a
+                  href={LINKS.githubSecurity}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hover:text-foreground"
+                >
+                  Security Policy
+                </a>
+              </li>
+              <li>
+                <a
+                  href={LINKS.githubLicense}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hover:text-foreground"
+                >
+                  MIT License
+                </a>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row">
+          <span>Copyright © 2026 Jiksi · MIT License</span>
+          <div className="flex items-center gap-4">
+            <a href={LINKS.site} className="hover:text-foreground">
+              reed.jiksi.xyz
+            </a>
+            <a href={LINKS.docs} className="hover:text-foreground">
+              reed.jiksi.xyz/docs
+            </a>
+            <a
+              href={LINKS.githubIssues}
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-foreground"
+            >
+              Issues
+            </a>
+          </div>
+        </div>
+      </div>
+    </footer>
+  )
+}

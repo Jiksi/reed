@@ -22,3 +22,17 @@ jobs:
         run: go test -race ./...
       - name: Build
         run: go build ./...
+
+  sites:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build landing page
+        working-directory: apps/landing
+        run: npm install && npm run build
+      - name: Build docs site
+        working-directory: apps/docs
+        run: npm install && npm run build

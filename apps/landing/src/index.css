@@ -1,0 +1,52 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 100 17% 96%;
+    --foreground: 167 58% 15%;
+    --card: 0 0% 100%;
+    --card-foreground: 167 58% 15%;
+    --primary: 167 58% 15%;
+    --primary-foreground: 100 17% 96%;
+    --secondary: 148 25% 91%;
+    --secondary-foreground: 167 58% 15%;
+    --muted: 140 14% 92%;
+    --muted-foreground: 165 18% 36%;
+    --accent: 149 60% 88%;
+    --accent-foreground: 167 58% 15%;
+    --border: 150 14% 85%;
+  }
+
+  .dark {
+    --background: 165 48% 8%;
+    --foreground: 100 17% 96%;
+    --card: 166 42% 11%;
+    --card-foreground: 100 17% 96%;
+    --primary: 149 84% 75%;
+    --primary-foreground: 167 58% 15%;
+    --secondary: 166 36% 16%;
+    --secondary-foreground: 100 17% 96%;
+    --muted: 166 32% 15%;
+    --muted-foreground: 152 16% 68%;
+    --accent: 167 45% 18%;
+    --accent-foreground: 149 84% 75%;
+    --border: 166 30% 18%;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    overflow-x: clip;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+
+  code,
+  pre {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+}

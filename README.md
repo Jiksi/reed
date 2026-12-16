@@ -1,41 +1,105 @@
-# reed
+<div align="center">
+  <a href="https://reed.jiksi.xyz">
+    <img src="assets/reed-logo.svg" alt="reed logo" width="88" height="88" />
+  </a>
 
-A local, strictly **read-only** WhatsApp MCP server and REST API written in Go, bundled with an embedded **React + shadcn/ui Web App** in a single binary.
+  <h1>reed</h1>
+
+  <p>
+    <strong>A local, strictly read-only WhatsApp MCP server and GET-only REST API written in Go, bundled with an embedded React + shadcn/ui Web App in a single binary.</strong>
+  </p>
+
+  <p>
+    <a href="https://github.com/Jiksi/reed/actions/workflows/ci.yml">
+      <img src="https://github.com/Jiksi/reed/actions/workflows/ci.yml/badge.svg" alt="CI" />
+    </a>
+    <a href="https://go.dev/">
+      <img src="https://img.shields.io/badge/Go-1.26%2B-00ADD8?logo=go&logoColor=white" alt="Go 1.26+" />
+    </a>
+    <a href="LICENSE">
+      <img src="https://img.shields.io/badge/License-MIT-8CF5BE?labelColor=103D33" alt="MIT License" />
+    </a>
+    <a href="https://reed.jiksi.xyz/docs/architecture">
+      <img src="https://img.shields.io/badge/Mode-Strictly%20Read--Only-103D33" alt="Strictly Read-Only" />
+    </a>
+    <a href="https://reed.jiksi.xyz/docs/mcp">
+      <img src="https://img.shields.io/badge/MCP-Streamable%20HTTP%20%26%20Stdio-103D33" alt="MCP Support" />
+    </a>
+  </p>
+
+  <p>
+    <a href="https://reed.jiksi.xyz">Website</a>
+    &nbsp;·&nbsp;
+    <a href="https://reed.jiksi.xyz/docs">Documentation</a>
+    &nbsp;·&nbsp;
+    <a href="https://reed.jiksi.xyz/docs/getting-started">Quick Start</a>
+    &nbsp;·&nbsp;
+    <a href="https://reed.jiksi.xyz/docs/mcp">MCP Tools</a>
+    &nbsp;·&nbsp;
+    <a href="SECURITY.md">Security</a>
+    &nbsp;·&nbsp;
+    <a href="CONTRIBUTING.md">Contributing</a>
+  </p>
+</div>
+
+---
 
 `reed` lets AI assistants read, search, summarize, and analyze your selected WhatsApp chats safely on your own machine — without ever exposing credentials, non-whitelisted conversations, or any ability to send messages.
 
-> **WhatsApp ToS Notice:** `reed` uses [`go.mau.fi/whatsmeow`](https://github.com/tulir/whatsmeow) (unofficial WhatsApp Web multi-device protocol). Use a **secondary WhatsApp number** for testing first, and review WhatsApp's Terms of Service before linking a primary account.
+> [!IMPORTANT]
+> **WhatsApp ToS Notice:** `reed` uses [`go.mau.fi/whatsmeow`](https://github.com/tulir/whatsmeow) (unofficial WhatsApp Web multi-device protocol). Test with a **secondary WhatsApp number** first and review WhatsApp's Terms of Service before linking a primary account.
+
+---
+
+## Web App Preview
+
+The embedded React + shadcn/ui dashboard is compiled directly into the `reed` binary via `go:embed` and served at `http://127.0.0.1:8787`:
+
+<table>
+  <tr>
+    <td width="50%">
+      <a href="https://reed.jiksi.xyz/docs/web-ui#dashboard">
+        <img src="assets/screenshots/dashboard.png" alt="reed Dashboard" />
+      </a>
+      <p align="center"><sub><strong>Dashboard</strong> — Live WA status, indexed stats, audit activity, and backfill sync history</sub></p>
+    </td>
+    <td width="50%">
+      <a href="https://reed.jiksi.xyz/docs/web-ui#chat-explorer">
+        <img src="assets/screenshots/chats.png" alt="reed Chat Explorer" />
+      </a>
+      <p align="center"><sub><strong>Chat Explorer</strong> — AI Redacted vs Raw view, FTS5 search, pins, reactions, and Crate media</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <a href="https://reed.jiksi.xyz/docs/web-ui#whitelist-sync">
+        <img src="assets/screenshots/whitelist.png" alt="reed Whitelist & Sync" />
+      </a>
+      <p align="center"><sub><strong>Whitelist &amp; Sync</strong> — Default-deny allowlist, per-chat retention, gap-first sync, and archive import</sub></p>
+    </td>
+    <td width="50%">
+      <a href="https://reed.jiksi.xyz/docs/web-ui#mcp-tokens">
+        <img src="assets/screenshots/mcp.png" alt="reed MCP & Tokens" />
+      </a>
+      <p align="center"><sub><strong>MCP &amp; Tokens</strong> — Scoped SHA-256 bearer tokens and copy-ready HTTP/stdio configs</sub></p>
+    </td>
+  </tr>
+</table>
 
 ---
 
 ## Key Features
 
-### Strictly Read-Only by Construction
-- Zero code paths to send messages, reply, react, delete messages, modify groups, or send read receipts.
-- Enforced automatically by `make check-readonly` and GitHub Actions CI across `./internal` and `./cmd`.
-
-### 5-Layer Privacy & Security Model
-1. **Default-Deny Ingestion Allowlist:** Only whitelisted groups and DMs store message content (`@s.whatsapp.net` ↔ `@lid` resolved transparently). Non-whitelisted chats only record metadata (`JID`, display name, timestamp) in `chat_directory` for the Web UI checklist.
-2. **SQLite View Enforcement (`readable_messages`):** Every AI REST and MCP query reads exclusively from the `readable_messages` SQLite view, enforcing `allowed_chats` and per-chat or global retention (`max_age_days`).
-3. **Automatic Redaction & Smart Mention Resolution:**
-   - Masks credit cards (`[REDACTED-CARD]`), OTP codes (`[REDACTED-OTP]`), configurable sensitive keywords (`[REDACTED-SENSITIVE]`), and URL secret query parameters.
-   - Preserves WhatsApp numeric `@mentions` from false card-number redaction and resolves `@LID` / `@phone` mentions to real contact names (`@Name`), updating SQLite FTS5 indexes so AI can search by mentioned person.
-4. **Scoped SHA-256 Bearer Tokens:** Create per-client tokens restricted to specific chats and message age limits. Raw tokens are shown once at creation and stored as SHA-256 hashes verified in constant time.
-5. **Auditability & Emergency Controls:** Content-free audit log (metadata only, never message text), per-chat message purge, and an instant **Pause / Resume** kill switch that halts ingestion and returns `503` on AI endpoints.
-
-### Embedded shadcn/ui Web App (`http://127.0.0.1:8787`)
-Compiled into the single Go binary via `go:embed`:
-- **Dashboard:** Live QR pairing, real-time SSE connection status, server health metrics, quick pause toggle, and live diagnostic logs.
-- **Whitelist & Sync:**
-  - Dynamic searchable checklist of groups and chatted DMs (hot-reloads without restarting).
-  - Option to **auto-whitelist group members** globally or per group.
-  - Per-chat retention (`Follow Global`, `30d`, `90d`, `180d`, `365d`, or `Permanent`) and optional local media downloads.
-  - **Gap-First On-Demand History Sync:** Automatically detects if recent messages are missing (e.g. chats whitelisted after initial pairing) and pulls missing recent history first (`Sync Recent` / `Sync All Recent`), then backfills older chunks (`Sync Old` / `Sync All`).
-  - **WhatsApp `.txt` / `.zip` Export Importer:** Fallback importer for years-old archives (Android & iOS formats) beyond WhatsApp's linked-device window.
-- **Chat Explorer & Global Search (FTS5):** Interactive timeline with **AI View (Redacted) vs Raw View** toggle, media/link filters, activity charts & top-sender stats, and export to `JSON`, `Markdown`, `CSV`, or `TXT`.
-- **MCP & Tokens:** Create/revoke scoped tokens, copy ready-to-paste configs for Streamable HTTP (`/mcp`) and `stdio`, and inspect audit activity.
-- **Connectors & Storage:** Optional pluggable storage connector (**Crate** S3 gateway) configurable live in the UI or `config.yaml`. By default, `reed` stores media locally on disk with zero external dependencies; enabling Crate routes photos, videos, documents, and audio to your S3 bucket while keeping them readable by AI via MCP.
-- **Privacy & Reset:** Live redaction rule editor + tester, plus 3-tier reset (`Reset WA Session Only`, `Switch WhatsApp Account`, `Factory Reset`).
+- **Strictly Read-Only by Construction:** Zero code paths to send messages, reply, react, delete messages, modify groups, or send read receipts. Enforced automatically by `make check-readonly` and [GitHub Actions CI](.github/workflows/ci.yml) across `./internal` and `./cmd`.
+- **5-Layer Privacy & Security Model** ([Architecture Docs](https://reed.jiksi.xyz/docs/architecture)):
+  1. **Default-Deny Ingestion Allowlist:** Only whitelisted groups and DMs store message content (`@s.whatsapp.net` ↔ `@lid` resolved transparently). Non-whitelisted chats only record metadata (`JID`, display name, timestamp) in `chat_directory` for the Web UI checklist.
+  2. **SQLite View Enforcement (`readable_messages`):** Every AI REST and MCP query reads exclusively from the `readable_messages` SQLite view, enforcing `allowed_chats` and per-chat or global retention (`max_age_days`).
+  3. **Automatic Redaction & Smart Mention Resolution:** Masks credit cards (`[REDACTED-CARD]`), OTP codes (`[REDACTED-OTP]`), configurable sensitive keywords (`[REDACTED-SENSITIVE]`), and URL secret query parameters, while preserving WhatsApp numeric `@mentions` and resolving `@LID` / `@phone` mentions to contact names (`@Name`).
+  4. **Scoped SHA-256 Bearer Tokens:** Per-client tokens restricted to specific chats and message age limits. Raw tokens are shown once at creation and stored solely as SHA-256 hashes verified in constant time.
+  5. **Content-Free Audit & Kill Switch:** Metadata-only audit log (never message text), per-chat message purge, and an instant **Pause / Resume** kill switch (`reed pause`) that halts ingestion and returns `503` on AI endpoints.
+- **Gap-First Sync & Archive Importer** ([Sync & Import Docs](https://reed.jiksi.xyz/docs/sync-and-import)): Pulls missing recent messages first (`Sync Recent` / `Sync All Recent`), backfills older chunks on demand, and imports Android/iOS WhatsApp `.txt` / `.zip` exports for multi-year archives.
+- **Pluggable Storage Connectors** ([Connectors Docs](https://reed.jiksi.xyz/docs/connectors)): Store media locally on disk by default (`data/media/`), or route photos, videos, documents, and audio to an optional **Crate S3** gateway with pre-signed URLs and inline MCP retrieval.
+- **Loopback & Tailscale Ready** ([Deployment Docs](https://reed.jiksi.xyz/docs/deployment)): Refuses non-loopback `server.listen` bindings at startup while supporting same-origin Tailscale (`*.ts.net` / `100.64.0.0/10`) admin access and MCP clients.
 
 ---
 
@@ -69,9 +133,12 @@ WhatsApp Servers (Read-Only Linked Device via whatsmeow)
 
 ## Quick Start
 
+> Full walkthrough: **[Getting Started Guide →](https://reed.jiksi.xyz/docs/getting-started)**
+
 ### Prerequisites
+
 - **Go 1.26+** (`CGO_ENABLED=0` works out of the box — `modernc.org/sqlite` is pure Go).
-- **Node.js 20+** *(optional)* — prebuilt frontend assets in `web/dist/` are already included in the repo, so `go build` works without Node unless you modify files under `web/`.
+- **Node.js 20+** *(optional)* — prebuilt frontend assets in `apps/web/dist/` are already included in the repo, so `go build` works without Node unless you modify files under `apps/web/`.
 
 ### 1. Clone & Build
 
@@ -89,44 +156,43 @@ cd reed
 go build -o bin\reed.exe .\cmd\reed
 ```
 
-*(Optional) If you want to rebuild the frontend yourself:*
+*(Optional) Rebuild the embedded Web App:*
 ```bash
-cd web && npm install && npm run build && cd ..
+cd apps/web && npm install && npm run build && cd ../..
 ```
 
 ### 2. Run & Initial Setup
+
 1. Start the server (bound strictly to `127.0.0.1:8787` by default):
    ```bash
    ./bin/reed run        # or .\bin\reed.exe run on Windows
    ```
 2. Open **`http://127.0.0.1:8787`** in your browser.
 3. On **Dashboard**, scan the QR code in WhatsApp (**Linked Devices → Link a Device**).
-4. Go to **Whitelist & Sync**:
-   - Check the groups or DMs you want AI to read.
-   - Click **Refresh WA** if contact/group names haven't finished syncing yet.
-   - Use **Sync All Recent** (or **Sync All**) to fetch recent/older chat history on demand.
-5. Go to **MCP & Tokens**, create a scoped token, and copy the generated config into your AI client.
+4. Go to **Whitelist & Sync**, select the groups/DMs you want AI to read, click **Refresh WA** if names are still syncing, and run **Sync All Recent** (or **Sync All**).
+5. Go to **MCP & Tokens**, create a scoped token, and paste the generated config into your AI client.
 
 ---
 
 ## MCP Integration
 
-`reed` exposes **7 read-only MCP tools**:
+`reed` exposes **7 read-only MCP tools** ([MCP Docs →](https://reed.jiksi.xyz/docs/mcp)):
 
 | Tool | Required Args | Optional Args | Description |
 |---|---|---|---|
 | `list_chats` | — | `query`, `limit` | List whitelisted chats accessible to your token |
-| `search_messages` | `query` | `chat`, `from`, `msg_type`, `since`, `until`, `limit` | Full-text FTS5 search across allowed messages (`since`/`until` accept `24h`, `7d`, `30d`, unix seconds, RFC3339, or `YYYY-MM-DD`) |
-| `get_chat_messages` | `chat` | `msg_type`, `limit`, `before` | Fetch latest messages from a chat (with pagination via `before`) |
+| `search_messages` | `query` | `chat`, `from`, `msg_type`, `since`, `until`, `limit` | Full-text FTS5 search across allowed messages (`24h`, `7d`, `30d`, unix, RFC3339, `YYYY-MM-DD`) |
+| `get_chat_messages` | `chat` | `msg_type`, `limit`, `before` | Fetch latest messages from a chat (paginated via `before`) |
 | `get_message_context` | `chat`, `message_id` | `before`, `after` | Read surrounding messages before/after a specific message ID |
-| `get_chat_stats` | `chat` | — | Message counts, type breakdown, top senders, and 30-day activity summary |
+| `get_chat_stats` | `chat` | — | Message counts, type breakdown, top senders, and daily summary |
 | `list_shared_links` | — | `chat`, `query`, `since`, `until`, `limit` | List HTTP/HTTPS URLs shared in allowed chats |
-| `get_message_media` | `chat`, `message_id` | — | Retrieve inline photos/audio (≤ 4 MB) or metadata + pre-signed URLs for videos/files (Local Disk or Crate) |
+| `get_message_media` | `chat`, `message_id` | — | Retrieve inline photos/audio (≤ 4 MB) or metadata + pre-signed URLs for videos/files |
 
 *(All MCP message responses include prompt-injection boundary instructions marking WhatsApp content as untrusted third-party data.)*
 
-### Option A: Streamable HTTP (`/mcp`) — Recommended
-Works directly when `reed run` is active:
+<details>
+<summary><strong>Option A: Streamable HTTP (<code>/mcp</code>) — Recommended</strong></summary>
+
 ```json
 {
   "mcpServers": {
@@ -140,8 +206,11 @@ Works directly when `reed run` is active:
 }
 ```
 
-### Option B: Stdio Transport (`reed mcp`)
-Wraps the local REST API over `stdin`/`stdout` (also requires `reed run` running in the background):
+</details>
+
+<details>
+<summary><strong>Option B: Stdio Transport (<code>reed mcp</code>)</strong></summary>
+
 ```json
 {
   "mcpServers": {
@@ -157,48 +226,57 @@ Wraps the local REST API over `stdin`/`stdout` (also requires `reed run` running
 }
 ```
 
+</details>
+
 ---
 
-## REST API (Read-Only `GET`)
+## REST API & CLI Overview
 
-All AI endpoints accept **only `GET`** requests and require `Authorization: Bearer <token>` (except `/health`). Non-loopback bindings are rejected at startup.
+All AI REST endpoints accept **only `GET`** requests and require `Authorization: Bearer <token>` (except `/health`). Full specs are in the **[REST API Docs](https://reed.jiksi.xyz/docs/rest-api)** and **[CLI Docs](https://reed.jiksi.xyz/docs/cli)**.
 
-| Endpoint | Description |
+| REST Endpoint | Description |
 |---|---|
 | `GET /health` | Server & WhatsApp connection health check |
 | `GET /chats` | List whitelisted chats in token scope |
 | `GET /chats/{chat}/messages` | Paginated redacted messages (`msg_type`, `limit`, `before`, `after`) |
-| `GET /chats/{chat}/messages/{id}/media` | Download/stream stored attachment (`?meta=1` returns JSON metadata & pre-signed URL) |
+| `GET /chats/{chat}/messages/{id}/media` | Stream attachment (`?meta=1` returns metadata & Crate pre-signed URL) |
 | `GET /chats/{chat}/stats` | Chat activity statistics |
-| `GET /search` | Full-text search (`q`, `chat`, `from`, `msg_type`, `since`, `until`, `limit`) |
+| `GET /search` | Full-text FTS5 search (`q`, `chat`, `from`, `msg_type`, `since`, `until`, `limit`) |
 | `GET /messages/{id}/context` | Messages before/after a target message (`chat`, `before`, `after`) |
 | `GET /links` | Shared URLs extracted from messages |
 
----
-
-## CLI Reference
-
-| Command | Description |
+| CLI Command | Description |
 |---|---|
 | `reed run [-config config.yaml]` | Start WhatsApp reader, Web UI, REST API, and MCP HTTP server (`127.0.0.1:8787`) |
 | `reed mcp` | Start MCP stdio server (uses `REED_URL` and `REED_TOKEN` env vars) |
-| `reed tokens new --name <name> [--chats "*"] [--max-age-days 90]` | Create a new bearer token (prints raw token once) |
-| `reed tokens list` | List configured tokens |
-| `reed tokens revoke --name <name>` | Revoke a token |
+| `reed tokens new --name <name> [--chats "*"] [--max-age 90]` | Create a new bearer token (prints raw token once) |
+| `reed tokens list` / `revoke --name <name>` | List or revoke configured tokens |
 | `reed groups` | List joined WhatsApp groups and their JIDs |
 | `reed purge --chat "<label or JID>"` | Permanently delete all stored messages for a chat |
 | `reed pause` / `reed resume` | Emergency kill switch (pauses ingestion & AI API with `503`) |
-| `reed status` | Print pause status, chat/message/token/audit counts |
+| `reed status` | Print pause status and chat/message/token/audit counts |
 
 ---
 
-## Configuration & Storage
+## Project Structure
 
-- **`config.yaml`**: Used as the initial one-time seed into SQLite (`v2_seeded`) on first run. Subsequent changes to whitelist, tokens, retention, and redaction rules are stored dynamically in SQLite via the Web UI or CLI. Copy `config.yaml` to `config.local.yaml` (gitignored) if you keep local custom defaults.
-- **Local Data (`data/`, gitignored)**:
-  - `data/messages.db` — SQLite database containing messages, FTS5 index, whitelist, settings, tokens, and audit logs (`0600` permissions).
-  - `data/session.db` — WhatsApp linked-device keys (`whatsmeow` session).
-  - `data/media/` — Optional locally downloaded attachments (only stored if enabled globally or per chat).
+```text
+reed/
+├── apps/
+│   ├── web/              # Embedded React + shadcn/ui admin Web App (go:embed all:dist)
+│   ├── landing/          # Project landing page (https://reed.jiksi.xyz)
+│   └── docs/             # Documentation site (https://reed.jiksi.xyz/docs)
+├── assets/               # Brand SVG logo and Web App screenshots
+├── cmd/reed/             # Go CLI entrypoint
+├── deploy/               # systemd unit, Windows backup script & homeserver site configs (Caddy/Nginx/Docker)
+├── internal/             # API, MCP, privacy, store, importer, mediastore, and WA packages
+├── migrations/           # Embedded SQLite migrations
+├── config.yaml           # Initial one-time SQLite seed configuration
+├── CODE_OF_CONDUCT.md    # Contributor Covenant v2.1
+├── CONTRIBUTING.md       # Contribution guidelines & read-only invariant
+├── LICENSE               # MIT License
+└── SECURITY.md           # Vulnerability reporting & security model
+```
 
 ---
 
@@ -210,24 +288,20 @@ make check-readonly
 
 # Run vet, unit tests, and build
 go vet ./...
-go test -race ./...
+go test -race ./...       # On Windows without gcc/CGO: go test -count=1 ./...
 go build ./...
-```
 
-*(On Windows without `gcc`/CGO, run `go test -count=1 ./...` instead of `-race`.)*
+# Build landing page & docs combined site (dist-site/)
+make build-site
+```
 
 ---
 
-## FAQ
+## Community, Security & License
 
-- **What does "Sync depth / chunks" mean?**
-  Each WhatsApp On-Demand history request fetches up to ~50 messages (`1 chunk`). `10 chunks` requests up to ~500 messages per chat.
-- **What is the difference between `Sync All Recent` and `Sync All`?**
-  - `Sync All Recent` only runs on chats flagged with missing recent messages (`has_recent_gap`) so you can catch up quickly.
-  - `Sync All` queues every syncable whitelisted chat (prioritizing chats with recent gaps first, then fetching older history).
-- **How far back can WhatsApp On-Demand sync go?**
-  WhatsApp limits how much history your primary phone will resend to a linked device. For multi-year archives, export the chat from WhatsApp (`.txt` or `.zip`) and upload it via **Import .txt / .zip** on the **Whitelist & Sync** page.
-- **What is the difference between the 3 reset options?**
-  1. **Reset WA Session:** Deletes `data/session.db` so you can re-pair QR while keeping all messages, whitelist, and MCP tokens.
-  2. **Switch WhatsApp Account:** Deletes `session.db`, messages, directory, media, and whitelist while preserving MCP tokens & privacy settings.
-  3. **Full Factory Reset:** Wipes everything (requires typing `RESET`).
+- **Website:** [reed.jiksi.xyz](https://reed.jiksi.xyz)
+- **Documentation:** [reed.jiksi.xyz/docs](https://reed.jiksi.xyz/docs)
+- **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+- **Code of Conduct:** Participation is governed by [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+- **Security:** Please report vulnerabilities privately via [SECURITY.md](SECURITY.md).
+- **License:** Released under the [MIT License](LICENSE).

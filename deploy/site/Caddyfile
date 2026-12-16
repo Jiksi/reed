@@ -1,0 +1,21 @@
+reed.jiksi.xyz {
+	root * /var/www/reed-site
+	encode zstd gzip
+
+	@immutableAssets {
+		path /assets/* /docs/assets/*
+	}
+	header @immutableAssets Cache-Control "public, max-age=31536000, immutable"
+
+	redir /docs /docs/ permanent
+
+	handle /docs/* {
+		try_files {path} /docs/index.html
+		file_server
+	}
+
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+}
