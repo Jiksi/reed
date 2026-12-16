@@ -7,31 +7,42 @@ storage:
 
 privacy:
   mode: allowlist              # allowlist | denylist
-  allow_groups: false          # grup diblokir kecuali terdaftar di `chats`
+  allow_groups: false          # groups blocked unless listed in `chats`
   allow_status: false          # status@broadcast
   allow_newsletters: false
-  max_age_days: 90             # pesan lebih tua tidak dibaca (dan dihapus oleh retensi)
+  max_age_days: 90             # older messages are not read (and are pruned by retention)
   chats:
     - jid: "628123456789@s.whatsapp.net"
-      label: "Klien A"
+      label: "Client A"
     - jid: "120363012345678901@g.us"
-      label: "Grup Tim Project"
+      label: "Project Team Group"
   redact:
     card_numbers: true
     otp: true
     keywords: ["password", "pin", "cvv", "kode verifikasi"]
-  max_text_len: 1000           # potong pesan panjang di output
+  max_text_len: 1000           # truncate long messages in output
 
-tokens:                        # simpan HASH sha256, bukan token mentah
+tokens:                        # store SHA-256 HASH only, never the raw token
   - name: ai-cloud
     sha256: "<hash>"
-    chats: ["Klien A", "Grup Tim Project"]
+    chats: ["Client A", "Project Team Group"]
     max_age_days: 30
   - name: ai-local
     sha256: "<hash>"
-    chats: ["*"]               # semua yang ada di allowlist
+    chats: ["*"]               # all chats in the allowlist
     max_age_days: 90
 
 audit:
   enabled: true
   retention_days: 180
+
+# Optional external storage connectors (can also be configured in Web UI -> Connectors)
+# connectors:
+#   crate:
+#     enabled: false
+#     base_url: "http://127.0.0.1:8788"
+#     bucket: "reed-media"
+#     token: ""
+#     prefix: ""
+#     fallback_local: true
+#     media_types: ["image", "video", "document", "audio"]

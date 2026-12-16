@@ -11,4 +11,4 @@ test:
 
 check-readonly:
 	@! grep -rnE 'SendMessage|SendChatPresence|SendPresence|MarkRead|SetStatusMessage|RevokeMessage|BuildReaction|UpdateGroup|SendFBMessage' --include=*.go ./internal ./cmd \
-	 && echo "OK: read-only" || (echo "FAIL: ditemukan fungsi kirim/ubah" && exit 1)
+	 && echo "OK: read-only" || (echo "FAIL: send/mutation function found" && exit 1)

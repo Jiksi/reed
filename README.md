@@ -30,10 +30,11 @@ Compiled into the single Go binary via `go:embed`:
   - Dynamic searchable checklist of groups and chatted DMs (hot-reloads without restarting).
   - Option to **auto-whitelist group members** globally or per group.
   - Per-chat retention (`Follow Global`, `30d`, `90d`, `180d`, `365d`, or `Permanent`) and optional local media downloads.
-  - **Gap-First On-Demand History Sync:** Automatically detects if recent messages are missing (e.g. chats whitelisted after initial pairing) and pulls missing recent history first (`Sync Terbaru` / `Sync Semua Terbaru`), then backfills older chunks (`Sync Old` / `Sync All`).
+  - **Gap-First On-Demand History Sync:** Automatically detects if recent messages are missing (e.g. chats whitelisted after initial pairing) and pulls missing recent history first (`Sync Recent` / `Sync All Recent`), then backfills older chunks (`Sync Old` / `Sync All`).
   - **WhatsApp `.txt` / `.zip` Export Importer:** Fallback importer for years-old archives (Android & iOS formats) beyond WhatsApp's linked-device window.
 - **Chat Explorer & Global Search (FTS5):** Interactive timeline with **AI View (Redacted) vs Raw View** toggle, media/link filters, activity charts & top-sender stats, and export to `JSON`, `Markdown`, `CSV`, or `TXT`.
 - **MCP & Tokens:** Create/revoke scoped tokens, copy ready-to-paste configs for Streamable HTTP (`/mcp`) and `stdio`, and inspect audit activity.
+- **Connectors & Storage:** Optional pluggable storage connector (**Crate** S3 gateway) configurable live in the UI or `config.yaml`. By default, `reed` stores media locally on disk with zero external dependencies; enabling Crate routes photos, videos, documents, and audio to your S3 bucket while keeping them readable by AI via MCP.
 - **Privacy & Reset:** Live redaction rule editor + tester, plus 3-tier reset (`Reset WA Session Only`, `Switch WhatsApp Account`, `Factory Reset`).
 
 ---
@@ -103,14 +104,14 @@ cd web && npm install && npm run build && cd ..
 4. Go to **Whitelist & Sync**:
    - Check the groups or DMs you want AI to read.
    - Click **Refresh WA** if contact/group names haven't finished syncing yet.
-   - Use **Sync Semua Terbaru** (or **Sync All**) to fetch recent/older chat history on demand.
+   - Use **Sync All Recent** (or **Sync All**) to fetch recent/older chat history on demand.
 5. Go to **MCP & Tokens**, create a scoped token, and copy the generated config into your AI client.
 
 ---
 
 ## MCP Integration
 
-`reed` exposes **6 read-only MCP tools**:
+`reed` exposes **7 read-only MCP tools**:
 
 | Tool | Required Args | Optional Args | Description |
 |---|---|---|---|
@@ -120,6 +121,7 @@ cd web && npm install && npm run build && cd ..
 | `get_message_context` | `chat`, `message_id` | `before`, `after` | Read surrounding messages before/after a specific message ID |
 | `get_chat_stats` | `chat` | — | Message counts, type breakdown, top senders, and 30-day activity summary |
 | `list_shared_links` | — | `chat`, `query`, `since`, `until`, `limit` | List HTTP/HTTPS URLs shared in allowed chats |
+| `get_message_media` | `chat`, `message_id` | — | Retrieve inline photos/audio (≤ 4 MB) or metadata + pre-signed URLs for videos/files (Local Disk or Crate) |
 
 *(All MCP message responses include prompt-injection boundary instructions marking WhatsApp content as untrusted third-party data.)*
 
@@ -166,6 +168,7 @@ All AI endpoints accept **only `GET`** requests and require `Authorization: Bear
 | `GET /health` | Server & WhatsApp connection health check |
 | `GET /chats` | List whitelisted chats in token scope |
 | `GET /chats/{chat}/messages` | Paginated redacted messages (`msg_type`, `limit`, `before`, `after`) |
+| `GET /chats/{chat}/messages/{id}/media` | Download/stream stored attachment (`?meta=1` returns JSON metadata & pre-signed URL) |
 | `GET /chats/{chat}/stats` | Chat activity statistics |
 | `GET /search` | Full-text search (`q`, `chat`, `from`, `msg_type`, `since`, `until`, `limit`) |
 | `GET /messages/{id}/context` | Messages before/after a target message (`chat`, `before`, `after`) |
@@ -217,14 +220,14 @@ go build ./...
 
 ## FAQ
 
-- **What does "Kedalaman sync / chunks" mean?**
+- **What does "Sync depth / chunks" mean?**
   Each WhatsApp On-Demand history request fetches up to ~50 messages (`1 chunk`). `10 chunks` requests up to ~500 messages per chat.
-- **What is the difference between `Sync Semua Terbaru` and `Sync All`?**
-  - `Sync Semua Terbaru` only runs on chats flagged with missing recent messages (`has_recent_gap`) so you can catch up quickly.
+- **What is the difference between `Sync All Recent` and `Sync All`?**
+  - `Sync All Recent` only runs on chats flagged with missing recent messages (`has_recent_gap`) so you can catch up quickly.
   - `Sync All` queues every syncable whitelisted chat (prioritizing chats with recent gaps first, then fetching older history).
 - **How far back can WhatsApp On-Demand sync go?**
   WhatsApp limits how much history your primary phone will resend to a linked device. For multi-year archives, export the chat from WhatsApp (`.txt` or `.zip`) and upload it via **Import .txt / .zip** on the **Whitelist & Sync** page.
 - **What is the difference between the 3 reset options?**
-  1. **Reset Sesi WA:** Deletes `data/session.db` so you can re-pair QR while keeping all messages, whitelist, and MCP tokens.
-  2. **Ganti Akun WhatsApp (Switch Account):** Deletes `session.db`, messages, directory, media, and whitelist while preserving MCP tokens & privacy settings.
-  3. **Reset Semua (Factory Reset):** Wipes everything (requires typing `RESET`).
+  1. **Reset WA Session:** Deletes `data/session.db` so you can re-pair QR while keeping all messages, whitelist, and MCP tokens.
+  2. **Switch WhatsApp Account:** Deletes `session.db`, messages, directory, media, and whitelist while preserving MCP tokens & privacy settings.
+  3. **Full Factory Reset:** Wipes everything (requires typing `RESET`).

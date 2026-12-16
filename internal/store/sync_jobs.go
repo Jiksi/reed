@@ -7,12 +7,11 @@ import (
 	"time"
 )
 
-// SyncJob tracks an on-demand history backfill operation for a WhatsApp chat.
 type SyncJob struct {
 	ID              int64  `json:"id"`
 	ChatJID         string `json:"chat_jid"`
 	ChatLabel       string `json:"chat_label,omitempty"`
-	Status          string `json:"status"` // queued | running | completed | cancelled | failed
+	Status          string `json:"status"`
 	RequestedChunks int    `json:"requested_chunks"`
 	CompletedChunks int    `json:"completed_chunks"`
 	MessagesAdded   int    `json:"messages_added"`
@@ -22,7 +21,6 @@ type SyncJob struct {
 	UpdatedAt       int64  `json:"updated_at"`
 }
 
-// CreateSyncJob inserts a new sync_jobs record.
 func (s *Store) CreateSyncJob(ctx context.Context, chatJID string, requestedChunks int, status string) (SyncJob, error) {
 	now := time.Now().Unix()
 	if status == "" {
@@ -46,7 +44,6 @@ func (s *Store) CreateSyncJob(ctx context.Context, chatJID string, requestedChun
 	}, nil
 }
 
-// UpdateSyncJob updates progress fields for a sync job.
 func (s *Store) UpdateSyncJob(ctx context.Context, jobID int64, status string, completedChunks, messagesAdded int, oldestTS int64) error {
 	_, err := s.db.ExecContext(ctx, `
 		UPDATE sync_jobs
@@ -59,7 +56,6 @@ func (s *Store) UpdateSyncJob(ctx context.Context, jobID int64, status string, c
 	return nil
 }
 
-// FinishSyncJob marks a sync job with its terminal status and optional error message.
 func (s *Store) FinishSyncJob(ctx context.Context, jobID int64, status string, completedChunks, messagesAdded int, oldestTS int64, errMsg string) error {
 	_, err := s.db.ExecContext(ctx, `
 		UPDATE sync_jobs
@@ -72,7 +68,6 @@ func (s *Store) FinishSyncJob(ctx context.Context, jobID int64, status string, c
 	return nil
 }
 
-// ListSyncJobs returns recent sync jobs enriched with chat labels.
 func (s *Store) ListSyncJobs(ctx context.Context, limit int) ([]SyncJob, error) {
 	limit = clampLimit(limit, 30, 100)
 	rows, err := s.db.QueryContext(ctx, `
@@ -107,7 +102,6 @@ func (s *Store) ListSyncJobs(ctx context.Context, limit int) ([]SyncJob, error) 
 	return out, rows.Err()
 }
 
-// MarkInterruptedJobsFailed marks any leftover running/queued jobs from a previous run as failed.
 func (s *Store) MarkInterruptedJobsFailed(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `
 		UPDATE sync_jobs

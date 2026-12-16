@@ -11,17 +11,14 @@ import (
 )
 
 var (
-	// ErrNotFound is returned when a chat or message does not exist or is outside the caller's scope.
 	ErrNotFound = errors.New("not found")
 )
 
-// Scope restricts queries to a token's allowed chats and maximum message age.
 type Scope struct {
-	AllowedChats []string // empty or ["*"] allows all chats in allowed_chats
-	MaxAgeDays   int      // 0 means no extra limit beyond DB setting
+	AllowedChats []string
+	MaxAgeDays   int
 }
 
-// ChatSummary represents an allowed chat returned by ListChats.
 type ChatSummary struct {
 	Label         string `json:"label"`
 	JID           string `json:"jid,omitempty"`
@@ -30,7 +27,6 @@ type ChatSummary struct {
 	MessageCount  int64  `json:"message_count,omitempty"`
 }
 
-// MessageView represents a readable message returned by GetMessages and GetContext.
 type MessageView struct {
 	ID             string   `json:"id"`
 	Chat           string   `json:"chat"`
@@ -48,13 +44,11 @@ type MessageView struct {
 	URLs           []string `json:"urls,omitempty"`
 }
 
-// SearchResult represents a full-text search hit with a highlighted snippet.
 type SearchResult struct {
 	MessageView
 	Snippet string `json:"snippet"`
 }
 
-// GetMessagesOptions configures Store.GetMessages.
 type GetMessagesOptions struct {
 	Chat    string
 	MsgType string
@@ -64,7 +58,6 @@ type GetMessagesOptions struct {
 	Scope   Scope
 }
 
-// SearchOptions configures Store.Search.
 type SearchOptions struct {
 	Query   string
 	Chat    string
@@ -76,7 +69,6 @@ type SearchOptions struct {
 	Scope   Scope
 }
 
-// GetContextOptions configures Store.GetContext.
 type GetContextOptions struct {
 	Chat      string
 	MessageID string
@@ -85,7 +77,6 @@ type GetContextOptions struct {
 	Scope     Scope
 }
 
-// ListLinksOptions configures Store.ListSharedLinks.
 type ListLinksOptions struct {
 	Chat  string
 	Query string
@@ -95,7 +86,6 @@ type ListLinksOptions struct {
 	Scope Scope
 }
 
-// SharedLink represents a URL shared in a readable message.
 type SharedLink struct {
 	MessageID string `json:"message_id"`
 	Chat      string `json:"chat"`
@@ -105,7 +95,6 @@ type SharedLink struct {
 	Context   string `json:"context"`
 }
 
-// ChatStats summarizes activity for a single whitelisted chat.
 type ChatStats struct {
 	Chat          string           `json:"chat"`
 	TotalMessages int64            `json:"total_messages"`
@@ -116,13 +105,11 @@ type ChatStats struct {
 	DailyCounts   []DailyStat      `json:"daily_counts"`
 }
 
-// SenderStat represents per-sender message volume.
 type SenderStat struct {
 	Sender string `json:"sender"`
 	Count  int64  `json:"count"`
 }
 
-// DailyStat represents per-day message volume.
 type DailyStat struct {
 	Date  string `json:"date"`
 	Count int64  `json:"count"`
@@ -196,7 +183,6 @@ func appendMsgTypeFilter(where []string, args []any, msgType string) ([]string, 
 	return where, args
 }
 
-// ResolveChat resolves a JID or label against allowed_chats and the caller's Scope.
 func (s *Store) ResolveChat(ctx context.Context, chatRef string, scope Scope) (jid string, label string, err error) {
 	ref := strings.TrimSpace(chatRef)
 	if ref == "" {
@@ -218,7 +204,6 @@ func (s *Store) ResolveChat(ctx context.Context, chatRef string, scope Scope) (j
 	return jid, label, nil
 }
 
-// ListChats returns allowed chats visible to scope, optionally filtered by name/label.
 func (s *Store) ListChats(ctx context.Context, query string, limit int, scope Scope) ([]ChatSummary, error) {
 	limit = clampLimit(limit, 20, 100)
 
@@ -270,7 +255,6 @@ func (s *Store) ListChats(ctx context.Context, query string, limit int, scope Sc
 	return out, rows.Err()
 }
 
-// GetMessages returns messages for a single allowed chat (newest first) via readable_messages.
 func (s *Store) GetMessages(ctx context.Context, opts GetMessagesOptions) ([]MessageView, error) {
 	chatJID, chatLabel, err := s.ResolveChat(ctx, opts.Chat, opts.Scope)
 	if err != nil {
@@ -334,7 +318,6 @@ func (s *Store) GetMessages(ctx context.Context, opts GetMessagesOptions) ([]Mes
 	return out, rows.Err()
 }
 
-// Search performs full-text search via messages_fts joined with readable_messages.
 func (s *Store) Search(ctx context.Context, opts SearchOptions) ([]SearchResult, error) {
 	ftsQuery := SanitizeFTSQuery(opts.Query)
 	if ftsQuery == "" {
@@ -419,7 +402,6 @@ func (s *Store) Search(ctx context.Context, opts SearchOptions) ([]SearchResult,
 	return out, rows.Err()
 }
 
-// GetContext returns messages immediately before and after a target message in chronological order.
 func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]MessageView, error) {
 	chatJID, chatLabel, err := s.ResolveChat(ctx, opts.Chat, opts.Scope)
 	if err != nil {
@@ -550,7 +532,6 @@ func (s *Store) fetchAdjacent(ctx context.Context, chatJID, chatLabel string, ts
 	return msgs, nil
 }
 
-// GetChatStats computes summary statistics for a whitelisted chat via readable_messages.
 func (s *Store) GetChatStats(ctx context.Context, chatRef string, scope Scope) (ChatStats, error) {
 	chatJID, chatLabel, err := s.ResolveChat(ctx, chatRef, scope)
 	if err != nil {
@@ -579,7 +560,6 @@ func (s *Store) GetChatStats(ctx context.Context, chatRef string, scope Scope) (
 		return ChatStats{}, fmt.Errorf("chat stats summary: %w", err)
 	}
 
-	// By type
 	typeRows, err := s.db.QueryContext(ctx, `
 		SELECT r.msg_type, COUNT(*)
 		FROM readable_messages r
@@ -600,9 +580,8 @@ func (s *Store) GetChatStats(ctx context.Context, chatRef string, scope Scope) (
 	}
 	_ = typeRows.Close()
 
-	// Top 10 senders
 	senderRows, err := s.db.QueryContext(ctx, `
-		SELECT COALESCE(NULLIF(r.sender_name, ''), CASE WHEN r.is_from_me = 1 THEN 'Saya' ELSE ? END) AS sname, COUNT(*) AS cnt
+		SELECT COALESCE(NULLIF(r.sender_name, ''), CASE WHEN r.is_from_me = 1 THEN 'Me' ELSE ? END) AS sname, COUNT(*) AS cnt
 		FROM readable_messages r
 		WHERE `+where+`
 		GROUP BY sname
@@ -622,7 +601,6 @@ func (s *Store) GetChatStats(ctx context.Context, chatRef string, scope Scope) (
 	}
 	_ = senderRows.Close()
 
-	// Daily counts (last 30 days)
 	thirtyDaysAgo := time.Now().AddDate(0, 0, -30).Unix()
 	dailyArgs := append([]any{}, args...)
 	dailyWhere := where + ` AND r.ts >= ?`
@@ -651,7 +629,6 @@ func (s *Store) GetChatStats(ctx context.Context, chatRef string, scope Scope) (
 	return stats, nil
 }
 
-// ListSharedLinks returns URLs extracted from readable_messages matching optional filters.
 func (s *Store) ListSharedLinks(ctx context.Context, opts ListLinksOptions) ([]SharedLink, error) {
 	limit := clampLimit(opts.Limit, 20, 100)
 
@@ -730,7 +707,6 @@ func (s *Store) ListSharedLinks(ctx context.Context, opts ListLinksOptions) ([]S
 	return out, rows.Err()
 }
 
-// ExportMessages returns chronological messages for one chat (or all allowed chats if chatRef is empty or "*").
 func (s *Store) ExportMessages(ctx context.Context, chatRef string, since, until *int64) ([]MessageView, string, error) {
 	where := []string{"1=1"}
 	var args []any

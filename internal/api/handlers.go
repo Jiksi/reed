@@ -3,12 +3,17 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/Jiksi/reed/internal/mediastore"
 	"github.com/Jiksi/reed/internal/store"
 	"github.com/go-chi/chi/v5"
 )
@@ -33,6 +38,9 @@ type apiMessage struct {
 	ReplyToID     string   `json:"reply_to_id,omitempty"`
 	MediaFilename string   `json:"media_filename,omitempty"`
 	MediaMimetype string   `json:"media_mimetype,omitempty"`
+	MediaSize     int64    `json:"media_size,omitempty"`
+	HasMedia      bool     `json:"has_media,omitempty"`
+	MediaStorage  string   `json:"media_storage,omitempty"`
 	URLs          []string `json:"urls,omitempty"`
 }
 
@@ -69,6 +77,9 @@ func (s *Server) toAPIMessage(m store.MessageView) apiMessage {
 		ReplyToID:     m.ReplyToID,
 		MediaFilename: m.MediaFilename,
 		MediaMimetype: m.MediaMimetype,
+		MediaSize:     m.MediaSize,
+		HasMedia:      m.MediaLocalPath != "",
+		MediaStorage:  mediastore.StorageKind(m.MediaLocalPath),
 		URLs:          m.URLs,
 	}
 }
@@ -339,6 +350,115 @@ func (s *Server) handleListLinks(w http.ResponseWriter, r *http.Request) {
 		"count": len(links),
 		"links": links,
 	})
+}
+
+func (s *Server) handleGetMessageMedia(w http.ResponseWriter, r *http.Request) {
+	chatParam, err := url.PathUnescape(chi.URLParam(r, "chat"))
+	if err != nil || strings.TrimSpace(chatParam) == "" {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid chat parameter")
+		return
+	}
+	msgID, err := url.PathUnescape(chi.URLParam(r, "id"))
+	if err != nil || strings.TrimSpace(msgID) == "" {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid message id")
+		return
+	}
+
+	info, err := s.cfg.Store.GetMessageMedia(r.Context(), chatParam, msgID, ScopeFromContext(r.Context()))
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "media not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "failed to lookup media")
+		return
+	}
+
+	storageKind := mediastore.StorageKind(info.StorageRef)
+	_, bucket, key := mediastore.ParseRef(info.StorageRef)
+
+	if r.URL.Query().Get("meta") == "1" || r.URL.Query().Get("format") == "info" {
+		meta := map[string]any{
+			"chat":       info.ChatLabel,
+			"message_id": info.MessageID,
+			"type":       info.MsgType,
+			"storage":    storageKind,
+		}
+		if info.Filename != "" {
+			meta["media_filename"] = info.Filename
+		}
+		if info.Mimetype != "" {
+			meta["media_mimetype"] = info.Mimetype
+		}
+		if info.Size > 0 {
+			meta["media_size"] = info.Size
+		}
+		if storageKind == "crate" {
+			meta["storage_bucket"] = bucket
+			meta["storage_key"] = key
+			if s.cfg.MediaStore != nil {
+				if presigned, supported, pErr := s.cfg.MediaStore.PresignGet(r.Context(), info.StorageRef, 900); pErr == nil && supported && presigned != "" {
+					meta["download_url"] = presigned
+					meta["download_url_expires_seconds"] = 900
+				}
+			}
+		}
+		setAuditCount(r.Context(), 1)
+		writeJSON(w, http.StatusOK, meta)
+		return
+	}
+
+	if s.cfg.MediaStore == nil {
+		writeError(w, http.StatusNotFound, "not_found", "media storage is disabled")
+		return
+	}
+
+	rc, size, ct, localAbs, err := s.cfg.MediaStore.Open(r.Context(), info.StorageRef)
+	if errors.Is(err, os.ErrNotExist) {
+		writeError(w, http.StatusNotFound, "not_found", "media file missing")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "media_error", "failed to load media object")
+		return
+	}
+	if localAbs != "" {
+		_ = rc.Close()
+		if info.Mimetype != "" {
+			w.Header().Set("Content-Type", info.Mimetype)
+		} else if ct != "" {
+			w.Header().Set("Content-Type", ct)
+		}
+		if info.Filename != "" {
+			w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", filepath.Base(info.Filename)))
+		}
+		w.Header().Set("X-Reed-Media-Storage", storageKind)
+		setAuditCount(r.Context(), 1)
+		http.ServeFile(w, r, localAbs)
+		return
+	}
+	defer rc.Close()
+
+	respCT := info.Mimetype
+	if respCT == "" {
+		respCT = ct
+	}
+	if respCT == "" {
+		respCT = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", respCT)
+	if size > 0 {
+		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	} else if info.Size > 0 {
+		w.Header().Set("Content-Length", strconv.FormatInt(info.Size, 10))
+	}
+	if info.Filename != "" {
+		w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", filepath.Base(info.Filename)))
+	}
+	w.Header().Set("X-Reed-Media-Storage", storageKind)
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.Copy(w, rc)
+	setAuditCount(r.Context(), 1)
 }
 
 func parseOptionalInt(raw string, def int) (int, error) {

@@ -6,9 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
-// MessageRecord represents a parsed WhatsApp message ready for storage.
 type MessageRecord struct {
 	ID             string
 	ChatJID        string
@@ -28,13 +28,11 @@ type MessageRecord struct {
 	URLs           string
 }
 
-// SaveMessage inserts a message idempotently (INSERT OR IGNORE) and upserts chat metadata.
 func (s *Store) SaveMessage(ctx context.Context, msg MessageRecord) error {
 	_, err := s.SaveMessageCounted(ctx, msg)
 	return err
 }
 
-// SaveMessageCounted inserts a message idempotently and reports whether a new row was inserted.
 func (s *Store) SaveMessageCounted(ctx context.Context, msg MessageRecord) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -88,7 +86,6 @@ func (s *Store) SaveMessageCounted(ctx context.Context, msg MessageRecord) (bool
 	return affected > 0, nil
 }
 
-// UpdateMessageText updates the text of an existing message when an edit event arrives.
 func (s *Store) UpdateMessageText(ctx context.Context, chatJID, msgID, newText string) error {
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE messages SET text = ? WHERE id = ? AND chat_jid = ?`,
@@ -100,7 +97,6 @@ func (s *Store) UpdateMessageText(ctx context.Context, chatJID, msgID, newText s
 	return nil
 }
 
-// MessageAnchor holds the key fields needed to request older history via WhatsApp PDO.
 type MessageAnchor struct {
 	ID        string
 	SenderJID string
@@ -109,7 +105,6 @@ type MessageAnchor struct {
 	IsGroup   bool
 }
 
-// GetOldestMessageAnchor returns the oldest stored message anchor for chatJID (excluding imported messages).
 func (s *Store) GetOldestMessageAnchor(ctx context.Context, chatJID string) (MessageAnchor, bool, error) {
 	var a MessageAnchor
 	var fromMe int
@@ -133,27 +128,93 @@ func (s *Store) GetOldestMessageAnchor(ctx context.Context, chatJID string) (Mes
 	return a, true, nil
 }
 
-// GetMessageMediaPath returns the local file path, filename, and mimetype for a readable message.
+type MessageMediaInfo struct {
+	MessageID  string
+	ChatJID    string
+	ChatLabel  string
+	MsgType    string
+	Timestamp  int64
+	StorageRef string
+	Filename   string
+	Mimetype   string
+	Size       int64
+}
+
+func (s *Store) GetMessageMedia(ctx context.Context, chatRef, msgID string, scope Scope) (MessageMediaInfo, error) {
+	chatJID, chatLabel, err := s.ResolveChat(ctx, chatRef, scope)
+	if err != nil {
+		return MessageMediaInfo{}, err
+	}
+
+	args := []any{chatJID, msgID}
+	where := `chat_jid = ? AND id = ?`
+	if minTS := scope.minTimestamp(time.Now()); minTS != nil {
+		where += ` AND ts >= ?`
+		args = append(args, *minTS)
+	}
+
+	var info MessageMediaInfo
+	var lp, fn, mt sql.NullString
+	var sz sql.NullInt64
+	err = s.db.QueryRowContext(ctx, `
+		SELECT id, msg_type, ts, media_local_path, media_filename, media_mimetype, COALESCE(media_size, 0)
+		FROM readable_messages
+		WHERE `+where+`
+		LIMIT 1
+	`, args...).Scan(&info.MessageID, &info.MsgType, &info.Timestamp, &lp, &fn, &mt, &sz)
+	if errors.Is(err, sql.ErrNoRows) {
+		return MessageMediaInfo{}, ErrNotFound
+	}
+	if err != nil {
+		return MessageMediaInfo{}, fmt.Errorf("get message media: %w", err)
+	}
+	if strings.TrimSpace(lp.String) == "" {
+		return MessageMediaInfo{}, ErrNotFound
+	}
+	info.ChatJID = chatJID
+	info.ChatLabel = chatLabel
+	info.StorageRef = strings.TrimSpace(lp.String)
+	info.Filename = fn.String
+	info.Mimetype = mt.String
+	info.Size = sz.Int64
+	return info, nil
+}
+
 func (s *Store) GetMessageMediaPath(ctx context.Context, chatRef, msgID string, scope Scope) (localPath, filename, mimetype string, err error) {
-	chatJID, _, err := s.ResolveChat(ctx, chatRef, scope)
+	info, err := s.GetMessageMedia(ctx, chatRef, msgID, scope)
 	if err != nil {
 		return "", "", "", err
 	}
-	var lp, fn, mt sql.NullString
-	err = s.db.QueryRowContext(ctx, `
-		SELECT media_local_path, media_filename, media_mimetype
-		FROM readable_messages
-		WHERE chat_jid = ? AND id = ?
-		LIMIT 1
-	`, chatJID, msgID).Scan(&lp, &fn, &mt)
+	return info.StorageRef, info.Filename, info.Mimetype, nil
+}
+
+func (s *Store) CheckMessageMediaStatus(ctx context.Context, chatJID, msgID string) (exists bool, hasMedia bool, err error) {
+	var lp sql.NullString
+	err = s.db.QueryRowContext(ctx,
+		`SELECT media_local_path FROM messages WHERE chat_jid = ? AND id = ? LIMIT 1`,
+		chatJID, msgID,
+	).Scan(&lp)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", "", "", ErrNotFound
+		return false, false, nil
 	}
 	if err != nil {
-		return "", "", "", fmt.Errorf("get media path: %w", err)
+		return false, false, fmt.Errorf("check message media status: %w", err)
 	}
-	if strings.TrimSpace(lp.String) == "" {
-		return "", "", "", ErrNotFound
+	return true, strings.TrimSpace(lp.String) != "", nil
+}
+
+func (s *Store) UpdateMessageMedia(ctx context.Context, chatJID, msgID, storageRef string, mediaSize int64) error {
+	if strings.TrimSpace(storageRef) == "" {
+		return nil
 	}
-	return lp.String, fn.String, mt.String, nil
+	_, err := s.db.ExecContext(ctx, `
+		UPDATE messages
+		SET media_local_path = ?,
+		    media_size = CASE WHEN ? > 0 THEN ? ELSE media_size END
+		WHERE chat_jid = ? AND id = ?
+	`, storageRef, mediaSize, mediaSize, chatJID, msgID)
+	if err != nil {
+		return fmt.Errorf("update message media: %w", err)
+	}
+	return nil
 }

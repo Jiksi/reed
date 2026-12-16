@@ -19,7 +19,6 @@ type syncNotification struct {
 	oldestInfo *types.MessageInfo
 }
 
-// SyncManager orchestrates on-demand history backfill jobs via WhatsApp PDO requests.
 type SyncManager struct {
 	svc    *Service
 	store  *store.Store
@@ -32,7 +31,6 @@ type SyncManager struct {
 	allMu   sync.Mutex
 }
 
-// NewSyncManager constructs a SyncManager.
 func NewSyncManager(svc *Service, st *store.Store, hub *EventHub, logger *slog.Logger) *SyncManager {
 	if logger == nil {
 		logger = slog.Default()
@@ -47,7 +45,6 @@ func NewSyncManager(svc *Service, st *store.Store, hub *EventHub, logger *slog.L
 	}
 }
 
-// NotifyHistorySync wakes a waiting backfill loop when an ON_DEMAND HistorySync arrives for chatJID.
 func (m *SyncManager) NotifyHistorySync(chatJID string, added, rawCount int, oldestTS int64, oldestInfo *types.MessageInfo) {
 	if m == nil {
 		return
@@ -77,7 +74,6 @@ func (m *SyncManager) registerWaiter(chatJID string) (chan syncNotification, fun
 	}
 }
 
-// StartChatSync starts an asynchronous on-demand backfill job for a single whitelisted chat.
 func (m *SyncManager) StartChatSync(ctx context.Context, chatJID string, maxChunks int) (store.SyncJob, error) {
 	if m.svc == nil || !m.svc.IsConnected() {
 		return store.SyncJob{}, fmt.Errorf("whatsapp is not connected")
@@ -110,8 +106,6 @@ func (m *SyncManager) StartChatSync(ctx context.Context, chatJID string, maxChun
 	return job, nil
 }
 
-// selectChatsForSyncAll filters syncable whitelisted chats, skips already active jobs,
-// optionally filters to recent-gap chats, and orders recent-gap + most-active chats first.
 func selectChatsForSyncAll(entries []store.DirectoryEntry, jobs []store.SyncJob, onlyGaps bool) []store.DirectoryEntry {
 	activeChats := make(map[string]bool)
 	for _, j := range jobs {
@@ -146,7 +140,6 @@ func selectChatsForSyncAll(entries []store.DirectoryEntry, jobs []store.SyncJob,
 	return selected
 }
 
-// StartSyncAll queues and runs backfill sequentially across syncable whitelisted chats.
 func (m *SyncManager) StartSyncAll(ctx context.Context, maxChunksPerChat int, onlyGaps bool) ([]store.SyncJob, error) {
 	if m.svc == nil || !m.svc.IsConnected() {
 		return nil, fmt.Errorf("whatsapp is not connected")
@@ -202,7 +195,6 @@ func (m *SyncManager) StartSyncAll(ctx context.Context, maxChunksPerChat int, on
 	return jobs, nil
 }
 
-// CancelJob cancels an active or queued sync job.
 func (m *SyncManager) CancelJob(ctx context.Context, jobID int64) bool {
 	m.mu.Lock()
 	cancel, ok := m.cancels[jobID]
@@ -211,7 +203,7 @@ func (m *SyncManager) CancelJob(ctx context.Context, jobID int64) bool {
 		cancel()
 		return true
 	}
-	// If it was still queued, mark it cancelled directly.
+
 	_ = m.store.FinishSyncJob(ctx, jobID, "cancelled", 0, 0, 0, "cancelled by user")
 	return false
 }
@@ -367,7 +359,7 @@ func (m *SyncManager) runJob(jobCtx context.Context, job store.SyncJob) {
 
 		anchorKey := fmt.Sprintf("%s:%d", anchorInfo.ID, anchorInfo.Timestamp.Unix())
 		if chunk > 0 && anchorKey == lastAnchorKey && emptyStreak >= 1 {
-			// Anchor did not advance further back -> reached oldest reachable history.
+
 			break
 		}
 		lastAnchorKey = anchorKey
@@ -427,9 +419,9 @@ func (m *SyncManager) runJob(jobCtx context.Context, job store.SyncJob) {
 	if totalAdded == 0 {
 		if dir, found, _ := m.store.GetDirectoryEntry(bgCtx, job.ChatJID); found && dir.MessageCount == 0 {
 			if dir.AnchorTS > 0 && dir.LastMessageAt > dir.AnchorTS+3600 {
-				errMsg = "Anchor tersimpan lebih tua dari pesan terakhir (hasil pairing lama). Kirim/terima 1 pesan di chat ini atau klik 'Reset Sesi WA' di Dashboard untuk tarik ulang full history."
+				errMsg = "Stored anchor is older than the latest message (from an earlier pairing). Send or receive 1 message in this chat, or click 'Reset WA Session' on the Dashboard to re-fetch full history."
 			} else if hadExplicitEmpty {
-				errMsg = "WhatsApp mengembalikan 0 pesan sebelum anchor tersimpan (biasanya karena pesan terakhir berupa panggilan/stub/pesan tunggal). Kirim/terima 1 pesan teks di chat ini lalu Sync lagi, atau gunakan Reset Sesi WA (whitelist tetap aman)."
+				errMsg = "WhatsApp returned 0 messages before the stored anchor (usually because the latest message is a call, stub, or single message). Send or receive 1 text message in this chat and sync again, or use 'Reset WA Session' (your whitelist remains safe)."
 			}
 		}
 	}
@@ -458,7 +450,7 @@ func (m *SyncManager) requestChunk(
 	triedLID *bool,
 	useLID *bool,
 ) (chunkResult, error) {
-	// Drain stale notifications before requesting next chunk.
+
 	for {
 		select {
 		case <-waitCh:
@@ -496,7 +488,6 @@ drained:
 		res.timedOut = true
 	}
 
-	// For DMs where @s.whatsapp.net yielded 0 messages, try @lid fallback once.
 	if res.rawCount == 0 && !*triedLID && anchorInfo.Chat.Server == types.DefaultUserServer {
 		*triedLID = true
 		if lid, lidErr := m.svc.GetLIDForPN(context.Background(), anchorInfo.Chat); lidErr == nil && !lid.IsEmpty() {

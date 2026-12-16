@@ -12,7 +12,6 @@ import (
 
 var reNumericMention = regexp.MustCompile(`@(\d{6,20})`)
 
-// DirectoryEntry represents a discovered WhatsApp chat combined with its whitelist status and stats.
 type DirectoryEntry struct {
 	JID              string `json:"jid"`
 	Name             string `json:"name"`
@@ -45,7 +44,6 @@ type DirectoryEntry struct {
 	HasRecentGap         bool   `json:"has_recent_gap"`
 }
 
-// AllowedChatEntry represents a single whitelisted chat rule.
 type AllowedChatEntry struct {
 	JID                  string `json:"jid"`
 	Label                string `json:"label"`
@@ -55,7 +53,6 @@ type AllowedChatEntry struct {
 	AddedAt              int64  `json:"added_at"`
 }
 
-// WhitelistUpdate describes an update item for batch whitelist updates.
 type WhitelistUpdate struct {
 	JID                  string `json:"jid"`
 	Whitelisted          bool   `json:"whitelisted"`
@@ -65,7 +62,6 @@ type WhitelistUpdate struct {
 	AutoWhitelistMembers bool   `json:"auto_whitelist_members"`
 }
 
-// IsPlaceholderName reports whether name is empty, a raw JID/phone, or a masked WhatsApp phone like "+62∙∙∙∙∙∙∙∙09".
 func IsPlaceholderName(name, jid, phone string) bool {
 	trimmed := strings.TrimSpace(name)
 	if trimmed == "" {
@@ -96,7 +92,6 @@ func IsPlaceholderName(name, jid, phone string) bool {
 	return hasDigit
 }
 
-// UpsertDirectoryChat inserts or updates chat metadata without storing message content.
 func (s *Store) UpsertDirectoryChat(ctx context.Context, e DirectoryEntry) error {
 	jid := strings.TrimSpace(e.JID)
 	if jid == "" {
@@ -176,8 +171,6 @@ func (s *Store) UpsertDirectoryChat(ctx context.Context, e DirectoryEntry) error
 	return nil
 }
 
-// BackfillSenderNames cleans placeholder directory names and updates stored messages/chats
-// whose sender_name or chat name is empty or a placeholder using the resolved nameByJID map.
 func (s *Store) BackfillSenderNames(ctx context.Context, nameByJID map[string]string) (int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -238,8 +231,6 @@ func (s *Store) BackfillSenderNames(ctx context.Context, nameByJID map[string]st
 	return totalUpdated, nil
 }
 
-// UpdateDirectoryContactName enriches an existing chat_directory row with a real contact/push name
-// without inserting unchatted phonebook contacts into chat_directory.
 func (s *Store) UpdateDirectoryContactName(ctx context.Context, jid, name, phone, source string) error {
 	jid = strings.TrimSpace(jid)
 	if jid == "" {
@@ -286,7 +277,6 @@ func (s *Store) UpdateDirectoryContactName(ctx context.Context, jid, name, phone
 	return nil
 }
 
-// PruneUnchattedContacts deletes phonebook-only directory rows that have no chat history and are not whitelisted.
 func (s *Store) PruneUnchattedContacts(ctx context.Context) (int64, error) {
 	res, err := s.db.ExecContext(ctx, `
 		DELETE FROM chat_directory
@@ -303,7 +293,6 @@ func (s *Store) PruneUnchattedContacts(ctx context.Context) (int64, error) {
 	return n, nil
 }
 
-// ReplaceGroupMembers replaces the stored member JIDs for a WhatsApp group.
 func (s *Store) ReplaceGroupMembers(ctx context.Context, groupJID string, memberJIDs []string) error {
 	groupJID = strings.TrimSpace(groupJID)
 	if groupJID == "" {
@@ -337,7 +326,6 @@ func (s *Store) ReplaceGroupMembers(ctx context.Context, groupJID string, member
 	return tx.Commit()
 }
 
-// GetGroupMembers returns the stored member JIDs for a WhatsApp group.
 func (s *Store) GetGroupMembers(ctx context.Context, groupJID string) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT member_jid FROM group_members WHERE group_jid = ? ORDER BY member_jid ASC
@@ -358,8 +346,6 @@ func (s *Store) GetGroupMembers(ctx context.Context, groupJID string) ([]string,
 	return out, rows.Err()
 }
 
-// ListDirectory returns discovered and whitelisted chats with optional filters.
-// chatType: "", "all", "group", "dm". whitelistedFilter: "", "all", "true", "false".
 func (s *Store) ListDirectory(ctx context.Context, query, chatType, whitelistedFilter string) ([]DirectoryEntry, error) {
 	where := []string{
 		`(COALESCE(d.is_group, c.is_group, CASE WHEN all_jids.jid LIKE '%@g.us' THEN 1 ELSE 0 END) = 1 OR a.jid IS NOT NULL OR MAX(COALESCE(d.last_message_at, 0), COALESCE(c.last_message_at, 0), COALESCE(ms.max_ts, 0)) > 0 OR COALESCE(ms.cnt, 0) > 0 OR COALESCE(d.source, '') IN ('history_sync', 'message', 'config', 'import', 'group_member'))`,
@@ -466,8 +452,6 @@ func (s *Store) ListDirectory(ctx context.Context, query, chatType, whitelistedF
 	return out, rows.Err()
 }
 
-// ComputeHasRecentGap reports whether chat_directory indicates newer messages exist
-// beyond newest_message_at (either mid-gap cursor or unsynced anchor ahead of newest_message_at).
 func ComputeHasRecentGap(e DirectoryEntry) bool {
 	if e.GapCursorMsgID != "" && e.GapCursorTS > e.GapTargetTS {
 		return true
@@ -480,7 +464,6 @@ func ComputeHasRecentGap(e DirectoryEntry) bool {
 	return false
 }
 
-// SaveGapCursor persists the intermediate backfill cursor while filling a recent-message gap.
 func (s *Store) SaveGapCursor(ctx context.Context, chatJID, msgID, senderJID string, ts int64, fromMe bool, targetTS int64) error {
 	fromMeInt := 0
 	if fromMe {
@@ -501,8 +484,6 @@ func (s *Store) SaveGapCursor(ctx context.Context, chatJID, msgID, senderJID str
 	return nil
 }
 
-// CompleteGapSync clears the active gap cursor and records syncedAnchorID so the same anchor
-// does not re-trigger gap mode when the chat is quiet around the newest stored timestamp.
 func (s *Store) CompleteGapSync(ctx context.Context, chatJID, syncedAnchorID string) error {
 	_, err := s.db.ExecContext(ctx, `
 		UPDATE chat_directory
@@ -520,7 +501,6 @@ func (s *Store) CompleteGapSync(ctx context.Context, chatJID, syncedAnchorID str
 	return nil
 }
 
-// ClearGapState resets all gap-fill cursor and synced-anchor tracking for chatJID.
 func (s *Store) ClearGapState(ctx context.Context, chatJID string) error {
 	_, err := s.db.ExecContext(ctx, `
 		UPDATE chat_directory
@@ -538,7 +518,6 @@ func (s *Store) ClearGapState(ctx context.Context, chatJID string) error {
 	return nil
 }
 
-// GetDirectoryEntry returns a single directory entry by JID.
 func (s *Store) GetDirectoryEntry(ctx context.Context, jid string) (DirectoryEntry, bool, error) {
 	entries, err := s.ListDirectory(ctx, "", "", "")
 	if err != nil {
@@ -552,7 +531,6 @@ func (s *Store) GetDirectoryEntry(ctx context.Context, jid string) (DirectoryEnt
 	return DirectoryEntry{}, false, nil
 }
 
-// GetAllowedChats returns all whitelisted chats from allowed_chats.
 func (s *Store) GetAllowedChats(ctx context.Context) ([]AllowedChatEntry, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT jid, label, COALESCE(max_age_days, 0), COALESCE(download_media, 0), COALESCE(auto_whitelist_members, 0), COALESCE(added_at, 0)
@@ -578,7 +556,6 @@ func (s *Store) GetAllowedChats(ctx context.Context) ([]AllowedChatEntry, error)
 	return out, rows.Err()
 }
 
-// UpsertAllowedChat adds or updates a whitelisted chat, guaranteeing a unique label.
 func (s *Store) UpsertAllowedChat(ctx context.Context, e AllowedChatEntry) error {
 	jid := strings.TrimSpace(e.JID)
 	if jid == "" {
@@ -601,7 +578,6 @@ func (s *Store) UpsertAllowedChat(ctx context.Context, e AllowedChatEntry) error
 		autoMembers = 1
 	}
 
-	// Ensure label uniqueness if another JID already uses the same label.
 	finalLabel, err := s.uniqueLabel(ctx, jid, label)
 	if err != nil {
 		return err
@@ -652,7 +628,6 @@ func (s *Store) uniqueLabel(ctx context.Context, jid, base string) (string, erro
 	return fmt.Sprintf("%s (%d)", base, time.Now().UnixNano()), nil
 }
 
-// DeleteAllowedChat removes a chat from allowed_chats (without purging existing messages).
 func (s *Store) DeleteAllowedChat(ctx context.Context, jid string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM allowed_chats WHERE jid = ?`, strings.TrimSpace(jid))
 	if err != nil {
@@ -661,7 +636,6 @@ func (s *Store) DeleteAllowedChat(ctx context.Context, jid string) error {
 	return nil
 }
 
-// BatchUpdateWhitelist applies a list of whitelist changes in a transaction.
 func (s *Store) BatchUpdateWhitelist(ctx context.Context, updates []WhitelistUpdate) error {
 	now := time.Now().Unix()
 	for _, u := range updates {
@@ -677,7 +651,7 @@ func (s *Store) BatchUpdateWhitelist(ctx context.Context, updates []WhitelistUpd
 		}
 		label := strings.TrimSpace(u.Label)
 		if label == "" {
-			// Fall back to directory name or JID
+
 			var dirName sql.NullString
 			_ = s.db.QueryRowContext(ctx, `SELECT name FROM chat_directory WHERE jid = ?`, jid).Scan(&dirName)
 			if strings.TrimSpace(dirName.String) != "" {
@@ -700,7 +674,6 @@ func (s *Store) BatchUpdateWhitelist(ctx context.Context, updates []WhitelistUpd
 	return nil
 }
 
-// IsChatWhitelisted checks whether chatJID is currently in allowed_chats.
 func (s *Store) IsChatWhitelisted(ctx context.Context, chatJID string) (string, bool, error) {
 	var label string
 	err := s.db.QueryRowContext(ctx, `SELECT label FROM allowed_chats WHERE jid = ?`, chatJID).Scan(&label)
@@ -713,7 +686,6 @@ func (s *Store) IsChatWhitelisted(ctx context.Context, chatJID string) (string, 
 	return label, true, nil
 }
 
-// ShouldDownloadMedia reports whether media attachments for chatJID should be saved locally.
 func (s *Store) ShouldDownloadMedia(ctx context.Context, chatJID string) bool {
 	var perChat int
 	if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(download_media, 0) FROM allowed_chats WHERE jid = ?`, chatJID).Scan(&perChat); err == nil && perChat != 0 {
@@ -726,7 +698,6 @@ func (s *Store) ShouldDownloadMedia(ctx context.Context, chatJID string) bool {
 	return false
 }
 
-// ReplaceMentionsInText replaces numeric WhatsApp @mentions (@LID or @phone) with resolved contact names.
 func ReplaceMentionsInText(text string, nameByUserID map[string]string) (string, bool) {
 	if len(nameByUserID) == 0 || !strings.Contains(text, "@") {
 		return text, false
@@ -771,8 +742,6 @@ type mentionUpdate struct {
 	newText string
 }
 
-// BackfillMentions rewrites numeric @mentions inside stored messages using resolved userID -> name mappings.
-// Updating messages triggers messages_au so FTS5 search indexes immediately reflect the resolved contact names.
 func (s *Store) BackfillMentions(ctx context.Context, nameByUserID map[string]string) (int64, error) {
 	if len(nameByUserID) == 0 {
 		return 0, nil
@@ -830,7 +799,6 @@ func (s *Store) BackfillMentions(ctx context.Context, nameByUserID map[string]st
 	return totalUpdated, nil
 }
 
-// LookupNameByUserID resolves a WhatsApp user ID (phone or LID digits) from directory, whitelist, or stored senders.
 func (s *Store) LookupNameByUserID(ctx context.Context, userID string) string {
 	userID = strings.TrimSpace(userID)
 	if userID == "" {

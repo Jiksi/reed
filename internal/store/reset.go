@@ -5,8 +5,6 @@ import (
 	"fmt"
 )
 
-// ResetAccountData wipes messages, chats, chat_directory, allowed_chats, and sync_jobs
-// so the user can switch WhatsApp accounts while preserving MCP tokens, audit logs, and privacy settings.
 func (s *Store) ResetAccountData(ctx context.Context) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -31,8 +29,6 @@ func (s *Store) ResetAccountData(ctx context.Context) error {
 	return tx.Commit()
 }
 
-// ResetAllData wipes all messages, chats, directory, whitelist, sync jobs, audit logs, and API tokens,
-// and restores default settings (keeping v2_seeded='true' so config.yaml doesn't re-populate wiped data).
 func (s *Store) ResetAllData(ctx context.Context) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -52,6 +48,7 @@ func (s *Store) ResetAllData(ctx context.Context) error {
 		`DELETE FROM settings`,
 		`INSERT INTO settings(key, value) VALUES ('v2_seeded', 'true')`,
 		`INSERT INTO settings(key, value) VALUES ('paused', 'false')`,
+		`INSERT INTO settings(key, value) VALUES ('connector_crate_configured', 'true')`,
 		`INSERT INTO messages_fts(messages_fts) VALUES ('rebuild')`,
 	}
 	for _, stmt := range stmts {

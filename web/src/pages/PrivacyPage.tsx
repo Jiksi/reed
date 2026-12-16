@@ -28,7 +28,6 @@ export function PrivacyPage() {
   const [factoryDialogOpen, setFactoryDialogOpen] = useState(false)
   const [confirmText, setConfirmText] = useState("")
 
-  // Live redaction tester
   const [sampleText, setSampleText] = useState(() =>
     translate(language, "privacy.defaultSampleText")
   )
@@ -172,7 +171,7 @@ export function PrivacyPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">{t("privacy.title")}</h1>
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">{t("privacy.title")}</h1>
         <p className="text-sm text-muted-foreground">{t("privacy.subtitle")}</p>
       </div>
 
@@ -185,23 +184,25 @@ export function PrivacyPage() {
             <CardDescription>{t("privacy.redactionCardDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
-            <div className="flex items-center justify-between">
-              <div>
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
                 <Label>{t("privacy.redactCardLabel")}</Label>
                 <p className="text-xs text-muted-foreground">{t("privacy.redactCardDesc")}</p>
               </div>
               <Switch
+                className="shrink-0"
                 checked={settings.redact_card_numbers}
                 onCheckedChange={(v) => setSettings({ ...settings, redact_card_numbers: v })}
               />
             </div>
 
-            <div className="flex items-center justify-between">
-              <div>
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
                 <Label>{t("privacy.redactOtpLabel")}</Label>
                 <p className="text-xs text-muted-foreground">{t("privacy.redactOtpDesc")}</p>
               </div>
               <Switch
+                className="shrink-0"
                 checked={settings.redact_otp}
                 onCheckedChange={(v) => setSettings({ ...settings, redact_otp: v })}
               />
@@ -221,13 +222,13 @@ export function PrivacyPage() {
                     }
                   }}
                 />
-                <Button type="button" variant="outline" onClick={addKeyword}>
+                <Button type="button" variant="outline" className="shrink-0" onClick={addKeyword}>
                   <Plus className="h-4 w-4" />
                 </Button>
               </div>
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {settings.redact_keywords.map((kw) => (
-                  <Badge key={kw} variant="secondary" className="gap-1 pr-1">
+                  <Badge key={kw} variant="secondary" className="gap-1 pr-1 break-all">
                     {kw}
                     <button
                       type="button"
@@ -276,12 +277,13 @@ export function PrivacyPage() {
               <p className="text-xs text-muted-foreground">{t("privacy.globalRetentionHint")}</p>
             </div>
 
-            <div className="flex items-center justify-between pt-2">
-              <div>
+            <div className="flex items-center justify-between gap-4 pt-2">
+              <div className="min-w-0">
                 <Label>{t("privacy.autoWhitelistLabel")}</Label>
                 <p className="text-xs text-muted-foreground">{t("privacy.autoWhitelistDesc")}</p>
               </div>
               <Switch
+                className="shrink-0"
                 checked={settings.auto_whitelist_group_members}
                 onCheckedChange={(v) =>
                   setSettings({ ...settings, auto_whitelist_group_members: v })
@@ -289,12 +291,13 @@ export function PrivacyPage() {
               />
             </div>
 
-            <div className="flex items-center justify-between pt-2">
-              <div>
+            <div className="flex items-center justify-between gap-4 pt-2">
+              <div className="min-w-0">
                 <Label>{t("privacy.downloadMediaLabel")}</Label>
                 <p className="text-xs text-muted-foreground">{t("privacy.downloadMediaDesc")}</p>
               </div>
               <Switch
+                className="shrink-0"
                 checked={settings.download_media_global}
                 onCheckedChange={(v) => setSettings({ ...settings, download_media_global: v })}
               />
@@ -311,12 +314,13 @@ export function PrivacyPage() {
               />
             </div>
 
-            <div className="flex items-center justify-between pt-2">
-              <div>
+            <div className="flex items-center justify-between gap-4 pt-2">
+              <div className="min-w-0">
                 <Label>{t("privacy.auditEnabledLabel")}</Label>
                 <p className="text-xs text-muted-foreground">{t("privacy.auditEnabledDesc")}</p>
               </div>
               <Switch
+                className="shrink-0"
                 checked={settings.audit_enabled}
                 onCheckedChange={(v) => setSettings({ ...settings, audit_enabled: v })}
               />
@@ -344,7 +348,6 @@ export function PrivacyPage() {
         </Card>
       </form>
 
-      {/* Live Redaction Tester */}
       <Card>
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
@@ -362,7 +365,7 @@ export function PrivacyPage() {
             />
           </div>
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <Label>{t("privacy.redactedOutputLabel")}</Label>
               {testResult?.changed && (
                 <Badge variant="success">{t("privacy.sensitiveMaskedBadge")}</Badge>
@@ -375,7 +378,6 @@ export function PrivacyPage() {
         </CardContent>
       </Card>
 
-      {/* Account & Database Management (Danger Zone) */}
       <Card id="danger-zone" className="border-destructive/40">
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2 text-destructive">

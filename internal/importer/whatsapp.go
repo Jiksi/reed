@@ -19,17 +19,15 @@ import (
 	"github.com/Jiksi/reed/internal/store"
 )
 
-const maxImportBytes = 50 << 20 // 50 MB
+const maxImportBytes = 50 << 20
 
 var (
-	// Android: "15/12/26, 10.30 - Budi: Halo" or "12/15/2026, 10:30 AM - Budi: Halo"
 	reAndroidLine = regexp.MustCompile(`^(\d{1,2}/\d{1,2}/\d{2,4}),\s+(\d{1,2}[:.]\d{2}(?:\s?[APap][Mm])?)\s+-\s+(.*)$`)
-	// iOS: "[15/12/26, 10.30.45] Budi: Halo" or "[12/15/2026, 10:30:45 AM] Budi: Halo"
+
 	reIOSLine    = regexp.MustCompile(`^\[(\d{1,2}/\d{1,2}/\d{2,4}),\s+(\d{1,2}[:.]\d{2}[:.]\d{2}(?:\s?[APap][Mm])?)\]\s+(.*)$`)
 	reExtractURL = regexp.MustCompile(`https?://[^\s<>"'\)\]]+`)
 )
 
-// ImportResult summarizes a WhatsApp export import run.
 type ImportResult struct {
 	ChatJID           string `json:"chat_jid"`
 	ChatLabel         string `json:"chat_label"`
@@ -46,7 +44,6 @@ type parsedMessage struct {
 	text   string
 }
 
-// ImportReader parses a WhatsApp exported .txt or .zip stream and inserts messages into st.
 func ImportReader(ctx context.Context, st *store.Store, chatJID, chatLabel, filename string, r io.Reader) (ImportResult, error) {
 	if st == nil {
 		return ImportResult{}, fmt.Errorf("store is required")
@@ -186,7 +183,6 @@ func parseExportText(r io.Reader, loc *time.Location) ([]parsedMessage, error) {
 		return nil, fmt.Errorf("scan export text: %w", err)
 	}
 
-	// Detect date order (DMY vs MDY) across all lines in the file.
 	preferMDY := detectMDY(lines)
 
 	var out []parsedMessage
@@ -217,7 +213,6 @@ func parseExportText(r io.Reader, loc *time.Location) ([]parsedMessage, error) {
 				continue
 			}
 
-			// System messages don't have "Sender: text"
 			colonIdx := strings.Index(rest, ": ")
 			if colonIdx <= 0 {
 				flush()
@@ -279,13 +274,13 @@ func detectMDY(lines []string) bool {
 			continue
 		}
 		if a > 12 {
-			return false // Definitely DD/MM
+			return false
 		}
 		if b > 12 {
-			return true // Definitely MM/DD
+			return true
 		}
 	}
-	return false // Default DD/MM (Indonesian & international WA exports)
+	return false
 }
 
 func parseWADateTime(dateStr, timeStr string, preferMDY bool, loc *time.Location) (int64, bool) {

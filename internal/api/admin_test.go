@@ -3,6 +3,8 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Jiksi/reed/internal/mcp"
+	"github.com/Jiksi/reed/internal/mediastore"
 	"github.com/Jiksi/reed/internal/privacy"
 	"github.com/Jiksi/reed/internal/store"
 	"github.com/Jiksi/reed/internal/wa"
@@ -82,21 +85,18 @@ func TestAdminAPIHotReloadExportAndStreamableMCP(t *testing.T) {
 	}
 	h := srv.Handler()
 
-	// 1. Embedded SPA serves /
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "reed-ui") {
 		t.Fatalf("GET / = %d %q", rec.Code, rec.Body.String())
 	}
 
-	// 2. AI GET-only guard still rejects POST /search
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/search?q=otp", nil))
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("POST /search = %d, want 405", rec.Code)
 	}
 
-	// 3. Cross-origin Admin request blocked with 403
 	req := httptest.NewRequest(http.MethodGet, "/api/admin/overview", nil)
 	req.Header.Set("Origin", "https://evil.example")
 	rec = httptest.NewRecorder()
@@ -105,7 +105,6 @@ func TestAdminAPIHotReloadExportAndStreamableMCP(t *testing.T) {
 		t.Fatalf("evil origin = %d, want 403", rec.Code)
 	}
 
-	// 4. Hot-reload whitelist via Admin API updates both SQLite and Filter
 	parsedJID, _ := types.ParseJID(jidA)
 	if filter.Allowed(ctx, parsedJID) {
 		t.Fatal("expected jidA initially disallowed")
@@ -120,7 +119,6 @@ func TestAdminAPIHotReloadExportAndStreamableMCP(t *testing.T) {
 		t.Fatal("expected jidA allowed immediately after whitelist hot-reload")
 	}
 
-	// 5. Create token via Admin API and authenticate with it immediately
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/admin/tokens", strings.NewReader(`{"name":"test-tok","chats":["*"],"max_age_days":90}`)))
 	if rec.Code != http.StatusCreated {
@@ -133,7 +131,6 @@ func TestAdminAPIHotReloadExportAndStreamableMCP(t *testing.T) {
 		t.Fatalf("invalid token response: %s", rec.Body.String())
 	}
 
-	// Verify /chats works with newly created token
 	chatReq := httptest.NewRequest(http.MethodGet, "/chats", nil)
 	chatReq.Header.Set("Authorization", "Bearer "+tokResp.Token)
 	rec = httptest.NewRecorder()
@@ -142,21 +139,18 @@ func TestAdminAPIHotReloadExportAndStreamableMCP(t *testing.T) {
 		t.Fatalf("GET /chats with new token = %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// 6. Export in MD & CSV with redaction
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/admin/export?chat=Klien+A&format=md&redact=true", nil))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "[REDACTED-OTP]") {
 		t.Fatalf("export md redacted = %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// 7. Redaction tester
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/admin/redaction/test", strings.NewReader(`{"sample":"OTP 123456"}`)))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "[REDACTED-OTP]") {
 		t.Fatalf("redaction test = %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// 8. Streamable HTTP /mcp initialize + tools/list
 	initPayload := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}`
 	mcpReq := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewBufferString(initPayload))
 	mcpReq.Header.Set("Content-Type", "application/json")
@@ -168,14 +162,12 @@ func TestAdminAPIHotReloadExportAndStreamableMCP(t *testing.T) {
 		t.Fatalf("POST /mcp initialize = %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// 9. Logs endpoint
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/admin/logs", nil))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "boot test") {
 		t.Fatalf("GET /api/admin/logs = %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// 10. Reset account wipes chats/messages but keeps tokens
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/admin/reset/account", nil))
 	if rec.Code != http.StatusOK {
@@ -189,7 +181,6 @@ func TestAdminAPIHotReloadExportAndStreamableMCP(t *testing.T) {
 		t.Fatalf("expected token kept after reset/account, got %d", len(toks))
 	}
 
-	// 11. Reset all requires confirm=RESET, then clears tokens
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/admin/reset/all", strings.NewReader(`{"confirm":"NOPE"}`)))
 	if rec.Code != http.StatusBadRequest {
@@ -205,7 +196,6 @@ func TestAdminAPIHotReloadExportAndStreamableMCP(t *testing.T) {
 		t.Fatalf("expected 0 tokens after reset/all, got %d", len(toks))
 	}
 
-	// 12. Group auto-whitelist members via PUT /api/admin/whitelist and POST /api/admin/whitelist/group-members
 	grpJID := "120363000111@g.us"
 	member1 := "628555000111@s.whatsapp.net"
 	member2 := "628555000222@s.whatsapp.net"
@@ -225,7 +215,6 @@ func TestAdminAPIHotReloadExportAndStreamableMCP(t *testing.T) {
 		t.Fatal("expected group members to be immediately allowed by Filter")
 	}
 
-	// Explicit group-members endpoint on already-whitelisted group is idempotent (0 newly added)
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/admin/whitelist/group-members", strings.NewReader(`{"group_jid":"120363000111@g.us"}`)))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"total_members":2`) {
@@ -304,5 +293,237 @@ func TestAdminOriginGuardTailscale(t *testing.T) {
 				t.Fatalf("Origin=%q Host=%q -> status %d, want %d (%s)", tc.origin, tc.host, rec.Code, tc.want, rec.Body.String())
 			}
 		})
+	}
+}
+
+func TestConnectorsAdminAndMediaMCP(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	crateSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/health" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "s3_connected": true, "buckets": 1})
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer crt_secret_token_1234" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch {
+		case r.URL.Path == "/api/v1/buckets":
+			_ = json.NewEncoder(w).Encode(map[string]any{"buckets": []map[string]any{{"name": "reed-media"}}})
+		case r.URL.Path == "/api/v1/presign" && r.Method == http.MethodPost:
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"url":             "http://127.0.0.1:3900/reed-media/chat_a/VID1.mp4?sig=ok",
+				"method":          "GET",
+				"expires_seconds": 900,
+			})
+		case r.URL.Path == "/api/v1/objects/reed-media/chat_a/IMG1.jpg" && r.Method == http.MethodGet:
+			w.Header().Set("Content-Type", "image/jpeg")
+			_, _ = w.Write([]byte("fake-jpeg-bytes"))
+		case r.URL.Path == "/api/v1/objects/reed-media/chat_a/VID1.mp4" && r.Method == http.MethodGet:
+			w.Header().Set("Content-Type", "video/mp4")
+			_, _ = w.Write([]byte("fake-mp4-bytes"))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer crateSrv.Close()
+
+	jidAllowed := "628111222333@s.whatsapp.net"
+	jidBlocked := "628999888777@s.whatsapp.net"
+	if err := st.UpsertAllowedChat(ctx, store.AllowedChatEntry{JID: jidAllowed, Label: "Klien A"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertAllowedChat(ctx, store.AllowedChatEntry{JID: jidBlocked, Label: "Rahasia"}); err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Now().Unix()
+	if err := st.SaveMessage(ctx, store.MessageRecord{
+		ID:             "IMG1",
+		ChatJID:        jidAllowed,
+		SenderName:     "Klien A",
+		Timestamp:      now - 20,
+		Text:           "ini foto",
+		MsgType:        "image",
+		MediaMimetype:  "image/jpeg",
+		MediaSize:      15,
+		MediaLocalPath: "crate://reed-media/chat_a/IMG1.jpg",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveMessage(ctx, store.MessageRecord{
+		ID:             "VID1",
+		ChatJID:        jidAllowed,
+		SenderName:     "Klien A",
+		Timestamp:      now - 10,
+		Text:           "ini video",
+		MsgType:        "video",
+		MediaFilename:  "clip.mp4",
+		MediaMimetype:  "video/mp4",
+		MediaSize:      14,
+		MediaLocalPath: "crate://reed-media/chat_a/VID1.mp4",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveMessage(ctx, store.MessageRecord{
+		ID:             "SECRET1",
+		ChatJID:        jidBlocked,
+		SenderName:     "Rahasia",
+		Timestamp:      now - 5,
+		MsgType:        "image",
+		MediaMimetype:  "image/jpeg",
+		MediaSize:      10,
+		MediaLocalPath: "crate://reed-media/chat_b/SECRET1.jpg",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	rawTok := "scoped-ai-token"
+	sum := sha256.Sum256([]byte(rawTok))
+	if _, err := st.CreateToken(ctx, "ai-scoped", hex.EncodeToString(sum[:]), []string{"Klien A"}, 30); err != nil {
+		t.Fatal(err)
+	}
+
+	mediaStore := mediastore.NewManager(t.TempDir(), store.DefaultCrateConnectorConfig())
+	dynAuth, err := NewDynamicAuth(ctx, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	redactor := privacy.NewRedactor(true, true, nil, 1000)
+	mcpHandler := mcp.NewStreamableHTTPHandler(st, redactor, true, func(rCtx context.Context) (string, store.Scope) {
+		return TokenNameFromContext(rCtx), ScopeFromContext(rCtx)
+	}, mcp.WithMediaStore(mediaStore))
+
+	srv, err := NewServer(ServerConfig{
+		Listen:       "127.0.0.1:8787",
+		Store:        st,
+		Redactor:     redactor,
+		WAStatus:     stubWAStatus{connected: true},
+		DynamicAuth:  dynAuth,
+		MCPHandler:   mcpHandler,
+		MediaStore:   mediaStore,
+		AuditEnabled: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := srv.Handler()
+
+	putBody := `{"enabled":true,"base_url":"` + crateSrv.URL + `","bucket":"reed-media","token":"crt_secret_token_1234","media_types":["image","video"]}`
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/api/admin/connectors/crate", strings.NewReader(putBody)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT /api/admin/connectors/crate = %d: %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "crt_secret_token_1234") {
+		t.Fatalf("raw Crate token leaked in response: %s", rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"active_backend":"crate"`) || !strings.Contains(rec.Body.String(), `"has_token":true`) {
+		t.Fatalf("unexpected connector response: %s", rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/admin/connectors/crate/test", strings.NewReader(`{"base_url":"`+crateSrv.URL+`","bucket":"reed-media"}`)))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"ok":true`) {
+		t.Fatalf("POST /api/admin/connectors/crate/test = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/chats/Klien%20A/messages/IMG1/media", nil)
+	req.Header.Set("Authorization", "Bearer "+rawTok)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Body.String() != "fake-jpeg-bytes" {
+		t.Fatalf("GET media bytes = %d %q", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/chats/Klien%20A/messages/VID1/media?meta=1", nil)
+	req.Header.Set("Authorization", "Bearer "+rawTok)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"download_url":"http://127.0.0.1:3900/reed-media/chat_a/VID1.mp4?sig=ok"`) {
+		t.Fatalf("GET media meta = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/chats/Rahasia/messages/SECRET1/media", nil)
+	req.Header.Set("Authorization", "Bearer "+rawTok)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for out-of-scope chat media, got %d", rec.Code)
+	}
+
+	initPayload := `{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}`
+	initReq := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(initPayload))
+	initReq.Header.Set("Authorization", "Bearer "+rawTok)
+	initReq.Header.Set("Content-Type", "application/json")
+	initReq.Header.Set("Accept", "application/json, text/event-stream")
+	initRec := httptest.NewRecorder()
+	h.ServeHTTP(initRec, initReq)
+	if initRec.Code != http.StatusOK {
+		t.Fatalf("MCP initialize HTTP %d: %s", initRec.Code, initRec.Body.String())
+	}
+	sessionID := initRec.Header().Get("Mcp-Session-Id")
+
+	callMCP := func(id int, tool string, args map[string]any) map[string]any {
+		payload, _ := json.Marshal(map[string]any{
+			"jsonrpc": "2.0",
+			"id":      id,
+			"method":  "tools/call",
+			"params": map[string]any{
+				"name":      tool,
+				"arguments": args,
+			},
+		})
+		r := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewReader(payload))
+		r.Header.Set("Authorization", "Bearer "+rawTok)
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Accept", "application/json, text/event-stream")
+		if sessionID != "" {
+			r.Header.Set("Mcp-Session-Id", sessionID)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("MCP %s HTTP %d: %s", tool, w.Code, w.Body.String())
+		}
+		raw := strings.TrimSpace(w.Body.String())
+		for _, line := range strings.Split(raw, "\n") {
+			if strings.HasPrefix(line, "data:") {
+				raw = strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+				break
+			}
+		}
+		var out map[string]any
+		if err := json.Unmarshal([]byte(raw), &out); err != nil {
+			t.Fatalf("unmarshal MCP response: %v (%s)", err, w.Body.String())
+		}
+		return out
+	}
+
+	imgRes := callMCP(1, "get_message_media", map[string]any{"chat": "Klien A", "message_id": "IMG1"})
+	imgResult := imgRes["result"].(map[string]any)
+	imgContent := imgResult["content"].([]any)
+	foundImage := false
+	for _, item := range imgContent {
+		m := item.(map[string]any)
+		if m["type"] == "image" && m["mimeType"] == "image/jpeg" {
+			foundImage = true
+		}
+	}
+	if !foundImage {
+		t.Fatalf("expected MCP image content for IMG1, got %+v", imgResult)
+	}
+
+	vidRes := callMCP(2, "get_message_media", map[string]any{"chat": "Klien A", "message_id": "VID1"})
+	vidResult := vidRes["result"].(map[string]any)
+	vidText := vidResult["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(vidText, `"download_url"`) || !strings.Contains(vidText, `"storage_key":"chat_a/VID1.mp4"`) {
+		t.Fatalf("expected presigned URL & crate key for VID1, got %s", vidText)
 	}
 }

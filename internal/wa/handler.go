@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"log/slog"
 	"mime"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/Jiksi/reed/internal/mediastore"
 	"github.com/Jiksi/reed/internal/privacy"
 	"github.com/Jiksi/reed/internal/store"
 	"go.mau.fi/whatsmeow"
@@ -25,16 +25,13 @@ var (
 	reMentionDigits = regexp.MustCompile(`@(\d{6,20})`)
 )
 
-// HandlerOptions configures optional event hub, sync manager, and media directory for ingestion.
 type HandlerOptions struct {
-	Hub      *EventHub
-	SyncMgr  *SyncManager
-	MediaDir string
+	Hub        *EventHub
+	SyncMgr    *SyncManager
+	MediaDir   string
+	MediaStore *mediastore.Manager
 }
 
-// RegisterIngestionHandler attaches read-only message and history-sync handlers
-// that enforce privacy.Filter before anything is written to messages.
-// Metadata-only directory discovery records JID, name, and anchor without saving message text.
 func RegisterIngestionHandler(ctx context.Context, svc *Service, filter *privacy.Filter, st *store.Store, logger *slog.Logger, opts ...HandlerOptions) {
 	if logger == nil {
 		logger = slog.Default()
@@ -42,6 +39,10 @@ func RegisterIngestionHandler(ctx context.Context, svc *Service, filter *privacy
 	var opt HandlerOptions
 	if len(opts) > 0 {
 		opt = opts[0]
+	}
+	mediaStore := opt.MediaStore
+	if mediaStore == nil && strings.TrimSpace(opt.MediaDir) != "" {
+		mediaStore = mediastore.NewManager(opt.MediaDir, store.CrateConnectorConfig{})
 	}
 
 	svc.AddEventHandler(func(evt any) {
@@ -54,9 +55,9 @@ func RegisterIngestionHandler(ctx context.Context, svc *Service, filter *privacy
 			}
 			canonicalChat, ok := filter.ResolveAllowed(ctx, v.Info.Chat)
 			if !ok {
-				return // Lapis 1: buang isi pesan sebelum disimpan
+				return
 			}
-			inserted := handleMessage(ctx, svc, st, logger, canonicalChat, v, "", opt.MediaDir)
+			inserted := handleMessage(ctx, svc, st, logger, canonicalChat, v, "", mediaStore)
 			if inserted {
 				logger.Info("ingested message", "chat", canonicalChat, "msg_id", v.Info.ID)
 				if opt.Hub != nil {
@@ -87,7 +88,6 @@ func RegisterIngestionHandler(ctx context.Context, svc *Service, filter *privacy
 					continue
 				}
 
-				// Always record chat metadata + anchor into chat_directory (no message text stored).
 				recordDirectoryFromConversation(ctx, svc, st, chatJID, conv)
 
 				if paused {
@@ -117,7 +117,7 @@ func RegisterIngestionHandler(ctx context.Context, svc *Service, filter *privacy
 					if err != nil || parsed == nil {
 						continue
 					}
-					if handleMessage(ctx, svc, st, logger, canonicalChat, parsed, conv.GetName(), opt.MediaDir) {
+					if handleMessage(ctx, svc, st, logger, canonicalChat, parsed, conv.GetName(), mediaStore) {
 						savedMsgs++
 						chatAdded++
 					}
@@ -133,7 +133,6 @@ func RegisterIngestionHandler(ctx context.Context, svc *Service, filter *privacy
 				}
 			}
 
-			// Enrich existing directory conversations with pushnames without inserting unchatted contacts.
 			for _, pn := range v.Data.GetPushnames() {
 				if pn == nil || pn.GetID() == "" || strings.TrimSpace(pn.GetPushname()) == "" {
 					continue
@@ -300,7 +299,7 @@ func recordDirectoryFromConversation(ctx context.Context, svc *Service, st *stor
 	})
 }
 
-func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *slog.Logger, canonicalChat string, v *events.Message, chatName, mediaDir string) bool {
+func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *slog.Logger, canonicalChat string, v *events.Message, chatName string, mediaStore *mediastore.Manager) bool {
 	if v == nil || v.Message == nil {
 		return false
 	}
@@ -335,17 +334,28 @@ func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *s
 	urlsJSON := ExtractURLsJSON(text)
 
 	var mediaLocalPath string
-	if downloadable != nil && mediaDir != "" && st.ShouldDownloadMedia(ctx, canonicalChat) {
-		settings, err := st.GetAppSettings(ctx)
-		maxBytes := int64(20 * 1024 * 1024)
-		if err == nil && settings.MediaMaxMB > 0 {
-			maxBytes = int64(settings.MediaMaxMB) * 1024 * 1024
-		}
-		if mediaSize <= 0 || mediaSize <= maxBytes {
-			if savedPath, dlErr := downloadMediaLocal(ctx, svc, mediaDir, canonicalChat, v.Info.ID, mediaFilename, mediaMime, maxBytes, downloadable); dlErr != nil {
-				logger.Warn("media download skipped", "msg_id", v.Info.ID, "err", dlErr)
-			} else {
-				mediaLocalPath = savedPath
+	if downloadable != nil && mediaStore != nil && st.ShouldDownloadMedia(ctx, canonicalChat) && mediaStore.AllowsMsgType(msgType) {
+		exists, hasMedia, _ := st.CheckMessageMediaStatus(ctx, canonicalChat, v.Info.ID)
+		if !exists || !hasMedia {
+			settings, err := st.GetAppSettings(ctx)
+			maxBytes := int64(20 * 1024 * 1024)
+			if err == nil && settings.MediaMaxMB > 0 {
+				maxBytes = int64(settings.MediaMaxMB) * 1024 * 1024
+			}
+			if mediaSize <= 0 || mediaSize <= maxBytes {
+				if savedRef, dlSize, dlErr := downloadAndSaveMedia(ctx, svc, mediaStore, canonicalChat, v.Info.ID, mediaFilename, mediaMime, maxBytes, downloadable); dlErr != nil {
+					logger.Warn("media download/save skipped", "msg_id", v.Info.ID, "backend", mediaStore.ActiveBackend(), "err", dlErr)
+				} else if savedRef != "" {
+					mediaLocalPath = savedRef
+					if mediaSize <= 0 && dlSize > 0 {
+						mediaSize = dlSize
+					}
+					if exists && !hasMedia {
+						if upErr := st.UpdateMessageMedia(ctx, canonicalChat, v.Info.ID, savedRef, mediaSize); upErr != nil {
+							logger.Warn("failed to backfill message media ref", "msg_id", v.Info.ID, "err", upErr)
+						}
+					}
+				}
 			}
 		}
 	}
@@ -381,45 +391,78 @@ func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *s
 	return inserted
 }
 
-func downloadMediaLocal(ctx context.Context, svc *Service, mediaDir, chatJID, msgID, filename, mimetype string, maxBytes int64, msg whatsmeow.DownloadableMessage) (string, error) {
-	if svc == nil || !svc.IsConnected() {
-		return "", nil
+func cleanMediaMime(mimetype string) string {
+	mt := strings.TrimSpace(mimetype)
+	if idx := strings.Index(mt, ";"); idx >= 0 {
+		mt = strings.TrimSpace(mt[:idx])
 	}
-	dlCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	return strings.ToLower(mt)
+}
+
+func inferMediaExtension(filename, mimetype string) string {
+	if ext := strings.TrimSpace(filepath.Ext(filename)); ext != "" {
+		return strings.ToLower(ext)
+	}
+	cleanMime := cleanMediaMime(mimetype)
+	switch cleanMime {
+	case "image/jpeg", "image/jpg":
+		return ".jpg"
+	case "image/png":
+		return ".png"
+	case "image/webp":
+		return ".webp"
+	case "image/gif":
+		return ".gif"
+	case "video/mp4":
+		return ".mp4"
+	case "video/webm":
+		return ".webm"
+	case "video/quicktime":
+		return ".mov"
+	case "audio/ogg":
+		return ".ogg"
+	case "audio/mpeg", "audio/mp3":
+		return ".mp3"
+	case "audio/mp4", "audio/aac":
+		return ".m4a"
+	case "application/pdf":
+		return ".pdf"
+	}
+	if cleanMime != "" {
+		if exts, _ := mime.ExtensionsByType(cleanMime); len(exts) > 0 {
+			return exts[0]
+		}
+	}
+	return ".bin"
+}
+
+func downloadAndSaveMedia(ctx context.Context, svc *Service, mediaStore *mediastore.Manager, chatJID, msgID, filename, mimetype string, maxBytes int64, msg whatsmeow.DownloadableMessage) (string, int64, error) {
+	if svc == nil || !svc.IsConnected() {
+		return "", 0, nil
+	}
+	dlCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 
 	data, err := svc.Client.Download(dlCtx, msg)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	if maxBytes > 0 && int64(len(data)) > maxBytes {
-		return "", nil
+		return "", 0, nil
 	}
 
 	safeChat := strings.NewReplacer("@", "_", ".", "_", ":", "_", "/", "_", "\\", "_").Replace(chatJID)
 	safeID := strings.NewReplacer("/", "_", "\\", "_", ":", "_").Replace(msgID)
-	ext := filepath.Ext(filename)
-	if ext == "" && mimetype != "" {
-		if exts, _ := mime.ExtensionsByType(mimetype); len(exts) > 0 {
-			ext = exts[0]
-		}
-	}
-	if ext == "" {
-		ext = ".bin"
-	}
-
+	ext := inferMediaExtension(filename, mimetype)
 	relPath := filepath.ToSlash(filepath.Join(safeChat, safeID+ext))
-	fullPath := filepath.Join(mediaDir, filepath.FromSlash(relPath))
-	if err := os.MkdirAll(filepath.Dir(fullPath), 0o700); err != nil {
-		return "", err
+
+	savedRef, err := mediaStore.Save(ctx, relPath, data, cleanMediaMime(mimetype))
+	if err != nil {
+		return "", 0, err
 	}
-	if err := os.WriteFile(fullPath, data, 0o600); err != nil {
-		return "", err
-	}
-	return relPath, nil
+	return savedRef, int64(len(data)), nil
 }
 
-// ExtractURLsJSON finds unique HTTP/HTTPS URLs in text and returns a JSON array string, or "" if none.
 func ExtractURLsJSON(text string) string {
 	matches := reExtractURL.FindAllString(text, -1)
 	if len(matches) == 0 {

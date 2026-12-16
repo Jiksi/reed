@@ -8,7 +8,6 @@ import (
 	"time"
 )
 
-// LogEntry represents a single diagnostic log line captured in memory (never contains message content).
 type LogEntry struct {
 	TS    int64             `json:"ts"`
 	Level string            `json:"level"`
@@ -16,14 +15,12 @@ type LogEntry struct {
 	Attrs map[string]string `json:"attrs,omitempty"`
 }
 
-// LogBuffer stores the most recent diagnostic slog entries in a thread-safe ring buffer.
 type LogBuffer struct {
 	mu      sync.RWMutex
 	cap     int
 	entries []LogEntry
 }
 
-// NewLogBuffer creates a LogBuffer retaining up to cap entries.
 func NewLogBuffer(cap int) *LogBuffer {
 	if cap <= 0 {
 		cap = 200
@@ -45,7 +42,6 @@ func (b *LogBuffer) append(entry LogEntry) {
 	b.mu.Unlock()
 }
 
-// Entries returns up to limit newest log entries (newest first).
 func (b *LogBuffer) Entries(limit int) []LogEntry {
 	if b == nil {
 		return []LogEntry{}
@@ -70,7 +66,6 @@ func (b *LogBuffer) Entries(limit int) []LogEntry {
 	return out
 }
 
-// TeeHandler forwards slog records both to a primary slog.Handler and a LogBuffer.
 type TeeHandler struct {
 	primary slog.Handler
 	buf     *LogBuffer
@@ -78,7 +73,6 @@ type TeeHandler struct {
 	group   string
 }
 
-// NewTeeHandler creates a slog.Handler that writes to primary and records into buf.
 func NewTeeHandler(primary slog.Handler, buf *LogBuffer) *TeeHandler {
 	return &TeeHandler{
 		primary: primary,

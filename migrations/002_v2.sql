@@ -1,5 +1,3 @@
--- v2 schema additions (additive & idempotent)
-
 CREATE TABLE IF NOT EXISTS chat_directory (
   jid               TEXT PRIMARY KEY,
   name              TEXT,
@@ -46,3 +44,4 @@ CREATE TABLE IF NOT EXISTS group_members (
   PRIMARY KEY (group_jid, member_jid)
 );
 CREATE INDEX IF NOT EXISTS idx_group_members_member ON group_members(member_jid);
+

@@ -62,7 +62,6 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
   const [syncingAll, setSyncingAll] = useState(false)
   const [settings, setSettings] = useState<AppSettings | null>(null)
 
-  // Import dialog
   const [importOpen, setImportOpen] = useState(false)
   const [importJID, setImportJID] = useState("")
   const [importLabel, setImportLabel] = useState("")
@@ -314,11 +313,77 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
     (e) => e.whitelisted && (Boolean(e.anchor_msg_id) || e.message_count > 0)
   ).length
 
+  const renderRowActionsMenu = (entry: DirectoryEntry) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0">
+          <MoreHorizontal className="h-4 w-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {entry.is_group && (
+          <DropdownMenuItem onClick={() => handleWhitelistGroupMembers(entry)}>
+            <Users className="h-3.5 w-3.5" />{" "}
+            {t("whitelist.menuWhitelistGroupMembers")}
+          </DropdownMenuItem>
+        )}
+        {entry.whitelisted && (
+          <>
+            <DropdownMenuItem asChild>
+              <Link
+                to={`/ui/chats?chat=${encodeURIComponent(entry.label || entry.jid)}`}
+              >
+                <ExternalLink className="h-3.5 w-3.5" />{" "}
+                {t("whitelist.menuOpenInExplorer")}
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                setImportJID(entry.jid)
+                setImportLabel(entry.label || entry.name)
+                setImportOpen(true)
+              }}
+            >
+              <FileArchive className="h-3.5 w-3.5" />{" "}
+              {t("whitelist.menuImportToChat")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <a href={api.exportUrl(entry.jid, "json", true)} download>
+                <Download className="h-3.5 w-3.5" />{" "}
+                {t("whitelist.menuExportJsonRedacted")}
+              </a>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <a href={api.exportUrl(entry.jid, "md", false)} download>
+                <Download className="h-3.5 w-3.5" />{" "}
+                {t("whitelist.menuExportMdRaw")}
+              </a>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <a href={api.exportUrl(entry.jid, "csv", true)} download>
+                <Download className="h-3.5 w-3.5" />{" "}
+                {t("whitelist.menuExportCsv")}
+              </a>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        <DropdownMenuItem
+          className="text-destructive focus:text-destructive"
+          onClick={() => handlePurge(entry)}
+        >
+          <Trash2 className="h-3.5 w-3.5" /> {t("whitelist.menuPurgeAll")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">{t("whitelist.title")}</h1>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">{t("whitelist.title")}</h1>
           <p className="text-sm text-muted-foreground">{t("whitelist.subtitle")}</p>
         </div>
 
@@ -387,10 +452,9 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
         </div>
       </div>
 
-      {/* Filters & Group Member Option */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <Tabs value={filterTab} onValueChange={(v) => setFilterTab(v as any)}>
-          <TabsList>
+          <TabsList className="grid grid-cols-2 h-auto gap-1 w-full sm:inline-flex sm:h-9 sm:w-auto">
             <TabsTrigger value="all">
               {t("whitelist.tabAll", { count: entries.length })}
             </TabsTrigger>
@@ -412,12 +476,12 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
 
         <div className="flex flex-wrap items-center gap-3">
           {settings && (
-            <label className="flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs cursor-pointer bg-card">
+            <label className="flex w-full sm:w-auto items-center justify-between sm:justify-start gap-2 rounded-md border px-3 py-1.5 text-xs cursor-pointer bg-card">
+              <span>{t("whitelist.autoWhitelistMembers")}</span>
               <Switch
                 checked={settings.auto_whitelist_group_members}
                 onCheckedChange={handleToggleAutoGroupMembers}
               />
-              <span>{t("whitelist.autoWhitelistMembers")}</span>
             </label>
           )}
 
@@ -433,10 +497,191 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
         </div>
       </div>
 
-      {/* Checklist Table */}
       <Card>
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
+          <div className="md:hidden divide-y">
+            {loading ? (
+              <div className="p-8 text-center text-sm text-muted-foreground">
+                {t("whitelist.loadingChats")}
+              </div>
+            ) : filtered.length === 0 ? (
+              <div className="p-8 text-center text-sm text-muted-foreground">
+                {t("whitelist.emptyChatsBefore")}
+                <strong>{t("whitelist.emptyChatsStrong")}</strong>
+                {t("whitelist.emptyChatsAfter")}
+              </div>
+            ) : (
+              filtered.map((entry) => {
+                const activeJob = activeJobByChat.get(entry.jid)
+                const labelVal = editingLabels[entry.jid] ?? (entry.label || entry.name || entry.jid)
+                const pct =
+                  activeJob && activeJob.requested_chunks > 0
+                    ? Math.round((activeJob.completed_chunks / activeJob.requested_chunks) * 100)
+                    : 0
+
+                return (
+                  <div
+                    key={entry.jid}
+                    className={`p-3.5 space-y-3 ${entry.whitelisted ? "bg-primary/[0.03]" : ""}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        <Checkbox
+                          className="mt-0.5 shrink-0"
+                          checked={entry.whitelisted}
+                          onCheckedChange={(checked) =>
+                            updateRow(entry, { whitelisted: Boolean(checked) })
+                          }
+                        />
+                        {entry.is_group ? (
+                          <Users className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
+                        ) : (
+                          <User className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="font-medium text-sm truncate">{entry.name}</div>
+                          <div className="text-[11px] text-muted-foreground font-mono truncate">
+                            {entry.jid}
+                          </div>
+                        </div>
+                      </div>
+                      {renderRowActionsMenu(entry)}
+                    </div>
+
+                    <div className="pl-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                      <span className="font-medium">
+                        {t("whitelist.messagesCount", {
+                          count: formatNumber(entry.message_count, language),
+                        })}
+                      </span>
+                      <span className="text-[11px] text-muted-foreground">
+                        {entry.oldest_message_at
+                          ? `${t("whitelist.oldestPrefix", {
+                              time: formatRelativeTime(entry.oldest_message_at, language),
+                            })}${
+                              entry.newest_message_at
+                                ? t("whitelist.newestPrefix", {
+                                    time: formatRelativeTime(entry.newest_message_at, language),
+                                  })
+                                : ""
+                            }`
+                          : entry.last_message_at
+                          ? t("whitelist.activePrefix", {
+                              time: formatRelativeTime(entry.last_message_at, language),
+                            })
+                          : t("whitelist.noMessages")}
+                      </span>
+                      {entry.whitelisted && entry.has_recent_gap && (
+                        <Badge variant="warning" className="w-fit text-[10px] px-1.5 py-0">
+                          {t("whitelist.recentGapBadge")}
+                        </Badge>
+                      )}
+                    </div>
+
+                    {entry.whitelisted && (
+                      <div className="rounded-lg border bg-muted/30 p-3 space-y-3">
+                        <div className="space-y-1">
+                          <Label className="text-xs">{t("whitelist.colAiLabel")}</Label>
+                          <Input
+                            value={labelVal}
+                            onChange={(e) =>
+                              setEditingLabels((prev) => ({ ...prev, [entry.jid]: e.target.value }))
+                            }
+                            onBlur={() => {
+                              const trimmed = labelVal.trim()
+                              if (trimmed && trimmed !== entry.label) {
+                                updateRow(entry, { label: trimmed })
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                ;(e.target as HTMLInputElement).blur()
+                              }
+                            }}
+                            className="h-8 text-xs"
+                          />
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <Select
+                            value={String(entry.max_age_days)}
+                            onValueChange={(v) => updateRow(entry, { max_age_days: Number(v) })}
+                          >
+                            <SelectTrigger className="h-8 flex-1 min-w-[140px] text-xs">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="0">{t("whitelist.retentionGlobal")}</SelectItem>
+                              <SelectItem value="30">
+                                {t("whitelist.retentionDays", { days: 30 })}
+                              </SelectItem>
+                              <SelectItem value="90">
+                                {t("whitelist.retentionDays", { days: 90 })}
+                              </SelectItem>
+                              <SelectItem value="180">
+                                {t("whitelist.retentionDays", { days: 180 })}
+                              </SelectItem>
+                              <SelectItem value="365">
+                                {t("whitelist.retentionDays", { days: 365 })}
+                              </SelectItem>
+                              <SelectItem value="-1">
+                                {t("whitelist.retentionPermanent")}
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+
+                          <label className="flex items-center gap-2 text-xs shrink-0 cursor-pointer">
+                            <span>{t("whitelist.mediaLabel")}</span>
+                            <Switch
+                              checked={entry.download_media}
+                              onCheckedChange={(v) => updateRow(entry, { download_media: v })}
+                              title={t("whitelist.mediaTooltip")}
+                            />
+                          </label>
+                        </div>
+
+                        {activeJob ? (
+                          <div className="flex items-center gap-2">
+                            <div className="flex-1 space-y-1 text-left">
+                              <div className="text-[11px] font-medium">
+                                +{activeJob.messages_added} ({activeJob.completed_chunks}/
+                                {activeJob.requested_chunks})
+                              </div>
+                              <Progress value={pct} className="h-1.5" />
+                            </div>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 text-destructive shrink-0"
+                              onClick={() => api.cancelSyncJob(activeJob.id)}
+                              title={t("whitelist.cancelSyncTooltip")}
+                            >
+                              <XCircle className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        ) : (
+                          <Button
+                            variant={entry.has_recent_gap ? "default" : "outline"}
+                            size="sm"
+                            className="w-full h-8 text-xs"
+                            disabled={waStatus.state !== "connected"}
+                            onClick={() => handleSyncChat(entry)}
+                          >
+                            <History className="h-3.5 w-3.5" />
+                            {entry.has_recent_gap
+                              ? t("whitelist.syncRecent")
+                              : t("whitelist.syncOld")}
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )
+              })
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b bg-muted/40 text-left text-xs font-medium text-muted-foreground">
@@ -645,69 +890,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                               )
                             )}
 
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className="h-8 w-8">
-                                  <MoreHorizontal className="h-4 w-4" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                {entry.is_group && (
-                                  <DropdownMenuItem onClick={() => handleWhitelistGroupMembers(entry)}>
-                                    <Users className="h-3.5 w-3.5" />{" "}
-                                    {t("whitelist.menuWhitelistGroupMembers")}
-                                  </DropdownMenuItem>
-                                )}
-                                {entry.whitelisted && (
-                                  <>
-                                    <DropdownMenuItem asChild>
-                                      <Link
-                                        to={`/ui/chats?chat=${encodeURIComponent(entry.label || entry.jid)}`}
-                                      >
-                                        <ExternalLink className="h-3.5 w-3.5" />{" "}
-                                        {t("whitelist.menuOpenInExplorer")}
-                                      </Link>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem
-                                      onClick={() => {
-                                        setImportJID(entry.jid)
-                                        setImportLabel(entry.label || entry.name)
-                                        setImportOpen(true)
-                                      }}
-                                    >
-                                      <FileArchive className="h-3.5 w-3.5" />{" "}
-                                      {t("whitelist.menuImportToChat")}
-                                    </DropdownMenuItem>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem asChild>
-                                      <a href={api.exportUrl(entry.jid, "json", true)} download>
-                                        <Download className="h-3.5 w-3.5" />{" "}
-                                        {t("whitelist.menuExportJsonRedacted")}
-                                      </a>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem asChild>
-                                      <a href={api.exportUrl(entry.jid, "md", false)} download>
-                                        <Download className="h-3.5 w-3.5" />{" "}
-                                        {t("whitelist.menuExportMdRaw")}
-                                      </a>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem asChild>
-                                      <a href={api.exportUrl(entry.jid, "csv", true)} download>
-                                        <Download className="h-3.5 w-3.5" />{" "}
-                                        {t("whitelist.menuExportCsv")}
-                                      </a>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuSeparator />
-                                  </>
-                                )}
-                                <DropdownMenuItem
-                                  className="text-destructive focus:text-destructive"
-                                  onClick={() => handlePurge(entry)}
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" /> {t("whitelist.menuPurgeAll")}
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
+                            {renderRowActionsMenu(entry)}
                           </div>
                         </td>
                       </tr>
@@ -720,7 +903,6 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
         </CardContent>
       </Card>
 
-      {/* Active & Recent Sync Queue */}
       {syncJobs.length > 0 && (
         <Card>
           <CardHeader>
@@ -731,48 +913,49 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
             {syncJobs.slice(0, 10).map((job) => (
               <div
                 key={job.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
+                className="rounded-lg border px-3 py-2.5 text-xs space-y-1.5"
               >
-                <div className="flex items-center gap-2">
-                  <Badge
-                    variant={
-                      job.status === "completed"
-                        ? "success"
-                        : job.status === "running" || job.status === "queued"
-                        ? "warning"
-                        : job.status === "failed"
-                        ? "destructive"
-                        : "secondary"
-                    }
-                  >
-                    {t(`syncStatus.${job.status}` as any)}
-                  </Badge>
-                  <span className="font-medium">{job.chat_label || job.chat_jid}</span>
-                </div>
-                <div className="flex items-center gap-3 text-muted-foreground">
-                  <span>{t("dashboard.messagesAdded", { count: job.messages_added })}</span>
-                  <span>
-                    {t("dashboard.chunkProgress", {
-                      completed: job.completed_chunks,
-                      requested: job.requested_chunks,
-                    })}
-                  </span>
-                  {job.oldest_ts ? (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <Badge
+                      variant={
+                        job.status === "completed"
+                          ? "success"
+                          : job.status === "running" || job.status === "queued"
+                          ? "warning"
+                          : job.status === "failed"
+                          ? "destructive"
+                          : "secondary"
+                      }
+                    >
+                      {t(`syncStatus.${job.status}` as any)}
+                    </Badge>
+                    <span className="font-medium break-words">{job.chat_label || job.chat_jid}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
+                    <span>{t("dashboard.messagesAdded", { count: job.messages_added })}</span>
                     <span>
-                      {t("dashboard.oldestLabel", {
-                        date: formatUnixDate(job.oldest_ts, language),
+                      {t("dashboard.chunkProgress", {
+                        completed: job.completed_chunks,
+                        requested: job.requested_chunks,
                       })}
                     </span>
-                  ) : null}
-                  {job.error_msg && <span className="text-destructive">{job.error_msg}</span>}
+                    {job.oldest_ts ? (
+                      <span>
+                        {t("dashboard.oldestLabel", {
+                          date: formatUnixDate(job.oldest_ts, language),
+                        })}
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
+                {job.error_msg && <div className="text-destructive break-words">{job.error_msg}</div>}
               </div>
             ))}
           </CardContent>
         </Card>
       )}
 
-      {/* Import WhatsApp Export Dialog */}
       <Dialog open={importOpen} onOpenChange={setImportOpen}>
         <DialogContent>
           <DialogHeader>

@@ -19,12 +19,10 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// Store wraps the SQLite messages database.
 type Store struct {
 	db *sql.DB
 }
 
-// Open initializes the SQLite database at path, runs migrations, and enforces file permissions.
 func Open(ctx context.Context, path string) (*Store, error) {
 	if path != ":memory:" {
 		dir := filepath.Dir(path)
@@ -49,7 +47,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	}
 
 	if path != ":memory:" {
-		// Force file creation so we can chmod 0600 immediately.
+
 		if err := db.PingContext(ctx); err != nil {
 			_ = db.Close()
 			return nil, fmt.Errorf("ping sqlite %q: %w", path, err)
@@ -105,7 +103,6 @@ func upgradeSchema(ctx context.Context, db *sql.DB) error {
 		}
 	}
 
-	// Recreate readable_messages view so it reflects new columns and per-chat retention.
 	if _, err := db.ExecContext(ctx, `
 		DROP VIEW IF EXISTS readable_messages;
 		CREATE VIEW readable_messages AS
@@ -160,7 +157,6 @@ func ensureColumn(ctx context.Context, db *sql.DB, table, col, def string) error
 	return nil
 }
 
-// Close closes the underlying database connection.
 func (s *Store) Close() error {
 	if s == nil || s.db == nil {
 		return nil
@@ -168,12 +164,10 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
-// DB exposes the underlying *sql.DB for internal queries and tests.
 func (s *Store) DB() *sql.DB {
 	return s.db
 }
 
-// SyncConfig synchronizes allowed_chats and max_age_days from config into SQLite.
 func (s *Store) SyncConfig(ctx context.Context, chats []privacy.ChatEntry, maxAgeDays int) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -216,8 +210,6 @@ func (s *Store) SyncConfig(ctx context.Context, chats []privacy.ChatEntry, maxAg
 	return nil
 }
 
-// SeedFromConfigIfNeeded performs a one-time v2 seed from config.yaml into SQLite
-// without overwriting changes made later via the Web UI.
 func (s *Store) SeedFromConfigIfNeeded(ctx context.Context, cfg *config.Config) error {
 	if cfg == nil {
 		return nil
@@ -226,7 +218,7 @@ func (s *Store) SeedFromConfigIfNeeded(ctx context.Context, cfg *config.Config) 
 	var seeded string
 	err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = 'v2_seeded'`).Scan(&seeded)
 	if err == nil && seeded == "true" {
-		return nil
+		return s.SeedConnectorsFromConfigIfUnset(ctx, cfg)
 	}
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("check v2_seeded: %w", err)
@@ -288,15 +280,15 @@ func (s *Store) SeedFromConfigIfNeeded(ctx context.Context, cfg *config.Config) 
 
 	kwJSON, _ := json.Marshal(cfg.Privacy.Redact.Keywords)
 	seedSettings := map[string]string{
-		"max_age_days":        strconv.Itoa(cfg.Privacy.MaxAgeDays),
-		"max_text_len":        strconv.Itoa(cfg.Privacy.MaxTextLen),
-		"redact_card_numbers": strconv.FormatBool(cfg.Privacy.Redact.CardNumbers),
-		"redact_otp":          strconv.FormatBool(cfg.Privacy.Redact.OTP),
-		"redact_keywords":     string(kwJSON),
-		"audit_enabled":       strconv.FormatBool(cfg.Audit.Enabled),
-		"audit_retention_days": strconv.Itoa(cfg.Audit.RetentionDays),
+		"max_age_days":          strconv.Itoa(cfg.Privacy.MaxAgeDays),
+		"max_text_len":          strconv.Itoa(cfg.Privacy.MaxTextLen),
+		"redact_card_numbers":   strconv.FormatBool(cfg.Privacy.Redact.CardNumbers),
+		"redact_otp":            strconv.FormatBool(cfg.Privacy.Redact.OTP),
+		"redact_keywords":       string(kwJSON),
+		"audit_enabled":         strconv.FormatBool(cfg.Audit.Enabled),
+		"audit_retention_days":  strconv.Itoa(cfg.Audit.RetentionDays),
 		"download_media_global": "false",
-		"media_max_mb":        "20",
+		"media_max_mb":          "20",
 	}
 	for k, v := range seedSettings {
 		if _, err := tx.ExecContext(ctx, `
@@ -316,5 +308,5 @@ func (s *Store) SeedFromConfigIfNeeded(ctx context.Context, cfg *config.Config) 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit seed tx: %w", err)
 	}
-	return nil
+	return s.SeedConnectorsFromConfigIfUnset(ctx, cfg)
 }

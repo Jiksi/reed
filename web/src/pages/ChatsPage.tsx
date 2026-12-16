@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { Bar, BarChart, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from "recharts"
 import {
+  ArrowLeft,
   BarChart3,
   Download,
   ExternalLink,
@@ -52,6 +53,7 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
   const [chats, setChats] = useState<DirectoryEntry[]>([])
   const [chatFilter, setChatFilter] = useState("")
   const [selectedChat, setSelectedChat] = useState<string>(searchParams.get("chat") || "")
+  const [mobileShowChat, setMobileShowChat] = useState<boolean>(() => Boolean(searchParams.get("chat")))
   const [msgType, setMsgType] = useState("all")
   const [aiView, setAiView] = useState(true)
 
@@ -64,12 +66,10 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
     prevHeight: 0,
   })
 
-  // Stats dialog
   const [statsOpen, setStatsOpen] = useState(false)
   const [chatStats, setChatStats] = useState<ChatStats | null>(null)
   const [loadingStats, setLoadingStats] = useState(false)
 
-  // Global search
   const [searchQuery, setSearchQuery] = useState("")
   const [searchChat, setSearchChat] = useState("all")
   const [searchType, setSearchType] = useState("all")
@@ -154,6 +154,7 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
   const handleSelectChat = (labelOrJID: string) => {
     setSelectedChat(labelOrJID)
     setSearchParams({ chat: labelOrJID })
+    setMobileShowChat(true)
   }
 
   const handleOpenStats = async () => {
@@ -236,7 +237,7 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">{t("chats.title")}</h1>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">{t("chats.title")}</h1>
           <p className="text-sm text-muted-foreground">{t("chats.subtitle")}</p>
         </div>
 
@@ -307,15 +308,19 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
       </div>
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as any)}>
-        <TabsList>
+        <TabsList className="grid grid-cols-2 w-full sm:inline-flex sm:w-auto">
           <TabsTrigger value="viewer">{t("chats.tabViewer")}</TabsTrigger>
           <TabsTrigger value="search">{t("chats.tabSearch")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="viewer" className="mt-4">
-          <div className="grid gap-4 lg:grid-cols-12 h-[calc(100vh-15rem)] min-h-[540px]">
-            {/* Chat list pane */}
-            <Card className="lg:col-span-4 flex flex-col overflow-hidden">
+          <div className="grid gap-4 lg:grid-cols-12 lg:h-[calc(100svh-14.5rem)] lg:min-h-[540px]">
+            <Card
+              className={cn(
+                "lg:col-span-4 flex flex-col overflow-hidden h-[calc(100svh-16rem)] min-h-[420px] lg:h-full",
+                mobileShowChat ? "hidden lg:flex" : "flex"
+              )}
+            >
               <div className="p-3 border-b">
                 <div className="relative">
                   <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -375,22 +380,37 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
               </ScrollArea>
             </Card>
 
-            {/* Message timeline pane */}
-            <Card className="lg:col-span-8 flex flex-col overflow-hidden">
+            <Card
+              className={cn(
+                "lg:col-span-8 flex flex-col overflow-hidden h-[calc(100svh-13.5rem)] min-h-[440px] lg:h-full",
+                mobileShowChat ? "flex" : "hidden lg:flex"
+              )}
+            >
               {selectedChat ? (
                 <>
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
-                    <div>
-                      <div className="font-semibold flex items-center gap-2">
-                        {currentChatEntry?.is_group && <Users className="h-4 w-4 text-muted-foreground" />}
-                        {selectedChat}
-                      </div>
-                      <div className="text-xs text-muted-foreground font-mono">
-                        {currentChatEntry?.jid}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 sm:px-4 py-3">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="lg:hidden -ml-2 h-8 px-2 shrink-0"
+                        onClick={() => setMobileShowChat(false)}
+                      >
+                        <ArrowLeft className="h-4 w-4" />
+                        <span>{t("chats.backToList")}</span>
+                      </Button>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold flex items-center gap-2 truncate">
+                          {currentChatEntry?.is_group && <Users className="h-4 w-4 text-muted-foreground shrink-0" />}
+                          <span className="truncate">{selectedChat}</span>
+                        </div>
+                        <div className="text-xs text-muted-foreground font-mono truncate">
+                          {currentChatEntry?.jid}
+                        </div>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                       <Select value={msgType} onValueChange={setMsgType}>
                         <SelectTrigger className="h-8 w-[125px] text-xs">
                           <SelectValue />
@@ -510,13 +530,13 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                             <div
                               key={m.id}
                               className={cn(
-                                "flex flex-col max-w-[85%] rounded-xl border px-3.5 py-2.5 text-sm space-y-1",
+                                "flex flex-col max-w-[92%] sm:max-w-[85%] rounded-xl border px-3 py-2 sm:px-3.5 sm:py-2.5 text-sm space-y-1",
                                 m.from_me
                                   ? "ml-auto bg-primary/10 border-primary/25"
                                   : "mr-auto bg-card"
                               )}
                             >
-                              <div className="flex items-center justify-between gap-3 text-xs">
+                              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
                                 <span className="font-semibold text-primary">
                                   {m.from_me ? t("chats.meSender") : m.sender}
                                 </span>
@@ -534,24 +554,33 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                               </div>
 
                               {m.type !== "text" && (
-                                <div className="flex items-center gap-2 text-xs text-muted-foreground pt-0.5">
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground pt-0.5">
                                   {m.type === "image" ? (
-                                    <ImageIcon className="h-3.5 w-3.5" />
+                                    <ImageIcon className="h-3.5 w-3.5 shrink-0" />
                                   ) : (
-                                    <FileText className="h-3.5 w-3.5" />
+                                    <FileText className="h-3.5 w-3.5 shrink-0" />
                                   )}
                                   <span className="uppercase font-medium">{m.type}</span>
-                                  {m.media_filename && <span>· {m.media_filename}</span>}
+                                  {m.media_filename && <span className="break-all">· {m.media_filename}</span>}
                                   {m.media_size ? <span>({formatBytes(m.media_size)})</span> : null}
                                   {m.has_media && (
-                                    <a
-                                      href={`/api/admin/media/${encodeURIComponent(m.chat_jid)}/${encodeURIComponent(m.id)}`}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      className="text-primary hover:underline inline-flex items-center gap-0.5"
-                                    >
-                                      {t("chats.openMedia")} <ExternalLink className="h-3 w-3" />
-                                    </a>
+                                    <>
+                                      {m.media_storage && (
+                                        <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                                          {m.media_storage === "crate"
+                                            ? t("chats.storageCrate")
+                                            : t("chats.storageLocal")}
+                                        </Badge>
+                                      )}
+                                      <a
+                                        href={`/api/admin/media/${encodeURIComponent(m.chat_jid)}/${encodeURIComponent(m.id)}`}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="text-primary hover:underline inline-flex items-center gap-0.5"
+                                      >
+                                        {t("chats.openMedia")} <ExternalLink className="h-3 w-3" />
+                                      </a>
+                                    </>
                                   )}
                                 </div>
                               )}
@@ -562,6 +591,24 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                                   alt={m.media_filename || "image"}
                                   className="max-h-60 rounded-md border object-contain bg-black/5 mt-1"
                                   loading="lazy"
+                                />
+                              )}
+
+                              {m.has_media && m.type === "video" && (
+                                <video
+                                  src={`/api/admin/media/${encodeURIComponent(m.chat_jid)}/${encodeURIComponent(m.id)}`}
+                                  controls
+                                  preload="metadata"
+                                  className="max-h-64 w-full rounded-md border bg-black mt-1"
+                                />
+                              )}
+
+                              {m.has_media && m.type === "audio" && (
+                                <audio
+                                  src={`/api/admin/media/${encodeURIComponent(m.chat_jid)}/${encodeURIComponent(m.id)}`}
+                                  controls
+                                  preload="metadata"
+                                  className="w-full max-w-xs mt-1"
                                 />
                               )}
 
@@ -651,9 +698,9 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
           <div className="space-y-2.5">
             {searchResults.map((hit) => (
               <Card key={`${hit.chat_jid}-${hit.id}`}>
-                <CardContent className="p-4 space-y-1.5">
+                <CardContent className="p-3 sm:p-4 space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Badge variant="outline">{hit.chat}</Badge>
                       <span className="font-semibold">
                         {hit.from_me ? t("chats.meSender") : hit.sender}
@@ -677,7 +724,7 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
                       </Button>
                     </div>
                   </div>
-                  <p className="text-sm whitespace-pre-wrap">
+                  <p className="text-sm whitespace-pre-wrap break-words">
                     {aiView ? hit.redacted_text : hit.text}
                   </p>
                 </CardContent>
@@ -687,7 +734,6 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
         </TabsContent>
       </Tabs>
 
-      {/* Chat Stats Dialog */}
       <Dialog open={statsOpen} onOpenChange={setStatsOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
@@ -700,7 +746,7 @@ export function ChatsPage({ waStatus }: ChatsPageProps) {
             </div>
           ) : chatStats ? (
             <div className="space-y-5">
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
                 <div className="rounded-lg border p-3">
                   <div className="text-xs text-muted-foreground">{t("chats.totalMessages")}</div>
                   <div className="text-xl font-bold">

@@ -39,12 +39,10 @@ func TestStoreSchemaAndReadableMessagesView(t *testing.T) {
 		}
 	}
 
-	// Idempotent duplicate insert
 	if err := st.SaveMessage(ctx, records[0]); err != nil {
 		t.Fatalf("duplicate SaveMessage failed: %v", err)
 	}
 
-	// Only m1 should appear in readable_messages
 	rows, err := st.DB().QueryContext(ctx, `SELECT id, text FROM readable_messages`)
 	if err != nil {
 		t.Fatalf("query readable_messages failed: %v", err)
@@ -63,7 +61,6 @@ func TestStoreSchemaAndReadableMessagesView(t *testing.T) {
 		t.Fatalf("readable_messages ids = %v, want [m1]", ids)
 	}
 
-	// UpdateMessageText should update FTS5 via trigger
 	if err := st.UpdateMessageText(ctx, allowedJID, "m1", "alamat baru di Balikpapan"); err != nil {
 		t.Fatalf("UpdateMessageText failed: %v", err)
 	}

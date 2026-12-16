@@ -23,7 +23,6 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE INDEX IF NOT EXISTS idx_msg_chat_ts ON messages(chat_jid, ts DESC);
 CREATE INDEX IF NOT EXISTS idx_msg_ts      ON messages(ts DESC);
 
--- Full-text search (external content)
 CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
   text, content='messages', content_rowid='rowid', tokenize='unicode61 remove_diacritics 2'
 );
@@ -38,7 +37,6 @@ CREATE TRIGGER IF NOT EXISTS messages_au AFTER UPDATE ON messages BEGIN
   INSERT INTO messages_fts(rowid, text) VALUES (new.rowid, new.text);
 END;
 
--- Chat yang diizinkan (disinkronkan dari config.yaml saat startup)
 CREATE TABLE IF NOT EXISTS allowed_chats (
   jid   TEXT PRIMARY KEY,
   label TEXT NOT NULL UNIQUE
@@ -49,7 +47,6 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 INSERT OR IGNORE INTO settings(key, value) VALUES ('max_age_days', '90');
 
--- SEMUA query API WAJIB lewat view ini. Dilarang query tabel `messages` langsung.
 CREATE VIEW IF NOT EXISTS readable_messages AS
 SELECT m.rowid AS rid, m.*
 FROM messages m
@@ -66,3 +63,4 @@ CREATE TABLE IF NOT EXISTS audit_log (
   n_results INTEGER,
   status    INTEGER
 );
+

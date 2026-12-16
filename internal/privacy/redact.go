@@ -12,7 +12,6 @@ var (
 	reTok  = regexp.MustCompile(`(?i)([?&](?:token|key|apikey|access_token)=)[^&\s]+`)
 )
 
-// Redactor masks sensitive patterns and truncates long message text before output.
 type Redactor struct {
 	mu          sync.RWMutex
 	CardNumbers bool
@@ -39,7 +38,6 @@ func compileKeywords(keywords []string) ([]string, *regexp.Regexp) {
 	return clean, reKw
 }
 
-// NewRedactor creates a Redactor from config options.
 func NewRedactor(cardNumbers, otp bool, keywords []string, maxTextLen int) *Redactor {
 	clean, reKw := compileKeywords(keywords)
 	if maxTextLen <= 0 {
@@ -54,7 +52,6 @@ func NewRedactor(cardNumbers, otp bool, keywords []string, maxTextLen int) *Reda
 	}
 }
 
-// Update hot-reloads redaction rules in place.
 func (r *Redactor) Update(cardNumbers, otp bool, keywords []string, maxTextLen int) {
 	if r == nil {
 		return
@@ -72,7 +69,6 @@ func (r *Redactor) Update(cardNumbers, otp bool, keywords []string, maxTextLen i
 	r.mu.Unlock()
 }
 
-// GetConfig returns a snapshot of the active redaction configuration.
 func (r *Redactor) GetConfig() (cardNumbers, otp bool, keywords []string, maxTextLen int) {
 	if r == nil {
 		return false, false, nil, 1000
@@ -108,7 +104,6 @@ func redactCardNumbers(s string) string {
 	return b.String()
 }
 
-// Redact masks sensitive patterns in s.
 func (r *Redactor) Redact(s string) string {
 	if r == nil {
 		return s
@@ -132,7 +127,6 @@ func (r *Redactor) Redact(s string) string {
 	return s
 }
 
-// SanitizeOutput applies Redact followed by Truncate.
 func (r *Redactor) SanitizeOutput(s string) string {
 	if r == nil {
 		return s
@@ -143,7 +137,6 @@ func (r *Redactor) SanitizeOutput(s string) string {
 	return Truncate(r.Redact(s), maxLen)
 }
 
-// Truncate shortens s to at most max runes, appending "…" if truncated.
 func Truncate(s string, max int) string {
 	if max <= 0 {
 		return s

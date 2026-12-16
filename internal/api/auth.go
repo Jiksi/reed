@@ -15,12 +15,10 @@ import (
 
 type tokenNameContextKey struct{}
 
-// WithTokenName attaches the authenticated token's name to the request context.
 func WithTokenName(ctx context.Context, name string) context.Context {
 	return context.WithValue(ctx, tokenNameContextKey{}, name)
 }
 
-// TokenNameFromContext returns the authenticated token name, or "anonymous" if unset.
 func TokenNameFromContext(ctx context.Context) string {
 	if name, ok := ctx.Value(tokenNameContextKey{}).(string); ok && name != "" {
 		return name
@@ -88,8 +86,6 @@ func matchToken(parsed []hashedToken, rawToken string) (string, store.Scope, boo
 	return matched.name, matched.scope, true
 }
 
-// NewAuthMiddleware validates Authorization: Bearer <token> against SHA-256 hashes
-// using constant-time comparison and attaches the token's Scope and Name to context.
 func NewAuthMiddleware(tokens []config.TokenConfig) func(http.Handler) http.Handler {
 	parsed := parseConfigTokens(tokens)
 
@@ -119,14 +115,12 @@ func NewAuthMiddleware(tokens []config.TokenConfig) func(http.Handler) http.Hand
 	}
 }
 
-// DynamicAuth provides hot-reloadable bearer token verification backed by SQLite api_tokens.
 type DynamicAuth struct {
 	mu     sync.RWMutex
 	store  *store.Store
 	tokens []hashedToken
 }
 
-// NewDynamicAuth creates a DynamicAuth and loads initial tokens from SQLite.
 func NewDynamicAuth(ctx context.Context, st *store.Store) (*DynamicAuth, error) {
 	da := &DynamicAuth{store: st}
 	if err := da.Reload(ctx); err != nil {
@@ -135,7 +129,6 @@ func NewDynamicAuth(ctx context.Context, st *store.Store) (*DynamicAuth, error) 
 	return da, nil
 }
 
-// Reload refreshes the in-memory hashed token cache from SQLite.
 func (da *DynamicAuth) Reload(ctx context.Context) error {
 	recs, err := da.store.ListTokens(ctx)
 	if err != nil {
@@ -148,7 +141,6 @@ func (da *DynamicAuth) Reload(ctx context.Context) error {
 	return nil
 }
 
-// Authenticate verifies a raw bearer token and returns its name and scope.
 func (da *DynamicAuth) Authenticate(rawToken string) (string, store.Scope, bool) {
 	da.mu.RLock()
 	tokens := da.tokens
@@ -163,7 +155,6 @@ func (da *DynamicAuth) Authenticate(rawToken string) (string, store.Scope, bool)
 	return name, scope, ok
 }
 
-// Middleware returns an HTTP middleware authenticating requests against DynamicAuth.
 func (da *DynamicAuth) Middleware() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

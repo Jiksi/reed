@@ -23958,6 +23958,15 @@ const api = {
         method: "PUT",
         body: JSON.stringify(settings),
     }),
+    getConnectors: () => reqJSON("/api/admin/connectors"),
+    updateCrateConnector: (cfg) => reqJSON("/api/admin/connectors/crate", {
+        method: "PUT",
+        body: JSON.stringify(cfg),
+    }),
+    testCrateConnector: (cfg) => reqJSON("/api/admin/connectors/crate/test", {
+        method: "POST",
+        body: JSON.stringify(cfg),
+    }),
     pause: () => reqJSON("/api/admin/pause", { method: "POST" }),
     resume: () => reqJSON("/api/admin/resume", { method: "POST" }),
     testRedaction: (payload) => reqJSON("/api/admin/redaction/test", {
@@ -24002,6 +24011,7 @@ function useReedEvents(onEvent) {
             "directory_updated",
             "whitelist_updated",
             "settings_updated",
+            "connectors_updated",
             "paused_changed",
         ];
         const listeners = types.map((t) => {
@@ -24125,7 +24135,7 @@ const createLucideIcon = (iconName, iconNode) => {
  */
 
 
-const __iconNode$L = [
+const __iconNode$R = [
   [
     "path",
     {
@@ -24134,7 +24144,88 @@ const __iconNode$L = [
     }
   ]
 ];
-const Activity = createLucideIcon("Activity", __iconNode$L);
+const Activity = createLucideIcon("Activity", __iconNode$R);
+
+/**
+ * @license lucide-react v0.475.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+
+
+const __iconNode$Q = [
+  ["path", { d: "m12 19-7-7 7-7", key: "1l729n" }],
+  ["path", { d: "M19 12H5", key: "x3x0zl" }]
+];
+const ArrowLeft = createLucideIcon("ArrowLeft", __iconNode$Q);
+
+/**
+ * @license lucide-react v0.475.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+
+
+const __iconNode$P = [
+  ["path", { d: "M3 3v16a2 2 0 0 0 2 2h16", key: "c24i48" }],
+  ["path", { d: "M18 17V9", key: "2bz60n" }],
+  ["path", { d: "M13 17V5", key: "1frdt8" }],
+  ["path", { d: "M8 17v-3", key: "17ska0" }]
+];
+const ChartColumn = createLucideIcon("ChartColumn", __iconNode$P);
+
+/**
+ * @license lucide-react v0.475.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+
+
+const __iconNode$O = [["path", { d: "M20 6 9 17l-5-5", key: "1gmf2c" }]];
+const Check = createLucideIcon("Check", __iconNode$O);
+
+/**
+ * @license lucide-react v0.475.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+
+
+const __iconNode$N = [["path", { d: "m6 9 6 6 6-6", key: "qrunsl" }]];
+const ChevronDown = createLucideIcon("ChevronDown", __iconNode$N);
+
+/**
+ * @license lucide-react v0.475.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+
+
+const __iconNode$M = [
+  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
+  ["path", { d: "m9 12 2 2 4-4", key: "dzmm74" }]
+];
+const CircleCheck = createLucideIcon("CircleCheck", __iconNode$M);
+
+/**
+ * @license lucide-react v0.475.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+
+
+const __iconNode$L = [
+  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
+  ["path", { d: "m15 9-6 6", key: "1uzhvr" }],
+  ["path", { d: "m9 9 6 6", key: "z0biqf" }]
+];
+const CircleX = createLucideIcon("CircleX", __iconNode$L);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24145,12 +24236,10 @@ const Activity = createLucideIcon("Activity", __iconNode$L);
 
 
 const __iconNode$K = [
-  ["path", { d: "M3 3v16a2 2 0 0 0 2 2h16", key: "c24i48" }],
-  ["path", { d: "M18 17V9", key: "2bz60n" }],
-  ["path", { d: "M13 17V5", key: "1frdt8" }],
-  ["path", { d: "M8 17v-3", key: "17ska0" }]
+  ["rect", { width: "14", height: "14", x: "8", y: "8", rx: "2", ry: "2", key: "17jyea" }],
+  ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2", key: "zix9uf" }]
 ];
-const ChartColumn = createLucideIcon("ChartColumn", __iconNode$K);
+const Copy = createLucideIcon("Copy", __iconNode$K);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24160,8 +24249,12 @@ const ChartColumn = createLucideIcon("ChartColumn", __iconNode$K);
  */
 
 
-const __iconNode$J = [["path", { d: "M20 6 9 17l-5-5", key: "1gmf2c" }]];
-const Check = createLucideIcon("Check", __iconNode$J);
+const __iconNode$J = [
+  ["ellipse", { cx: "12", cy: "5", rx: "9", ry: "3", key: "msslwz" }],
+  ["path", { d: "M3 5V19A9 3 0 0 0 21 19V5", key: "1wlel7" }],
+  ["path", { d: "M3 12A9 3 0 0 0 21 12", key: "mv7ke4" }]
+];
+const Database = createLucideIcon("Database", __iconNode$J);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24171,8 +24264,12 @@ const Check = createLucideIcon("Check", __iconNode$J);
  */
 
 
-const __iconNode$I = [["path", { d: "m6 9 6 6 6-6", key: "qrunsl" }]];
-const ChevronDown = createLucideIcon("ChevronDown", __iconNode$I);
+const __iconNode$I = [
+  ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", key: "ih7n3h" }],
+  ["polyline", { points: "7 10 12 15 17 10", key: "2ggqvy" }],
+  ["line", { x1: "12", x2: "12", y1: "15", y2: "3", key: "1vk2je" }]
+];
+const Download = createLucideIcon("Download", __iconNode$I);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24183,11 +24280,11 @@ const ChevronDown = createLucideIcon("ChevronDown", __iconNode$I);
 
 
 const __iconNode$H = [
-  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-  ["path", { d: "m15 9-6 6", key: "1uzhvr" }],
-  ["path", { d: "m9 9 6 6", key: "z0biqf" }]
+  ["circle", { cx: "12", cy: "12", r: "1", key: "41hilf" }],
+  ["circle", { cx: "19", cy: "12", r: "1", key: "1wjl8i" }],
+  ["circle", { cx: "5", cy: "12", r: "1", key: "1pcz8c" }]
 ];
-const CircleX = createLucideIcon("CircleX", __iconNode$H);
+const Ellipsis = createLucideIcon("Ellipsis", __iconNode$H);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24198,10 +24295,11 @@ const CircleX = createLucideIcon("CircleX", __iconNode$H);
 
 
 const __iconNode$G = [
-  ["rect", { width: "14", height: "14", x: "8", y: "8", rx: "2", ry: "2", key: "17jyea" }],
-  ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2", key: "zix9uf" }]
+  ["path", { d: "M15 3h6v6", key: "1q9fwt" }],
+  ["path", { d: "M10 14 21 3", key: "gplh6r" }],
+  ["path", { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", key: "a6xqqp" }]
 ];
-const Copy = createLucideIcon("Copy", __iconNode$G);
+const ExternalLink = createLucideIcon("ExternalLink", __iconNode$G);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24212,11 +24310,16 @@ const Copy = createLucideIcon("Copy", __iconNode$G);
 
 
 const __iconNode$F = [
-  ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", key: "ih7n3h" }],
-  ["polyline", { points: "7 10 12 15 17 10", key: "2ggqvy" }],
-  ["line", { x1: "12", x2: "12", y1: "15", y2: "3", key: "1vk2je" }]
+  [
+    "path",
+    {
+      d: "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0",
+      key: "1nclc0"
+    }
+  ],
+  ["circle", { cx: "12", cy: "12", r: "3", key: "1v7zrd" }]
 ];
-const Download = createLucideIcon("Download", __iconNode$F);
+const Eye = createLucideIcon("Eye", __iconNode$F);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24227,11 +24330,17 @@ const Download = createLucideIcon("Download", __iconNode$F);
 
 
 const __iconNode$E = [
-  ["circle", { cx: "12", cy: "12", r: "1", key: "41hilf" }],
-  ["circle", { cx: "19", cy: "12", r: "1", key: "1wjl8i" }],
-  ["circle", { cx: "5", cy: "12", r: "1", key: "1pcz8c" }]
+  ["path", { d: "M10 12v-1", key: "v7bkov" }],
+  ["path", { d: "M10 18v-2", key: "1cjy8d" }],
+  ["path", { d: "M10 7V6", key: "dljcrl" }],
+  ["path", { d: "M14 2v4a2 2 0 0 0 2 2h4", key: "tnqrlb" }],
+  [
+    "path",
+    { d: "M15.5 22H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v16a2 2 0 0 0 .274 1.01", key: "gkbcor" }
+  ],
+  ["circle", { cx: "10", cy: "20", r: "2", key: "1xzdoj" }]
 ];
-const Ellipsis = createLucideIcon("Ellipsis", __iconNode$E);
+const FileArchive = createLucideIcon("FileArchive", __iconNode$E);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24242,11 +24351,13 @@ const Ellipsis = createLucideIcon("Ellipsis", __iconNode$E);
 
 
 const __iconNode$D = [
-  ["path", { d: "M15 3h6v6", key: "1q9fwt" }],
-  ["path", { d: "M10 14 21 3", key: "gplh6r" }],
-  ["path", { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", key: "a6xqqp" }]
+  ["path", { d: "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z", key: "1rqfz7" }],
+  ["path", { d: "M14 2v4a2 2 0 0 0 2 2h4", key: "tnqrlb" }],
+  ["path", { d: "M10 9H8", key: "b1mrlr" }],
+  ["path", { d: "M16 13H8", key: "t4e002" }],
+  ["path", { d: "M16 17H8", key: "z1uh3a" }]
 ];
-const ExternalLink = createLucideIcon("ExternalLink", __iconNode$D);
+const FileText = createLucideIcon("FileText", __iconNode$D);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24260,13 +24371,14 @@ const __iconNode$C = [
   [
     "path",
     {
-      d: "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0",
-      key: "1nclc0"
+      d: "M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2",
+      key: "18mbvz"
     }
   ],
-  ["circle", { cx: "12", cy: "12", r: "3", key: "1v7zrd" }]
+  ["path", { d: "M6.453 15h11.094", key: "3shlmq" }],
+  ["path", { d: "M8.5 2h7", key: "csnxdl" }]
 ];
-const Eye = createLucideIcon("Eye", __iconNode$C);
+const FlaskConical = createLucideIcon("FlaskConical", __iconNode$C);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24277,17 +24389,11 @@ const Eye = createLucideIcon("Eye", __iconNode$C);
 
 
 const __iconNode$B = [
-  ["path", { d: "M10 12v-1", key: "v7bkov" }],
-  ["path", { d: "M10 18v-2", key: "1cjy8d" }],
-  ["path", { d: "M10 7V6", key: "dljcrl" }],
-  ["path", { d: "M14 2v4a2 2 0 0 0 2 2h4", key: "tnqrlb" }],
-  [
-    "path",
-    { d: "M15.5 22H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v16a2 2 0 0 0 .274 1.01", key: "gkbcor" }
-  ],
-  ["circle", { cx: "10", cy: "20", r: "2", key: "1xzdoj" }]
+  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
+  ["path", { d: "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20", key: "13o1zl" }],
+  ["path", { d: "M2 12h20", key: "9i4pu4" }]
 ];
-const FileArchive = createLucideIcon("FileArchive", __iconNode$B);
+const Globe = createLucideIcon("Globe", __iconNode$B);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24298,13 +24404,18 @@ const FileArchive = createLucideIcon("FileArchive", __iconNode$B);
 
 
 const __iconNode$A = [
-  ["path", { d: "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z", key: "1rqfz7" }],
-  ["path", { d: "M14 2v4a2 2 0 0 0 2 2h4", key: "tnqrlb" }],
-  ["path", { d: "M10 9H8", key: "b1mrlr" }],
-  ["path", { d: "M16 13H8", key: "t4e002" }],
-  ["path", { d: "M16 17H8", key: "z1uh3a" }]
+  ["line", { x1: "22", x2: "2", y1: "12", y2: "12", key: "1y58io" }],
+  [
+    "path",
+    {
+      d: "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z",
+      key: "oot6mr"
+    }
+  ],
+  ["line", { x1: "6", x2: "6.01", y1: "16", y2: "16", key: "sgf278" }],
+  ["line", { x1: "10", x2: "10.01", y1: "16", y2: "16", key: "1l4acy" }]
 ];
-const FileText = createLucideIcon("FileText", __iconNode$A);
+const HardDrive = createLucideIcon("HardDrive", __iconNode$A);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24315,17 +24426,11 @@ const FileText = createLucideIcon("FileText", __iconNode$A);
 
 
 const __iconNode$z = [
-  [
-    "path",
-    {
-      d: "M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2",
-      key: "18mbvz"
-    }
-  ],
-  ["path", { d: "M6.453 15h11.094", key: "3shlmq" }],
-  ["path", { d: "M8.5 2h7", key: "csnxdl" }]
+  ["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", key: "1357e3" }],
+  ["path", { d: "M3 3v5h5", key: "1xhq8a" }],
+  ["path", { d: "M12 7v5l4 2", key: "1fdv2h" }]
 ];
-const FlaskConical = createLucideIcon("FlaskConical", __iconNode$z);
+const History = createLucideIcon("History", __iconNode$z);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24336,11 +24441,11 @@ const FlaskConical = createLucideIcon("FlaskConical", __iconNode$z);
 
 
 const __iconNode$y = [
-  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
-  ["path", { d: "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20", key: "13o1zl" }],
-  ["path", { d: "M2 12h20", key: "9i4pu4" }]
+  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", ry: "2", key: "1m3agn" }],
+  ["circle", { cx: "9", cy: "9", r: "2", key: "af1f0g" }],
+  ["path", { d: "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21", key: "1xmnt7" }]
 ];
-const Globe = createLucideIcon("Globe", __iconNode$y);
+const Image = createLucideIcon("Image", __iconNode$y);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24351,11 +24456,16 @@ const Globe = createLucideIcon("Globe", __iconNode$y);
 
 
 const __iconNode$x = [
-  ["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", key: "1357e3" }],
-  ["path", { d: "M3 3v5h5", key: "1xhq8a" }],
-  ["path", { d: "M12 7v5l4 2", key: "1fdv2h" }]
+  [
+    "path",
+    {
+      d: "M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z",
+      key: "1s6t7t"
+    }
+  ],
+  ["circle", { cx: "16.5", cy: "7.5", r: ".5", fill: "currentColor", key: "w0ekpg" }]
 ];
-const History = createLucideIcon("History", __iconNode$x);
+const KeyRound = createLucideIcon("KeyRound", __iconNode$x);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24366,11 +24476,12 @@ const History = createLucideIcon("History", __iconNode$x);
 
 
 const __iconNode$w = [
-  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", ry: "2", key: "1m3agn" }],
-  ["circle", { cx: "9", cy: "9", r: "2", key: "af1f0g" }],
-  ["path", { d: "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21", key: "1xmnt7" }]
+  ["rect", { width: "7", height: "9", x: "3", y: "3", rx: "1", key: "10lvy0" }],
+  ["rect", { width: "7", height: "5", x: "14", y: "3", rx: "1", key: "16une8" }],
+  ["rect", { width: "7", height: "9", x: "14", y: "12", rx: "1", key: "1hutg5" }],
+  ["rect", { width: "7", height: "5", x: "3", y: "16", rx: "1", key: "ldoo1y" }]
 ];
-const Image = createLucideIcon("Image", __iconNode$w);
+const LayoutDashboard = createLucideIcon("LayoutDashboard", __iconNode$w);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24381,16 +24492,11 @@ const Image = createLucideIcon("Image", __iconNode$w);
 
 
 const __iconNode$v = [
-  [
-    "path",
-    {
-      d: "M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z",
-      key: "1s6t7t"
-    }
-  ],
-  ["circle", { cx: "16.5", cy: "7.5", r: ".5", fill: "currentColor", key: "w0ekpg" }]
+  ["path", { d: "M9 17H7A5 5 0 0 1 7 7h2", key: "8i5ue5" }],
+  ["path", { d: "M15 7h2a5 5 0 1 1 0 10h-2", key: "1b9ql8" }],
+  ["line", { x1: "8", x2: "16", y1: "12", y2: "12", key: "1jonct" }]
 ];
-const KeyRound = createLucideIcon("KeyRound", __iconNode$v);
+const Link2 = createLucideIcon("Link2", __iconNode$v);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24401,12 +24507,10 @@ const KeyRound = createLucideIcon("KeyRound", __iconNode$v);
 
 
 const __iconNode$u = [
-  ["rect", { width: "7", height: "9", x: "3", y: "3", rx: "1", key: "10lvy0" }],
-  ["rect", { width: "7", height: "5", x: "14", y: "3", rx: "1", key: "16une8" }],
-  ["rect", { width: "7", height: "9", x: "14", y: "12", rx: "1", key: "1hutg5" }],
-  ["rect", { width: "7", height: "5", x: "3", y: "16", rx: "1", key: "ldoo1y" }]
+  ["rect", { width: "18", height: "11", x: "3", y: "11", rx: "2", ry: "2", key: "1w4ew1" }],
+  ["path", { d: "M7 11V7a5 5 0 0 1 10 0v4", key: "fwvmzm" }]
 ];
-const LayoutDashboard = createLucideIcon("LayoutDashboard", __iconNode$u);
+const Lock = createLucideIcon("Lock", __iconNode$u);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24417,11 +24521,11 @@ const LayoutDashboard = createLucideIcon("LayoutDashboard", __iconNode$u);
 
 
 const __iconNode$t = [
-  ["path", { d: "M9 17H7A5 5 0 0 1 7 7h2", key: "8i5ue5" }],
-  ["path", { d: "M15 7h2a5 5 0 1 1 0 10h-2", key: "1b9ql8" }],
-  ["line", { x1: "8", x2: "16", y1: "12", y2: "12", key: "1jonct" }]
+  ["path", { d: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4", key: "1uf3rs" }],
+  ["polyline", { points: "16 17 21 12 16 7", key: "1gabdz" }],
+  ["line", { x1: "21", x2: "9", y1: "12", y2: "12", key: "1uyos4" }]
 ];
-const Link2 = createLucideIcon("Link2", __iconNode$t);
+const LogOut = createLucideIcon("LogOut", __iconNode$t);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24432,10 +24536,11 @@ const Link2 = createLucideIcon("Link2", __iconNode$t);
 
 
 const __iconNode$s = [
-  ["rect", { width: "18", height: "11", x: "3", y: "11", rx: "2", ry: "2", key: "1w4ew1" }],
-  ["path", { d: "M7 11V7a5 5 0 0 1 10 0v4", key: "fwvmzm" }]
+  ["path", { d: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", key: "1lielz" }],
+  ["path", { d: "M13 8H7", key: "14i4kc" }],
+  ["path", { d: "M17 12H7", key: "16if0g" }]
 ];
-const Lock = createLucideIcon("Lock", __iconNode$s);
+const MessageSquareText = createLucideIcon("MessageSquareText", __iconNode$s);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24446,11 +24551,9 @@ const Lock = createLucideIcon("Lock", __iconNode$s);
 
 
 const __iconNode$r = [
-  ["path", { d: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4", key: "1uf3rs" }],
-  ["polyline", { points: "16 17 21 12 16 7", key: "1gabdz" }],
-  ["line", { x1: "21", x2: "9", y1: "12", y2: "12", key: "1uyos4" }]
+  ["path", { d: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", key: "1lielz" }]
 ];
-const LogOut = createLucideIcon("LogOut", __iconNode$r);
+const MessageSquare = createLucideIcon("MessageSquare", __iconNode$r);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24461,11 +24564,9 @@ const LogOut = createLucideIcon("LogOut", __iconNode$r);
 
 
 const __iconNode$q = [
-  ["path", { d: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", key: "1lielz" }],
-  ["path", { d: "M13 8H7", key: "14i4kc" }],
-  ["path", { d: "M17 12H7", key: "16if0g" }]
+  ["path", { d: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z", key: "a7tn18" }]
 ];
-const MessageSquareText = createLucideIcon("MessageSquareText", __iconNode$q);
+const Moon = createLucideIcon("Moon", __iconNode$q);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24476,9 +24577,10 @@ const MessageSquareText = createLucideIcon("MessageSquareText", __iconNode$q);
 
 
 const __iconNode$p = [
-  ["path", { d: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", key: "1lielz" }]
+  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
+  ["path", { d: "M9 3v18", key: "fh3hqa" }]
 ];
-const MessageSquare = createLucideIcon("MessageSquare", __iconNode$p);
+const PanelLeft = createLucideIcon("PanelLeft", __iconNode$p);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24489,9 +24591,10 @@ const MessageSquare = createLucideIcon("MessageSquare", __iconNode$p);
 
 
 const __iconNode$o = [
-  ["path", { d: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z", key: "a7tn18" }]
+  ["rect", { x: "14", y: "4", width: "4", height: "16", rx: "1", key: "zuxfzm" }],
+  ["rect", { x: "6", y: "4", width: "4", height: "16", rx: "1", key: "1okwgv" }]
 ];
-const Moon = createLucideIcon("Moon", __iconNode$o);
+const Pause = createLucideIcon("Pause", __iconNode$o);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24501,11 +24604,8 @@ const Moon = createLucideIcon("Moon", __iconNode$o);
  */
 
 
-const __iconNode$n = [
-  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }],
-  ["path", { d: "M9 3v18", key: "fh3hqa" }]
-];
-const PanelLeft = createLucideIcon("PanelLeft", __iconNode$n);
+const __iconNode$n = [["polygon", { points: "6 3 20 12 6 21 6 3", key: "1oa8hb" }]];
+const Play = createLucideIcon("Play", __iconNode$n);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24516,10 +24616,12 @@ const PanelLeft = createLucideIcon("PanelLeft", __iconNode$n);
 
 
 const __iconNode$m = [
-  ["rect", { x: "14", y: "4", width: "4", height: "16", rx: "1", key: "zuxfzm" }],
-  ["rect", { x: "6", y: "4", width: "4", height: "16", rx: "1", key: "1okwgv" }]
+  ["path", { d: "M12 22v-5", key: "1ega77" }],
+  ["path", { d: "M9 8V2", key: "14iosj" }],
+  ["path", { d: "M15 8V2", key: "18g5xt" }],
+  ["path", { d: "M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z", key: "osxo6l" }]
 ];
-const Pause = createLucideIcon("Pause", __iconNode$m);
+const Plug = createLucideIcon("Plug", __iconNode$m);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24529,8 +24631,11 @@ const Pause = createLucideIcon("Pause", __iconNode$m);
  */
 
 
-const __iconNode$l = [["polygon", { points: "6 3 20 12 6 21 6 3", key: "1oa8hb" }]];
-const Play = createLucideIcon("Play", __iconNode$l);
+const __iconNode$l = [
+  ["path", { d: "M5 12h14", key: "1ays0h" }],
+  ["path", { d: "M12 5v14", key: "s699le" }]
+];
+const Plus = createLucideIcon("Plus", __iconNode$l);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24541,20 +24646,6 @@ const Play = createLucideIcon("Play", __iconNode$l);
 
 
 const __iconNode$k = [
-  ["path", { d: "M5 12h14", key: "1ays0h" }],
-  ["path", { d: "M12 5v14", key: "s699le" }]
-];
-const Plus = createLucideIcon("Plus", __iconNode$k);
-
-/**
- * @license lucide-react v0.475.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-
-
-const __iconNode$j = [
   ["rect", { width: "5", height: "5", x: "3", y: "3", rx: "1", key: "1tu5fj" }],
   ["rect", { width: "5", height: "5", x: "16", y: "3", rx: "1", key: "1v8r4q" }],
   ["rect", { width: "5", height: "5", x: "3", y: "16", rx: "1", key: "1x03jg" }],
@@ -24568,7 +24659,23 @@ const __iconNode$j = [
   ["path", { d: "M21 12v.01", key: "1lwtk9" }],
   ["path", { d: "M12 21v-1", key: "1880an" }]
 ];
-const QrCode = createLucideIcon("QrCode", __iconNode$j);
+const QrCode = createLucideIcon("QrCode", __iconNode$k);
+
+/**
+ * @license lucide-react v0.475.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+
+
+const __iconNode$j = [
+  ["path", { d: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", key: "v9h5vc" }],
+  ["path", { d: "M21 3v5h-5", key: "1q7to0" }],
+  ["path", { d: "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", key: "3uifl3" }],
+  ["path", { d: "M8 16H3v5", key: "1cv678" }]
+];
+const RefreshCw = createLucideIcon("RefreshCw", __iconNode$j);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24579,12 +24686,10 @@ const QrCode = createLucideIcon("QrCode", __iconNode$j);
 
 
 const __iconNode$i = [
-  ["path", { d: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", key: "v9h5vc" }],
-  ["path", { d: "M21 3v5h-5", key: "1q7to0" }],
-  ["path", { d: "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", key: "3uifl3" }],
-  ["path", { d: "M8 16H3v5", key: "1cv678" }]
+  ["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", key: "1357e3" }],
+  ["path", { d: "M3 3v5h5", key: "1xhq8a" }]
 ];
-const RefreshCw = createLucideIcon("RefreshCw", __iconNode$i);
+const RotateCcw = createLucideIcon("RotateCcw", __iconNode$i);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24595,20 +24700,6 @@ const RefreshCw = createLucideIcon("RefreshCw", __iconNode$i);
 
 
 const __iconNode$h = [
-  ["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", key: "1357e3" }],
-  ["path", { d: "M3 3v5h5", key: "1xhq8a" }]
-];
-const RotateCcw = createLucideIcon("RotateCcw", __iconNode$h);
-
-/**
- * @license lucide-react v0.475.0 - ISC
- *
- * This source code is licensed under the ISC license.
- * See the LICENSE file in the root directory of this source tree.
- */
-
-
-const __iconNode$g = [
   [
     "path",
     {
@@ -24619,7 +24710,7 @@ const __iconNode$g = [
   ["path", { d: "M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7", key: "1ydtos" }],
   ["path", { d: "M7 3v4a1 1 0 0 0 1 1h7", key: "t51u73" }]
 ];
-const Save = createLucideIcon("Save", __iconNode$g);
+const Save = createLucideIcon("Save", __iconNode$h);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24629,7 +24720,7 @@ const Save = createLucideIcon("Save", __iconNode$g);
  */
 
 
-const __iconNode$f = [
+const __iconNode$g = [
   ["path", { d: "M15 12h-5", key: "r7krc0" }],
   ["path", { d: "M15 8h-5", key: "1khuty" }],
   ["path", { d: "M19 17V5a2 2 0 0 0-2-2H4", key: "zz82l3" }],
@@ -24641,7 +24732,21 @@ const __iconNode$f = [
     }
   ]
 ];
-const ScrollText = createLucideIcon("ScrollText", __iconNode$f);
+const ScrollText = createLucideIcon("ScrollText", __iconNode$g);
+
+/**
+ * @license lucide-react v0.475.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */
+
+
+const __iconNode$f = [
+  ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }],
+  ["path", { d: "m21 21-4.3-4.3", key: "1qie3q" }]
+];
+const Search = createLucideIcon("Search", __iconNode$f);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24652,10 +24757,17 @@ const ScrollText = createLucideIcon("ScrollText", __iconNode$f);
 
 
 const __iconNode$e = [
-  ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }],
-  ["path", { d: "m21 21-4.3-4.3", key: "1qie3q" }]
+  [
+    "path",
+    {
+      d: "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z",
+      key: "oel41y"
+    }
+  ],
+  ["path", { d: "M12 8v4", key: "1got3b" }],
+  ["path", { d: "M12 16h.01", key: "1drbdi" }]
 ];
-const Search = createLucideIcon("Search", __iconNode$e);
+const ShieldAlert = createLucideIcon("ShieldAlert", __iconNode$e);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24673,10 +24785,9 @@ const __iconNode$d = [
       key: "oel41y"
     }
   ],
-  ["path", { d: "M12 8v4", key: "1got3b" }],
-  ["path", { d: "M12 16h.01", key: "1drbdi" }]
+  ["path", { d: "m9 12 2 2 4-4", key: "dzmm74" }]
 ];
-const ShieldAlert = createLucideIcon("ShieldAlert", __iconNode$d);
+const ShieldCheck = createLucideIcon("ShieldCheck", __iconNode$d);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24687,16 +24798,10 @@ const ShieldAlert = createLucideIcon("ShieldAlert", __iconNode$d);
 
 
 const __iconNode$c = [
-  [
-    "path",
-    {
-      d: "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z",
-      key: "oel41y"
-    }
-  ],
-  ["path", { d: "m9 12 2 2 4-4", key: "dzmm74" }]
+  ["rect", { width: "14", height: "20", x: "5", y: "2", rx: "2", ry: "2", key: "1yt0o3" }],
+  ["path", { d: "M12 18h.01", key: "mhygvu" }]
 ];
-const ShieldCheck = createLucideIcon("ShieldCheck", __iconNode$c);
+const Smartphone = createLucideIcon("Smartphone", __iconNode$c);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -24707,10 +24812,19 @@ const ShieldCheck = createLucideIcon("ShieldCheck", __iconNode$c);
 
 
 const __iconNode$b = [
-  ["rect", { width: "14", height: "20", x: "5", y: "2", rx: "2", ry: "2", key: "1yt0o3" }],
-  ["path", { d: "M12 18h.01", key: "mhygvu" }]
+  [
+    "path",
+    {
+      d: "M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z",
+      key: "4pj2yx"
+    }
+  ],
+  ["path", { d: "M20 3v4", key: "1olli1" }],
+  ["path", { d: "M22 5h-4", key: "1gvqau" }],
+  ["path", { d: "M4 17v2", key: "vumght" }],
+  ["path", { d: "M5 18H3", key: "zchphs" }]
 ];
-const Smartphone = createLucideIcon("Smartphone", __iconNode$b);
+const Sparkles = createLucideIcon("Sparkles", __iconNode$b);
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -28333,7 +28447,6 @@ function formatBytes(bytes) {
 
 const translations = {
     id: {
-        // Common
         "common.refresh": "Refresh",
         "common.cancel": "Batal",
         "common.close": "Tutup",
@@ -28349,13 +28462,13 @@ const translations = {
         "common.search": "Cari",
         "common.delete": "Hapus",
         "common.all": "Semua",
-        // Navigation & Sidebar
         "nav.workspaceGroup": "Workspace",
         "nav.securityGroup": "Keamanan & Sistem",
         "nav.dashboard": "Dashboard",
         "nav.whitelist": "Whitelist & Sync",
         "nav.chats": "Chat Explorer",
         "nav.mcp": "MCP & Tokens",
+        "nav.connectors": "Connectors",
         "nav.privacy": "Privacy & Redaction",
         "nav.audit": "Audit Log",
         "nav.subtitle": "Read-Only WA MCP",
@@ -28365,7 +28478,6 @@ const translations = {
         "nav.switchLanguage": "Bahasa / Language",
         "nav.langIndonesian": "Bahasa Indonesia (ID)",
         "nav.langEnglish": "English (EN)",
-        // Header & Status
         "header.waConnected": "WA Terhubung",
         "header.waQrPending": "Perlu Scan QR",
         "header.waConnecting": "Menghubungkan…",
@@ -28379,20 +28491,17 @@ const translations = {
         "header.pausedToast": "Service dijeda (AI & ingestion dihentikan)",
         "header.resumedToast": "Service dilanjutkan",
         "header.pauseErrorToast": "Gagal mengubah status pause",
-        // WA states
         "waState.disconnected": "Terputus",
         "waState.connecting": "Menghubungkan",
         "waState.qr_pending": "Menunggu Scan QR",
         "waState.connected": "Terhubung",
         "waState.logged_out": "Keluar (Logged Out)",
         "waState.error": "Error",
-        // Sync job statuses
         "syncStatus.queued": "antre",
         "syncStatus.running": "berjalan",
         "syncStatus.completed": "selesai",
         "syncStatus.cancelled": "dibatalkan",
         "syncStatus.failed": "gagal",
-        // Dashboard
         "dashboard.title": "Dashboard",
         "dashboard.subtitle": "Monitor koneksi WhatsApp, indeks pesan lokal, dan aktivitas MCP secara real-time.",
         "dashboard.downloadAllOld": "Tarik Semua Old Chat",
@@ -28448,7 +28557,6 @@ const translations = {
         "dashboard.cancelRequested": "Permintaan pembatalan dikirim",
         "dashboard.resetSessionConfirm": "Reset sesi WhatsApp (hapus session.db) dan buat QR baru? Pesan & whitelist tetap aman.",
         "dashboard.resetSessionSuccess": "Sesi WhatsApp di-reset; menunggu QR baru…",
-        // Whitelist
         "whitelist.title": "Whitelist & Old Chat Sync",
         "whitelist.subtitle": "Centang kontak atau grup yang boleh dibaca AI. Perubahan langsung aktif tanpa restart.",
         "whitelist.syncDepth": "Kedalaman sync:",
@@ -28485,6 +28593,7 @@ const translations = {
         "whitelist.retentionDays": "{days} Hari",
         "whitelist.retentionPermanent": "Permanen",
         "whitelist.mediaTooltip": "Simpan lampiran media secara lokal",
+        "whitelist.mediaLabel": "Simpan Media",
         "whitelist.cancelSyncTooltip": "Batalkan sync",
         "whitelist.syncRecent": "Sync Terbaru",
         "whitelist.syncOld": "Sync Old",
@@ -28524,7 +28633,6 @@ const translations = {
         "whitelist.purgeSuccess": "Berhasil menghapus {count} pesan",
         "whitelist.importValidationError": "Pilih file .txt/.zip dan chat target",
         "whitelist.importSuccessToast": "Import selesai: {inserted} pesan baru ditambahkan ({skipped} duplikat dilewati)",
-        // Chats
         "chats.title": "Chat Explorer & Search",
         "chats.subtitle": "Baca riwayat chat read-only, bandingkan AI View (ter-redaksi) vs Raw View, dan export arsip.",
         "chats.aiViewRedacted": "AI View (Redacted)",
@@ -28564,6 +28672,9 @@ const translations = {
         "chats.redactedForAi": "Disensor untuk AI",
         "chats.containsRedactedData": "Berisi Data Sensitif",
         "chats.openMedia": "Buka",
+        "chats.storageCrate": "Crate",
+        "chats.storageLocal": "Lokal",
+        "chats.backToList": "Daftar Chat",
         "chats.selectChatPrompt": "Pilih chat whitelisted di sebelah kiri untuk membaca pesan.",
         "chats.searchPlaceholder": "Cari kata kunci di seluruh chat whitelisted (FTS5)…",
         "chats.allChatsOption": "Semua Chat",
@@ -28583,7 +28694,6 @@ const translations = {
         "chats.syncRecentStartedToast": "Sync pesan terbaru dimulai untuk {count} chat",
         "chats.syncAllStartedToast": "Sync All dimulai untuk {count} chat whitelisted",
         "chats.alreadySyncedInfoToast": "Semua chat sudah tersinkron atau antrean sync sedang berjalan.",
-        // MCP & Tokens
         "mcp.title": "MCP & Scoped Tokens",
         "mcp.subtitle": "Buat token dengan scope chat tertentu, lalu tempel config MCP (stdio atau Streamable HTTP) ke klien AI Anda.",
         "mcp.createTokenBtn": "Buat Token Baru",
@@ -28608,13 +28718,14 @@ const translations = {
         "mcp.integrationDescMid": " maupun ",
         "mcp.httpTab": "Streamable HTTP (/mcp)",
         "mcp.stdioTab": "Stdio (reed mcp)",
-        "mcp.catalogTitle": "Katalog MCP Tools (6 Read-Only Tools)",
+        "mcp.catalogTitle": "Katalog MCP Tools (7 Read-Only Tools)",
         "mcp.toolListChats": "Daftar chat whitelisted beserta jumlah pesan & aktivitas terakhir.",
         "mcp.toolSearchMessages": "Full-text search (FTS5) dengan filter chat, pengirim, msg_type, dan tanggal.",
         "mcp.toolGetChatMessages": "Ambil pesan terbaru atau paginasi mundur dari satu chat.",
         "mcp.toolGetMessageContext": "Ambil N pesan sebelum dan sesudah sebuah message_id.",
         "mcp.toolGetChatStats": "Ringkasan statistik chat: total pesan, top pengirim, dan breakdown tipe.",
         "mcp.toolListSharedLinks": "Daftar URL/tautan yang pernah dibagikan di chat yang diizinkan.",
+        "mcp.toolGetMessageMedia": "Ambil foto/audio inline atau metadata + URL presigned video/dokumen dari Local Disk atau Crate.",
         "mcp.createDialogTitle": "Buat Bearer Token Baru",
         "mcp.createDialogDesc": "Token mentah hanya ditampilkan satu kali setelah dibuat.",
         "mcp.tokenNameLabel": "Nama Token",
@@ -28631,7 +28742,6 @@ const translations = {
         "mcp.minOneChatError": "Pilih minimal 1 chat atau centang Semua Chat (*)",
         "mcp.revokeConfirm": "Cabut token \"{name}\"? Klien AI yang memakai token ini akan langsung mendapat 401.",
         "mcp.revokeSuccess": "Token \"{name}\" dicabut",
-        // Privacy & Redaction
         "privacy.loadingSettings": "Memuat pengaturan…",
         "privacy.title": "Privacy & Redaction",
         "privacy.subtitle": "Atur retensi pesan, penyensoran data sensitif sebelum dikirim ke AI, dan penyimpanan media lokal.",
@@ -28690,7 +28800,6 @@ const translations = {
         "privacy.switchAccountSuccess": "Data akun & pesan lama dibersihkan. Silakan scan QR akun WhatsApp baru di Dashboard.",
         "privacy.typeResetError": "Ketik RESET untuk konfirmasi",
         "privacy.factoryResetSuccess": "Factory reset selesai — semua database & sesi dikosongkan.",
-        // Audit Log
         "audit.title": "Audit Log & Analytics",
         "audit.subtitle": "Jejak akses MCP & REST API. Isi pesan WhatsApp tidak pernah dicatat di audit log.",
         "audit.dailyVolumeTitle": "Volume Panggilan Harian (14 Hari)",
@@ -28708,9 +28817,57 @@ const translations = {
         "audit.colStatus": "Status",
         "audit.emptyEntries": "Belum ada entri audit log yang cocok.",
         "audit.showingRange": "Menampilkan {start}–{end} dari {total}",
+        "connectors.loading": "Memuat konfigurasi connector…",
+        "connectors.title": "Connectors & Storage",
+        "connectors.subtitle": "Opsional: sambungkan backend penyimpanan eksternal (seperti Crate S3 di SD card) agar foto & video tersimpan rapi dan dapat dibaca AI via MCP.",
+        "connectors.activeBackend": "Backend Media Aktif",
+        "connectors.backendCrate": "Crate Storage (S3)",
+        "connectors.backendLocal": "Local Disk (Bawaan)",
+        "connectors.localCardTitle": "Local Disk (Built-in)",
+        "connectors.localCardDesc": "Mode bawaan tanpa dependency eksternal — seluruh file disimpan langsung di folder lokal.",
+        "connectors.localPathLabel": "Direktori lokal",
+        "connectors.activeBadge": "Aktif",
+        "connectors.standbyBadge": "Standby",
+        "connectors.disabledBadge": "Nonaktif",
+        "connectors.connectedBadge": "Terhubung",
+        "connectors.downloadMediaWarning": "Unduh media saat ini nonaktif (global mati dan belum ada chat whitelisted yang mengaktifkan unduh media). Aktifkan di bawah agar foto/video baru tersimpan.",
+        "connectors.globalDownloadLabel": "Unduh Media Otomatis (Global)",
+        "connectors.globalDownloadDesc": "Simpan foto, video, dokumen, & audio dari chat whitelisted secara otomatis.",
+        "connectors.maxMbLabel": "Maks Ukuran Media (MB)",
+        "connectors.applyMediaSettings": "Terapkan Pengaturan Media",
+        "connectors.mediaSettingsSaved": "Pengaturan unduh media diperbarui",
+        "connectors.crateCardTitle": "Crate Storage Connector",
+        "connectors.crateCardDesc": "Opsional: simpan lampiran WhatsApp ke bucket S3 melalui REST API Crate (mis. microSD di homeserver).",
+        "connectors.enableLabel": "Aktifkan Crate Storage Connector",
+        "connectors.enableDesc": "Jika dimatikan, Reed kembali memakai Local Disk dan file lama di Crate tetap bisa diakses.",
+        "connectors.baseUrlLabel": "Crate Base URL",
+        "connectors.bucketLabel": "Bucket Target",
+        "connectors.tokenLabel": "Bearer Token (Crate)",
+        "connectors.tokenSetHint": "Token tersimpan ({hint}) — kosongkan jika tidak ingin mengganti.",
+        "connectors.tokenPlaceholderSet": "Biarkan kosong untuk mempertahankan token tersimpan",
+        "connectors.tokenPlaceholderEmpty": "Tempel token Crate (mis. token reed-rest)",
+        "connectors.clearTokenLabel": "Hapus token tersimpan",
+        "connectors.prefixLabel": "Prefix Key (opsional)",
+        "connectors.prefixPlaceholder": "mis. whatsapp/ (kosongkan untuk root bucket)",
+        "connectors.mediaTypesLabel": "Tipe Media yang Dikirim ke Crate",
+        "connectors.fallbackLabel": "Fallback ke Local Disk jika Crate gagal",
+        "connectors.fallbackDesc": "Jika Crate tidak dapat dijangkau saat pesan masuk, simpan sementara ke disk lokal.",
+        "connectors.testBtn": "Test Koneksi",
+        "connectors.testing": "Menguji…",
+        "connectors.saveBtn": "Simpan Connector",
+        "connectors.saving": "Menyimpan…",
+        "connectors.savedToast": "Konfigurasi Crate connector disimpan & diterapkan live",
+        "connectors.testSuccessToast": "Koneksi Crate berhasil",
+        "connectors.testFailToast": "Koneksi Crate gagal",
+        "connectors.availableBuckets": "Bucket tersedia",
+        "connectors.aiTitle": "Bagaimana AI Membaca Foto & Video via MCP?",
+        "connectors.aiDesc": "Pemisahan akses menjaga privasi chat WhatsApp sekaligus memberi fleksibilitas storage bersama.",
+        "connectors.aiReedPointTitle": "1. Reed MCP — get_message_media (Direkomendasikan untuk chat WA)",
+        "connectors.aiReedPointDesc": "Menjaga izin chat per token, retensi, redaksi teks, dan audit log Reed. Foto dikirim langsung sebagai MCP ImageContent agar AI bisa melihatnya; video & file besar mengembalikan metadata + pre-signed URL.",
+        "connectors.aiCratePointTitle": "2. Crate MCP — Bucket reed-media (Storage bersama)",
+        "connectors.aiCratePointDesc": "Semua media yang masuk melalui connector disimpan di bucket S3 Crate (SD card), sehingga aplikasi lain atau AI dengan akses Crate MCP juga bisa menelusuri aset secara langsung.",
     },
     en: {
-        // Common
         "common.refresh": "Refresh",
         "common.cancel": "Cancel",
         "common.close": "Close",
@@ -28726,13 +28883,13 @@ const translations = {
         "common.search": "Search",
         "common.delete": "Delete",
         "common.all": "All",
-        // Navigation & Sidebar
         "nav.workspaceGroup": "Workspace",
         "nav.securityGroup": "Security & System",
         "nav.dashboard": "Dashboard",
         "nav.whitelist": "Whitelist & Sync",
         "nav.chats": "Chat Explorer",
         "nav.mcp": "MCP & Tokens",
+        "nav.connectors": "Connectors",
         "nav.privacy": "Privacy & Redaction",
         "nav.audit": "Audit Log",
         "nav.subtitle": "Read-Only WA MCP",
@@ -28742,7 +28899,6 @@ const translations = {
         "nav.switchLanguage": "Language / Bahasa",
         "nav.langIndonesian": "Bahasa Indonesia (ID)",
         "nav.langEnglish": "English (EN)",
-        // Header & Status
         "header.waConnected": "WA Connected",
         "header.waQrPending": "Scan QR Needed",
         "header.waConnecting": "Connecting…",
@@ -28756,20 +28912,17 @@ const translations = {
         "header.pausedToast": "Service paused (AI & ingestion stopped)",
         "header.resumedToast": "Service resumed",
         "header.pauseErrorToast": "Failed to toggle pause status",
-        // WA states
         "waState.disconnected": "Disconnected",
         "waState.connecting": "Connecting",
         "waState.qr_pending": "QR Pending",
         "waState.connected": "Connected",
         "waState.logged_out": "Logged Out",
         "waState.error": "Error",
-        // Sync job statuses
         "syncStatus.queued": "queued",
         "syncStatus.running": "running",
         "syncStatus.completed": "completed",
         "syncStatus.cancelled": "cancelled",
         "syncStatus.failed": "failed",
-        // Dashboard
         "dashboard.title": "Dashboard",
         "dashboard.subtitle": "Monitor WhatsApp connection, local message index, and MCP activity in real time.",
         "dashboard.downloadAllOld": "Download All Old Chats",
@@ -28825,7 +28978,6 @@ const translations = {
         "dashboard.cancelRequested": "Cancellation requested",
         "dashboard.resetSessionConfirm": "Reset WhatsApp session (delete session.db) and generate a new QR? Messages & whitelist stay intact.",
         "dashboard.resetSessionSuccess": "WhatsApp session reset; waiting for a new QR…",
-        // Whitelist
         "whitelist.title": "Whitelist & Old Chat Sync",
         "whitelist.subtitle": "Select contacts or groups AI is allowed to read. Changes take effect immediately without restart.",
         "whitelist.syncDepth": "Sync depth:",
@@ -28862,6 +29014,7 @@ const translations = {
         "whitelist.retentionDays": "{days} Days",
         "whitelist.retentionPermanent": "Permanent",
         "whitelist.mediaTooltip": "Save media attachments locally",
+        "whitelist.mediaLabel": "Save Media",
         "whitelist.cancelSyncTooltip": "Cancel sync",
         "whitelist.syncRecent": "Sync Recent",
         "whitelist.syncOld": "Sync Old",
@@ -28901,7 +29054,6 @@ const translations = {
         "whitelist.purgeSuccess": "Deleted {count} messages",
         "whitelist.importValidationError": "Select a .txt/.zip file and target chat",
         "whitelist.importSuccessToast": "Import complete: {inserted} new messages added ({skipped} duplicates skipped)",
-        // Chats
         "chats.title": "Chat Explorer & Search",
         "chats.subtitle": "Browse read-only chat history, compare AI View (redacted) vs Raw View, and export archives.",
         "chats.aiViewRedacted": "AI View (Redacted)",
@@ -28941,6 +29093,9 @@ const translations = {
         "chats.redactedForAi": "Redacted for AI",
         "chats.containsRedactedData": "Contains Sensitive Data",
         "chats.openMedia": "Open",
+        "chats.storageCrate": "Crate",
+        "chats.storageLocal": "Local",
+        "chats.backToList": "Chats",
         "chats.selectChatPrompt": "Select a whitelisted chat on the left to read messages.",
         "chats.searchPlaceholder": "Search keywords across all whitelisted chats (FTS5)…",
         "chats.allChatsOption": "All Chats",
@@ -28960,7 +29115,6 @@ const translations = {
         "chats.syncRecentStartedToast": "Recent message sync started for {count} chats",
         "chats.syncAllStartedToast": "Sync All started for {count} whitelisted chats",
         "chats.alreadySyncedInfoToast": "All chats are already synced or a sync queue is currently running.",
-        // MCP & Tokens
         "mcp.title": "MCP & Scoped Tokens",
         "mcp.subtitle": "Create tokens scoped to specific chats, then paste the MCP config (stdio or Streamable HTTP) into your AI client.",
         "mcp.createTokenBtn": "Create New Token",
@@ -28985,13 +29139,14 @@ const translations = {
         "mcp.integrationDescMid": " and ",
         "mcp.httpTab": "Streamable HTTP (/mcp)",
         "mcp.stdioTab": "Stdio (reed mcp)",
-        "mcp.catalogTitle": "MCP Tools Catalog (6 Read-Only Tools)",
+        "mcp.catalogTitle": "MCP Tools Catalog (7 Read-Only Tools)",
         "mcp.toolListChats": "List whitelisted chats with message counts & recent activity.",
         "mcp.toolSearchMessages": "Full-text search (FTS5) filtered by chat, sender, msg_type, and dates.",
         "mcp.toolGetChatMessages": "Fetch latest messages or paginate backwards in a single chat.",
         "mcp.toolGetMessageContext": "Fetch N messages before and after a specific message_id.",
         "mcp.toolGetChatStats": "Chat statistics summary: total messages, top senders, and type breakdown.",
         "mcp.toolListSharedLinks": "List URLs/links shared across allowed chats.",
+        "mcp.toolGetMessageMedia": "Retrieve inline photos/audio or metadata + pre-signed URLs for videos/documents from Local Disk or Crate.",
         "mcp.createDialogTitle": "Create New Bearer Token",
         "mcp.createDialogDesc": "The raw token is shown only once immediately after creation.",
         "mcp.tokenNameLabel": "Token Name",
@@ -29008,7 +29163,6 @@ const translations = {
         "mcp.minOneChatError": "Select at least 1 chat or check All Whitelisted Chats (*)",
         "mcp.revokeConfirm": "Revoke token \"{name}\"? AI clients using this token will immediately receive 401.",
         "mcp.revokeSuccess": "Token \"{name}\" revoked",
-        // Privacy & Redaction
         "privacy.loadingSettings": "Loading settings…",
         "privacy.title": "Privacy & Redaction",
         "privacy.subtitle": "Configure message retention, sensitive data redaction before AI sees it, and local media storage.",
@@ -29067,7 +29221,6 @@ const translations = {
         "privacy.switchAccountSuccess": "Old account data & messages cleared. Please scan the new WhatsApp QR on the Dashboard.",
         "privacy.typeResetError": "Type RESET to confirm",
         "privacy.factoryResetSuccess": "Factory reset complete — all databases & session cleared.",
-        // Audit Log
         "audit.title": "Audit Log & Analytics",
         "audit.subtitle": "MCP & REST API access trail. WhatsApp message content is never recorded in audit logs.",
         "audit.dailyVolumeTitle": "Daily Call Volume (14 Days)",
@@ -29085,6 +29238,55 @@ const translations = {
         "audit.colStatus": "Status",
         "audit.emptyEntries": "No matching audit log entries.",
         "audit.showingRange": "Showing {start}–{end} of {total}",
+        "connectors.loading": "Loading connector configuration…",
+        "connectors.title": "Connectors & Storage",
+        "connectors.subtitle": "Optional: connect an external storage backend (such as Crate S3 on SD card) so photos & videos are stored durably and readable by AI via MCP.",
+        "connectors.activeBackend": "Active Media Backend",
+        "connectors.backendCrate": "Crate Storage (S3)",
+        "connectors.backendLocal": "Local Disk (Built-in)",
+        "connectors.localCardTitle": "Local Disk (Built-in)",
+        "connectors.localCardDesc": "Default standalone mode with zero external dependencies — media files stay in the local directory.",
+        "connectors.localPathLabel": "Local directory",
+        "connectors.activeBadge": "Active",
+        "connectors.standbyBadge": "Standby",
+        "connectors.disabledBadge": "Disabled",
+        "connectors.connectedBadge": "Connected",
+        "connectors.downloadMediaWarning": "Media downloading is currently off (global toggle is off and no whitelisted chats have per-chat download enabled). Enable it below to save incoming photos & videos.",
+        "connectors.globalDownloadLabel": "Auto-Download Media (Global)",
+        "connectors.globalDownloadDesc": "Automatically save photos, videos, documents, and audio from whitelisted chats.",
+        "connectors.maxMbLabel": "Max Media Size (MB)",
+        "connectors.applyMediaSettings": "Apply Media Settings",
+        "connectors.mediaSettingsSaved": "Media download settings updated",
+        "connectors.crateCardTitle": "Crate Storage Connector",
+        "connectors.crateCardDesc": "Optional: stream WhatsApp attachments into a Crate S3 bucket (e.g. homeserver microSD storage).",
+        "connectors.enableLabel": "Enable Crate Storage Connector",
+        "connectors.enableDesc": "When disabled, Reed uses Local Disk while previously stored Crate media remains readable.",
+        "connectors.baseUrlLabel": "Crate Base URL",
+        "connectors.bucketLabel": "Target Bucket",
+        "connectors.tokenLabel": "Bearer Token (Crate)",
+        "connectors.tokenSetHint": "Token saved ({hint}) — leave blank to keep the existing token.",
+        "connectors.tokenPlaceholderSet": "Leave blank to keep existing saved token",
+        "connectors.tokenPlaceholderEmpty": "Paste Crate token (e.g. reed-rest)",
+        "connectors.clearTokenLabel": "Clear saved token",
+        "connectors.prefixLabel": "Key Prefix (optional)",
+        "connectors.prefixPlaceholder": "e.g. whatsapp/ (leave empty for bucket root)",
+        "connectors.mediaTypesLabel": "Media Types Routed to Crate",
+        "connectors.fallbackLabel": "Fallback to Local Disk on Crate error",
+        "connectors.fallbackDesc": "If Crate is unreachable when a message arrives, save to local disk instead of skipping.",
+        "connectors.testBtn": "Test Connection",
+        "connectors.testing": "Testing…",
+        "connectors.saveBtn": "Save Connector",
+        "connectors.saving": "Saving…",
+        "connectors.savedToast": "Crate connector saved & applied live",
+        "connectors.testSuccessToast": "Crate connection succeeded",
+        "connectors.testFailToast": "Crate connection failed",
+        "connectors.availableBuckets": "Accessible buckets",
+        "connectors.aiTitle": "How AI Reads Photos & Videos via MCP",
+        "connectors.aiDesc": "Keeps WhatsApp privacy controls intact while sharing durable media storage across apps.",
+        "connectors.aiReedPointTitle": "1. Reed MCP — get_message_media (Recommended for WhatsApp)",
+        "connectors.aiReedPointDesc": "Enforces Reed's per-token chat allowlist, retention, redaction, and audit logs. Photos are returned inline as MCP ImageContent; videos & large files return metadata + a pre-signed download URL.",
+        "connectors.aiCratePointTitle": "2. Crate MCP — reed-media Bucket (Shared Storage)",
+        "connectors.aiCratePointDesc": "All media saved through the connector lives in Crate's S3 bucket on SD card, so other apps or AI clients with Crate access can browse assets directly too.",
     },
 };
 function translate(lang, key, vars) {
@@ -36880,7 +37082,7 @@ const Sidebar = reactExports.forwardRef(({ side = "left", variant = "sidebar", c
         return (jsxRuntimeExports.jsx("div", { className: cn("flex h-full w-[var(--sidebar-width)] flex-col bg-sidebar text-sidebar-foreground", className), ref: ref, ...props, children: children }));
     }
     if (isMobile) {
-        return (jsxRuntimeExports.jsx(Sheet, { open: openMobile, onOpenChange: setOpenMobile, ...props, children: jsxRuntimeExports.jsxs(SheetContent, { "data-sidebar": "sidebar", "data-mobile": "true", className: "w-[var(--sidebar-width)] bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden", style: {
+        return (jsxRuntimeExports.jsx(Sheet, { open: openMobile, onOpenChange: setOpenMobile, ...props, children: jsxRuntimeExports.jsxs(SheetContent, { "data-sidebar": "sidebar", "data-mobile": "true", className: "w-[var(--sidebar-width)] max-w-[85vw] bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden", style: {
                     "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
                 }, side: side, children: [jsxRuntimeExports.jsxs(SheetHeader, { className: "sr-only", children: [jsxRuntimeExports.jsx(SheetTitle, { children: "Sidebar" }), jsxRuntimeExports.jsx(SheetDescription, { children: "Navigation" })] }), jsxRuntimeExports.jsx("div", { className: "flex h-full w-full flex-col", children: children })] }) }));
     }
@@ -36907,7 +37109,7 @@ const SidebarRail = reactExports.forwardRef(({ className, ...props }, ref) => {
 });
 SidebarRail.displayName = "SidebarRail";
 const SidebarInset = reactExports.forwardRef(({ className, ...props }, ref) => {
-    return (jsxRuntimeExports.jsx("main", { ref: ref, className: cn("relative flex min-h-svh flex-1 flex-col bg-background min-w-0", "peer-data-[variant=inset]:min-h-[calc(100svh-theme(spacing.4))] md:peer-data-[variant=inset]:m-2 md:peer-data-[state=collapsed]:peer-data-[variant=inset]:ml-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow", className), ...props }));
+    return (jsxRuntimeExports.jsx("main", { ref: ref, className: cn("relative flex min-h-svh flex-1 flex-col bg-background min-w-0 overflow-x-clip", "peer-data-[variant=inset]:min-h-[calc(100svh-theme(spacing.4))] md:peer-data-[variant=inset]:m-2 md:peer-data-[state=collapsed]:peer-data-[variant=inset]:ml-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow", className), ...props }));
 });
 SidebarInset.displayName = "SidebarInset";
 const SidebarInput = reactExports.forwardRef(({ className, ...props }, ref) => {
@@ -37021,6 +37223,7 @@ const workspaceNavItems = [
 ];
 const securityNavItems = [
     { to: "/ui/mcp", labelKey: "nav.mcp", icon: KeyRound },
+    { to: "/ui/connectors", labelKey: "nav.connectors", icon: Plug },
     { to: "/ui/privacy", labelKey: "nav.privacy", icon: ShieldCheck },
     { to: "/ui/audit", labelKey: "nav.audit", icon: Activity },
 ];
@@ -37055,23 +37258,24 @@ function AppShell({ waStatus, paused, activeJobs, onPausedChange, children, }) {
         }
     };
     const waBadge = () => {
+        const cls = "whitespace-nowrap shrink-0 text-[11px] sm:text-xs";
         switch (waStatus.state) {
             case "connected":
-                return jsxRuntimeExports.jsx(Badge, { variant: "success", children: t("header.waConnected") });
+                return jsxRuntimeExports.jsx(Badge, { variant: "success", className: cls, children: t("header.waConnected") });
             case "qr_pending":
-                return jsxRuntimeExports.jsx(Badge, { variant: "warning", children: t("header.waQrPending") });
+                return jsxRuntimeExports.jsx(Badge, { variant: "warning", className: cls, children: t("header.waQrPending") });
             case "connecting":
-                return jsxRuntimeExports.jsx(Badge, { variant: "secondary", children: t("header.waConnecting") });
+                return jsxRuntimeExports.jsx(Badge, { variant: "secondary", className: cls, children: t("header.waConnecting") });
             case "logged_out":
-                return jsxRuntimeExports.jsx(Badge, { variant: "destructive", children: t("header.waLoggedOut") });
+                return jsxRuntimeExports.jsx(Badge, { variant: "destructive", className: cls, children: t("header.waLoggedOut") });
             case "error":
-                return jsxRuntimeExports.jsx(Badge, { variant: "destructive", children: t("header.waError") });
+                return jsxRuntimeExports.jsx(Badge, { variant: "destructive", className: cls, children: t("header.waError") });
             default:
-                return jsxRuntimeExports.jsx(Badge, { variant: "outline", children: t("header.waDisconnected") });
+                return jsxRuntimeExports.jsx(Badge, { variant: "outline", className: cls, children: t("header.waDisconnected") });
         }
     };
-    return (jsxRuntimeExports.jsxs(SidebarProvider, { children: [jsxRuntimeExports.jsx(ReedSidebar, { activeJobsCount: activeJobs.length }), jsxRuntimeExports.jsxs(SidebarInset, { children: [jsxRuntimeExports.jsxs("header", { className: "sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b bg-background/95 px-4 backdrop-blur md:px-6", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2.5 min-w-0", children: [jsxRuntimeExports.jsx(SidebarTrigger, { className: "-ml-1" }), jsxRuntimeExports.jsx(Separator, { orientation: "vertical", className: "h-4" }), waBadge(), waStatus.phone && (jsxRuntimeExports.jsxs("span", { className: "hidden text-xs text-muted-foreground sm:inline truncate", children: ["+", waStatus.phone, " ", waStatus.push_name ? `(${waStatus.push_name})` : ""] })), activeJobs.length > 0 && (jsxRuntimeExports.jsxs(Badge, { variant: "secondary", className: "gap-1", children: [jsxRuntimeExports.jsx(RefreshCw, { className: "h-3 w-3 animate-spin" }), t("header.syncing", { count: activeJobs.length })] }))] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2 shrink-0", children: [jsxRuntimeExports.jsx(Button, { variant: paused ? "default" : "outline", size: "sm", disabled: togglingPause, onClick: handleTogglePause, className: cn(!paused &&
-                                            "border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"), children: paused ? (jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [jsxRuntimeExports.jsx(Play, { className: "h-3.5 w-3.5" }), " ", t("header.resumeService")] })) : (jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [jsxRuntimeExports.jsx(Pause, { className: "h-3.5 w-3.5" }), " ", t("header.pauseKillSwitch")] })) }), jsxRuntimeExports.jsxs(DropdownMenu, { children: [jsxRuntimeExports.jsx(DropdownMenuTrigger, { asChild: true, children: jsxRuntimeExports.jsxs(Button, { variant: "ghost", size: "sm", className: "h-8 gap-1.5 px-2 text-xs font-medium", title: t("nav.switchLanguage"), children: [jsxRuntimeExports.jsx(Globe, { className: "h-4 w-4" }), jsxRuntimeExports.jsx("span", { className: "uppercase", children: language })] }) }), jsxRuntimeExports.jsxs(DropdownMenuContent, { align: "end", children: [jsxRuntimeExports.jsxs(DropdownMenuItem, { onClick: () => setLanguage("id"), className: "justify-between gap-4", children: [jsxRuntimeExports.jsx("span", { children: t("nav.langIndonesian") }), language === "id" && jsxRuntimeExports.jsx(Check, { className: "h-3.5 w-3.5 text-primary" })] }), jsxRuntimeExports.jsxs(DropdownMenuItem, { onClick: () => setLanguage("en"), className: "justify-between gap-4", children: [jsxRuntimeExports.jsx("span", { children: t("nav.langEnglish") }), language === "en" && jsxRuntimeExports.jsx(Check, { className: "h-3.5 w-3.5 text-primary" })] })] })] }), jsxRuntimeExports.jsx(Button, { variant: "ghost", size: "icon", className: "h-8 w-8", onClick: toggleTheme, title: t("nav.toggleTheme"), children: theme === "dark" ? (jsxRuntimeExports.jsx(Sun, { className: "h-4 w-4" })) : (jsxRuntimeExports.jsx(Moon, { className: "h-4 w-4" })) })] })] }), paused && (jsxRuntimeExports.jsx("div", { className: "border-b bg-amber-500/15 px-4 py-2 text-xs font-medium text-amber-800 dark:text-amber-200 md:px-6", children: t("header.pausedBanner") })), jsxRuntimeExports.jsx("div", { className: "flex-1 p-4 md:p-6 max-w-7xl w-full mx-auto", children: children })] })] }));
+    return (jsxRuntimeExports.jsxs(SidebarProvider, { children: [jsxRuntimeExports.jsx(ReedSidebar, { activeJobsCount: activeJobs.length }), jsxRuntimeExports.jsxs(SidebarInset, { children: [jsxRuntimeExports.jsxs("header", { className: "sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b bg-background/95 px-3 backdrop-blur sm:gap-3 sm:px-4 md:px-6", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5 sm:gap-2.5 min-w-0", children: [jsxRuntimeExports.jsx(SidebarTrigger, { className: "-ml-1 shrink-0" }), jsxRuntimeExports.jsx(Separator, { orientation: "vertical", className: "h-4 shrink-0" }), waBadge(), waStatus.phone && (jsxRuntimeExports.jsxs("span", { className: "hidden text-xs text-muted-foreground md:inline truncate", children: ["+", waStatus.phone, " ", waStatus.push_name ? `(${waStatus.push_name})` : ""] })), activeJobs.length > 0 && (jsxRuntimeExports.jsxs(Badge, { variant: "secondary", className: "gap-1 shrink-0 text-[11px] sm:text-xs", children: [jsxRuntimeExports.jsx(RefreshCw, { className: "h-3 w-3 animate-spin" }), jsxRuntimeExports.jsx("span", { className: "hidden sm:inline", children: t("header.syncing", { count: activeJobs.length }) }), jsxRuntimeExports.jsx("span", { className: "sm:hidden", children: activeJobs.length })] }))] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1 sm:gap-2 shrink-0", children: [jsxRuntimeExports.jsx(Button, { variant: paused ? "default" : "outline", size: "sm", disabled: togglingPause, onClick: handleTogglePause, title: paused ? t("header.resumeService") : t("header.pauseKillSwitch"), "aria-label": paused ? t("header.resumeService") : t("header.pauseKillSwitch"), className: cn("px-2 sm:px-3", !paused &&
+                                            "border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"), children: paused ? (jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [jsxRuntimeExports.jsx(Play, { className: "h-3.5 w-3.5" }), jsxRuntimeExports.jsx("span", { className: "hidden sm:inline", children: t("header.resumeService") })] })) : (jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [jsxRuntimeExports.jsx(Pause, { className: "h-3.5 w-3.5" }), jsxRuntimeExports.jsx("span", { className: "hidden sm:inline", children: t("header.pauseKillSwitch") })] })) }), jsxRuntimeExports.jsxs(DropdownMenu, { children: [jsxRuntimeExports.jsx(DropdownMenuTrigger, { asChild: true, children: jsxRuntimeExports.jsxs(Button, { variant: "ghost", size: "sm", className: "h-8 gap-1.5 px-2 text-xs font-medium", title: t("nav.switchLanguage"), children: [jsxRuntimeExports.jsx(Globe, { className: "h-4 w-4" }), jsxRuntimeExports.jsx("span", { className: "uppercase", children: language })] }) }), jsxRuntimeExports.jsxs(DropdownMenuContent, { align: "end", children: [jsxRuntimeExports.jsxs(DropdownMenuItem, { onClick: () => setLanguage("id"), className: "justify-between gap-4", children: [jsxRuntimeExports.jsx("span", { children: t("nav.langIndonesian") }), language === "id" && jsxRuntimeExports.jsx(Check, { className: "h-3.5 w-3.5 text-primary" })] }), jsxRuntimeExports.jsxs(DropdownMenuItem, { onClick: () => setLanguage("en"), className: "justify-between gap-4", children: [jsxRuntimeExports.jsx("span", { children: t("nav.langEnglish") }), language === "en" && jsxRuntimeExports.jsx(Check, { className: "h-3.5 w-3.5 text-primary" })] })] })] }), jsxRuntimeExports.jsx(Button, { variant: "ghost", size: "icon", className: "h-8 w-8", onClick: toggleTheme, title: t("nav.toggleTheme"), children: theme === "dark" ? (jsxRuntimeExports.jsx(Sun, { className: "h-4 w-4" })) : (jsxRuntimeExports.jsx(Moon, { className: "h-4 w-4" })) })] })] }), paused && (jsxRuntimeExports.jsx("div", { className: "border-b bg-amber-500/15 px-4 py-2 text-xs font-medium text-amber-800 dark:text-amber-200 md:px-6", children: t("header.pausedBanner") })), jsxRuntimeExports.jsx("div", { className: "flex-1 p-3 sm:p-4 md:p-6 max-w-7xl w-full mx-auto min-w-0", children: children })] })] }));
 }
 
 /**
@@ -65445,17 +65649,21 @@ function AuditPage() {
         setOffset(0);
         load(0);
     };
-    return (jsxRuntimeExports.jsxs("div", { className: "space-y-6", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx("h1", { className: "text-2xl font-bold tracking-tight", children: t("audit.title") }), jsxRuntimeExports.jsx("p", { className: "text-sm text-muted-foreground", children: t("audit.subtitle") })] }), jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", onClick: () => load(offset), disabled: loading, children: [jsxRuntimeExports.jsx(RefreshCw, { className: `h-3.5 w-3.5 ${loading ? "animate-spin" : ""}` }), " ", t("common.refresh")] })] }), jsxRuntimeExports.jsxs("div", { className: "grid gap-6 lg:grid-cols-12", children: [jsxRuntimeExports.jsxs(Card, { className: "lg:col-span-8", children: [jsxRuntimeExports.jsx(CardHeader, { children: jsxRuntimeExports.jsx(CardTitle, { className: "text-base", children: t("audit.dailyVolumeTitle") }) }), jsxRuntimeExports.jsx(CardContent, { className: "h-56", children: summary && summary.daily.length > 0 ? (jsxRuntimeExports.jsx(ResponsiveContainer, { width: "100%", height: "100%", children: jsxRuntimeExports.jsxs(BarChart, { data: summary.daily, children: [jsxRuntimeExports.jsx(CartesianGrid, { strokeDasharray: "3 3", className: "stroke-border" }), jsxRuntimeExports.jsx(XAxis, { dataKey: "date", tick: { fontSize: 11 } }), jsxRuntimeExports.jsx(YAxis, { allowDecimals: false, tick: { fontSize: 11 } }), jsxRuntimeExports.jsx(Tooltip, { contentStyle: {
+    return (jsxRuntimeExports.jsxs("div", { className: "space-y-6", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx("h1", { className: "text-xl sm:text-2xl font-bold tracking-tight", children: t("audit.title") }), jsxRuntimeExports.jsx("p", { className: "text-sm text-muted-foreground", children: t("audit.subtitle") })] }), jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", className: "w-fit", onClick: () => load(offset), disabled: loading, children: [jsxRuntimeExports.jsx(RefreshCw, { className: `h-3.5 w-3.5 ${loading ? "animate-spin" : ""}` }), " ", t("common.refresh")] })] }), jsxRuntimeExports.jsxs("div", { className: "grid gap-6 lg:grid-cols-12", children: [jsxRuntimeExports.jsxs(Card, { className: "lg:col-span-8", children: [jsxRuntimeExports.jsx(CardHeader, { children: jsxRuntimeExports.jsx(CardTitle, { className: "text-base", children: t("audit.dailyVolumeTitle") }) }), jsxRuntimeExports.jsx(CardContent, { className: "h-56", children: summary && summary.daily.length > 0 ? (jsxRuntimeExports.jsx(ResponsiveContainer, { width: "100%", height: "100%", children: jsxRuntimeExports.jsxs(BarChart, { data: summary.daily, children: [jsxRuntimeExports.jsx(CartesianGrid, { strokeDasharray: "3 3", className: "stroke-border" }), jsxRuntimeExports.jsx(XAxis, { dataKey: "date", tick: { fontSize: 11 } }), jsxRuntimeExports.jsx(YAxis, { allowDecimals: false, tick: { fontSize: 11 } }), jsxRuntimeExports.jsx(Tooltip, { contentStyle: {
                                                     backgroundColor: "hsl(var(--card))",
                                                     borderColor: "hsl(var(--border))",
                                                     borderRadius: "8px",
                                                 } }), jsxRuntimeExports.jsx(Bar, { dataKey: "count", fill: "hsl(var(--primary))", radius: [4, 4, 0, 0] })] }) })) : (jsxRuntimeExports.jsx("div", { className: "flex h-full items-center justify-center text-sm text-muted-foreground", children: t("audit.noActivityData") })) })] }), jsxRuntimeExports.jsxs(Card, { className: "lg:col-span-4", children: [jsxRuntimeExports.jsxs(CardHeader, { children: [jsxRuntimeExports.jsx(CardTitle, { className: "text-base", children: t("audit.topEndpointsTitle") }), jsxRuntimeExports.jsx(CardDescription, { children: t("audit.last24hTotal", {
                                             count: formatNumber(summary?.last_24h ?? 0, language),
-                                        }) })] }), jsxRuntimeExports.jsx(CardContent, { className: "space-y-2", children: summary?.top_endpoints.length ? (summary.top_endpoints.map((ep) => (jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between text-xs border-b pb-1.5", children: [jsxRuntimeExports.jsx("span", { className: "font-mono truncate", children: ep.endpoint }), jsxRuntimeExports.jsx(Badge, { variant: "secondary", children: formatNumber(ep.count, language) })] }, ep.endpoint)))) : (jsxRuntimeExports.jsx("div", { className: "text-xs text-muted-foreground", children: t("audit.noRecords") })) })] })] }), jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsx(CardHeader, { children: jsxRuntimeExports.jsxs("form", { onSubmit: handleFilter, className: "flex flex-col gap-2 sm:flex-row sm:items-center", children: [jsxRuntimeExports.jsxs("div", { className: "relative flex-1", children: [jsxRuntimeExports.jsx(Search, { className: "absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" }), jsxRuntimeExports.jsx(Input, { placeholder: t("audit.endpointFilterPlaceholder"), value: endpointFilter, onChange: (e) => setEndpointFilter(e.target.value), className: "pl-8" })] }), jsxRuntimeExports.jsx(Input, { placeholder: t("audit.tokenFilterPlaceholder"), value: tokenFilter, onChange: (e) => setTokenFilter(e.target.value), className: "sm:w-52" }), jsxRuntimeExports.jsx(Button, { type: "submit", size: "sm", children: t("common.filter") })] }) }), jsxRuntimeExports.jsxs(CardContent, { className: "p-0", children: [jsxRuntimeExports.jsx("div", { className: "overflow-x-auto", children: jsxRuntimeExports.jsxs("table", { className: "w-full text-sm", children: [jsxRuntimeExports.jsx("thead", { children: jsxRuntimeExports.jsxs("tr", { className: "border-y bg-muted/40 text-left text-xs font-medium text-muted-foreground", children: [jsxRuntimeExports.jsx("th", { className: "p-3", children: t("audit.colTime") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("audit.colToken") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("audit.colEndpoint") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("audit.colParams") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("audit.colResults") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("audit.colStatus") })] }) }), jsxRuntimeExports.jsx("tbody", { className: "divide-y", children: entries.length === 0 ? (jsxRuntimeExports.jsx("tr", { children: jsxRuntimeExports.jsxs("td", { colSpan: 6, className: "p-8 text-center text-muted-foreground", children: [jsxRuntimeExports.jsx(Activity, { className: "h-6 w-6 mx-auto mb-2 opacity-40" }), t("audit.emptyEntries")] }) })) : (entries.map((entry) => (jsxRuntimeExports.jsxs("tr", { className: "text-xs", children: [jsxRuntimeExports.jsx("td", { className: "p-3 whitespace-nowrap text-muted-foreground", children: formatUnixDate(entry.ts, language) }), jsxRuntimeExports.jsx("td", { className: "p-3", children: jsxRuntimeExports.jsx(Badge, { variant: "outline", children: entry.token }) }), jsxRuntimeExports.jsx("td", { className: "p-3 font-mono font-medium", children: entry.endpoint }), jsxRuntimeExports.jsx("td", { className: "p-3 font-mono text-muted-foreground max-w-[280px] truncate", children: entry.params || "—" }), jsxRuntimeExports.jsx("td", { className: "p-3", children: entry.n_results }), jsxRuntimeExports.jsx("td", { className: "p-3", children: jsxRuntimeExports.jsx(Badge, { variant: entry.status >= 200 && entry.status < 300
+                                        }) })] }), jsxRuntimeExports.jsx(CardContent, { className: "space-y-2", children: summary?.top_endpoints.length ? (summary.top_endpoints.map((ep) => (jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-2 text-xs border-b pb-1.5 min-w-0", children: [jsxRuntimeExports.jsx("span", { className: "font-mono truncate", children: ep.endpoint }), jsxRuntimeExports.jsx(Badge, { variant: "secondary", className: "shrink-0", children: formatNumber(ep.count, language) })] }, ep.endpoint)))) : (jsxRuntimeExports.jsx("div", { className: "text-xs text-muted-foreground", children: t("audit.noRecords") })) })] })] }), jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsx(CardHeader, { children: jsxRuntimeExports.jsxs("form", { onSubmit: handleFilter, className: "flex flex-col gap-2 sm:flex-row sm:items-center", children: [jsxRuntimeExports.jsxs("div", { className: "relative flex-1", children: [jsxRuntimeExports.jsx(Search, { className: "absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" }), jsxRuntimeExports.jsx(Input, { placeholder: t("audit.endpointFilterPlaceholder"), value: endpointFilter, onChange: (e) => setEndpointFilter(e.target.value), className: "pl-8" })] }), jsxRuntimeExports.jsx(Input, { placeholder: t("audit.tokenFilterPlaceholder"), value: tokenFilter, onChange: (e) => setTokenFilter(e.target.value), className: "sm:w-52" }), jsxRuntimeExports.jsx(Button, { type: "submit", size: "sm", className: "w-full sm:w-auto", children: t("common.filter") })] }) }), jsxRuntimeExports.jsxs(CardContent, { className: "p-0", children: [jsxRuntimeExports.jsx("div", { className: "md:hidden divide-y border-t", children: entries.length === 0 ? (jsxRuntimeExports.jsxs("div", { className: "p-8 text-center text-sm text-muted-foreground", children: [jsxRuntimeExports.jsx(Activity, { className: "h-6 w-6 mx-auto mb-2 opacity-40" }), t("audit.emptyEntries")] })) : (entries.map((entry) => (jsxRuntimeExports.jsxs("div", { className: "p-3.5 space-y-2 text-xs", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-start justify-between gap-2", children: [jsxRuntimeExports.jsx("span", { className: "font-mono font-medium break-all", children: entry.endpoint }), jsxRuntimeExports.jsx(Badge, { className: "shrink-0", variant: entry.status >= 200 && entry.status < 300
+                                                        ? "success"
+                                                        : entry.status >= 400
+                                                            ? "destructive"
+                                                            : "secondary", children: entry.status })] }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground", children: [jsxRuntimeExports.jsx(Badge, { variant: "outline", children: entry.token }), jsxRuntimeExports.jsx("span", { children: formatUnixDate(entry.ts, language) }), jsxRuntimeExports.jsxs("span", { children: ["\u00B7 ", entry.n_results, " ", t("audit.colResults").toLowerCase()] })] }), entry.params && (jsxRuntimeExports.jsx("div", { className: "font-mono text-[11px] text-muted-foreground break-all rounded bg-muted/40 px-2 py-1", children: entry.params }))] }, entry.id)))) }), jsxRuntimeExports.jsx("div", { className: "hidden md:block overflow-x-auto", children: jsxRuntimeExports.jsxs("table", { className: "w-full text-sm", children: [jsxRuntimeExports.jsx("thead", { children: jsxRuntimeExports.jsxs("tr", { className: "border-y bg-muted/40 text-left text-xs font-medium text-muted-foreground", children: [jsxRuntimeExports.jsx("th", { className: "p-3", children: t("audit.colTime") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("audit.colToken") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("audit.colEndpoint") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("audit.colParams") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("audit.colResults") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("audit.colStatus") })] }) }), jsxRuntimeExports.jsx("tbody", { className: "divide-y", children: entries.length === 0 ? (jsxRuntimeExports.jsx("tr", { children: jsxRuntimeExports.jsxs("td", { colSpan: 6, className: "p-8 text-center text-muted-foreground", children: [jsxRuntimeExports.jsx(Activity, { className: "h-6 w-6 mx-auto mb-2 opacity-40" }), t("audit.emptyEntries")] }) })) : (entries.map((entry) => (jsxRuntimeExports.jsxs("tr", { className: "text-xs", children: [jsxRuntimeExports.jsx("td", { className: "p-3 whitespace-nowrap text-muted-foreground", children: formatUnixDate(entry.ts, language) }), jsxRuntimeExports.jsx("td", { className: "p-3", children: jsxRuntimeExports.jsx(Badge, { variant: "outline", children: entry.token }) }), jsxRuntimeExports.jsx("td", { className: "p-3 font-mono font-medium", children: entry.endpoint }), jsxRuntimeExports.jsx("td", { className: "p-3 font-mono text-muted-foreground max-w-[280px] truncate", children: entry.params || "—" }), jsxRuntimeExports.jsx("td", { className: "p-3", children: entry.n_results }), jsxRuntimeExports.jsx("td", { className: "p-3", children: jsxRuntimeExports.jsx(Badge, { variant: entry.status >= 200 && entry.status < 300
                                                                 ? "success"
                                                                 : entry.status >= 400
                                                                     ? "destructive"
-                                                                    : "secondary", children: entry.status }) })] }, entry.id)))) })] }) }), total > limit && (jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between border-t px-4 py-3 text-xs text-muted-foreground", children: [jsxRuntimeExports.jsx("span", { children: t("audit.showingRange", {
+                                                                    : "secondary", children: entry.status }) })] }, entry.id)))) })] }) }), total > limit && (jsxRuntimeExports.jsxs("div", { className: "flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-t px-4 py-3 text-xs text-muted-foreground", children: [jsxRuntimeExports.jsx("span", { children: t("audit.showingRange", {
                                             start: offset + 1,
                                             end: Math.min(offset + limit, total),
                                             total: formatNumber(total, language),
@@ -65474,10 +65682,10 @@ const Dialog = Dialog$1;
 const DialogPortal = DialogPortal$1;
 const DialogOverlay = reactExports.forwardRef(({ className, ...props }, ref) => (jsxRuntimeExports.jsx(DialogOverlay$1, { ref: ref, className: cn("fixed inset-0 z-50 bg-black/70 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out", className), ...props })));
 DialogOverlay.displayName = DialogOverlay$1.displayName;
-const DialogContent = reactExports.forwardRef(({ className, children, ...props }, ref) => (jsxRuntimeExports.jsxs(DialogPortal, { children: [jsxRuntimeExports.jsx(DialogOverlay, {}), jsxRuntimeExports.jsxs(DialogContent$1, { ref: ref, className: cn("fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg duration-200 sm:rounded-lg", className), ...props, children: [children, jsxRuntimeExports.jsxs(DialogClose, { className: "absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2", children: [jsxRuntimeExports.jsx(X, { className: "h-4 w-4" }), jsxRuntimeExports.jsx("span", { className: "sr-only", children: "Close" })] })] })] })));
+const DialogContent = reactExports.forwardRef(({ className, children, ...props }, ref) => (jsxRuntimeExports.jsxs(DialogPortal, { children: [jsxRuntimeExports.jsx(DialogOverlay, {}), jsxRuntimeExports.jsxs(DialogContent$1, { ref: ref, className: cn("fixed left-[50%] top-[50%] z-50 grid w-[calc(100vw-1.5rem)] max-w-lg max-h-[90svh] overflow-y-auto translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background p-4 shadow-lg duration-200 sm:p-6", className), ...props, children: [children, jsxRuntimeExports.jsxs(DialogClose, { className: "absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2", children: [jsxRuntimeExports.jsx(X, { className: "h-4 w-4" }), jsxRuntimeExports.jsx("span", { className: "sr-only", children: "Close" })] })] })] })));
 DialogContent.displayName = DialogContent$1.displayName;
 const DialogHeader = ({ className, ...props }) => (jsxRuntimeExports.jsx("div", { className: cn("flex flex-col space-y-1.5 text-center sm:text-left", className), ...props }));
-const DialogFooter = ({ className, ...props }) => (jsxRuntimeExports.jsx("div", { className: cn("flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2", className), ...props }));
+const DialogFooter = ({ className, ...props }) => (jsxRuntimeExports.jsx("div", { className: cn("flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-0 sm:space-x-2", className), ...props }));
 const DialogTitle = reactExports.forwardRef(({ className, ...props }, ref) => (jsxRuntimeExports.jsx(DialogTitle$1, { ref: ref, className: cn("text-lg font-semibold leading-none tracking-tight", className), ...props })));
 DialogTitle.displayName = DialogTitle$1.displayName;
 const DialogDescription = reactExports.forwardRef(({ className, ...props }, ref) => (jsxRuntimeExports.jsx(DialogDescription$1, { ref: ref, className: cn("text-sm text-muted-foreground", className), ...props })));
@@ -67861,6 +68069,7 @@ function ChatsPage({ waStatus }) {
     const [chats, setChats] = reactExports.useState([]);
     const [chatFilter, setChatFilter] = reactExports.useState("");
     const [selectedChat, setSelectedChat] = reactExports.useState(searchParams.get("chat") || "");
+    const [mobileShowChat, setMobileShowChat] = reactExports.useState(() => Boolean(searchParams.get("chat")));
     const [msgType, setMsgType] = reactExports.useState("all");
     const [aiView, setAiView] = reactExports.useState(true);
     const [messages, setMessages] = reactExports.useState([]);
@@ -67871,11 +68080,9 @@ function ChatsPage({ waStatus }) {
         type: "bottom",
         prevHeight: 0,
     });
-    // Stats dialog
     const [statsOpen, setStatsOpen] = reactExports.useState(false);
     const [chatStats, setChatStats] = reactExports.useState(null);
     const [loadingStats, setLoadingStats] = reactExports.useState(false);
-    // Global search
     const [searchQuery, setSearchQuery] = reactExports.useState("");
     const [searchChat, setSearchChat] = reactExports.useState("all");
     const [searchType, setSearchType] = reactExports.useState("all");
@@ -67953,6 +68160,7 @@ function ChatsPage({ waStatus }) {
     const handleSelectChat = (labelOrJID) => {
         setSelectedChat(labelOrJID);
         setSearchParams({ chat: labelOrJID });
+        setMobileShowChat(true);
     };
     const handleOpenStats = async () => {
         if (!selectedChat)
@@ -68031,25 +68239,27 @@ function ChatsPage({ waStatus }) {
     const gapCount = chats.filter((c) => c.has_recent_gap).length;
     const syncableCount = chats.filter((c) => Boolean(c.anchor_msg_id) || c.message_count > 0).length;
     const viewModeLabel = aiView ? t("chats.redactedLabel") : t("chats.rawLabel");
-    return (jsxRuntimeExports.jsxs("div", { className: "space-y-4", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx("h1", { className: "text-2xl font-bold tracking-tight", children: t("chats.title") }), jsxRuntimeExports.jsx("p", { className: "text-sm text-muted-foreground", children: t("chats.subtitle") })] }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2 rounded-lg border px-3 py-1.5 bg-card", children: [aiView ? (jsxRuntimeExports.jsx(ShieldCheck, { className: "h-4 w-4 text-primary" })) : (jsxRuntimeExports.jsx(Eye, { className: "h-4 w-4 text-amber-500" })), jsxRuntimeExports.jsx("span", { className: "text-xs font-medium", children: aiView ? t("chats.aiViewRedacted") : t("chats.rawView") }), jsxRuntimeExports.jsx(Switch, { checked: aiView, onCheckedChange: setAiView })] }), gapCount > 0 && (jsxRuntimeExports.jsxs(Button, { size: "sm", onClick: () => handleSyncAll(true), disabled: syncingAll || waStatus.state !== "connected", children: [jsxRuntimeExports.jsx(History, { className: "h-3.5 w-3.5" }), t("chats.syncAllRecent", { count: gapCount })] })), jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", onClick: () => handleSyncAll(false), disabled: syncingAll || waStatus.state !== "connected" || syncableCount === 0, children: [jsxRuntimeExports.jsx(History, { className: "h-3.5 w-3.5" }), t("chats.syncAll")] }), jsxRuntimeExports.jsxs(DropdownMenu, { children: [jsxRuntimeExports.jsx(DropdownMenuTrigger, { asChild: true, children: jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", children: [jsxRuntimeExports.jsx(Download, { className: "h-3.5 w-3.5" }), " ", t("chats.exportAll")] }) }), jsxRuntimeExports.jsxs(DropdownMenuContent, { align: "end", children: [jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs("a", { href: api.exportUrl("*", "json", aiView), download: true, children: ["JSON (", viewModeLabel, ")"] }) }), jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs("a", { href: api.exportUrl("*", "md", aiView), download: true, children: ["Markdown (", viewModeLabel, ")"] }) }), jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs("a", { href: api.exportUrl("*", "csv", aiView), download: true, children: ["CSV (", viewModeLabel, ")"] }) }), jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs("a", { href: api.exportUrl("*", "txt", aiView), download: true, children: ["TXT (", viewModeLabel, ")"] }) })] })] })] })] }), jsxRuntimeExports.jsxs(Tabs, { value: tab, onValueChange: (v) => setTab(v), children: [jsxRuntimeExports.jsxs(TabsList, { children: [jsxRuntimeExports.jsx(TabsTrigger, { value: "viewer", children: t("chats.tabViewer") }), jsxRuntimeExports.jsx(TabsTrigger, { value: "search", children: t("chats.tabSearch") })] }), jsxRuntimeExports.jsx(TabsContent, { value: "viewer", className: "mt-4", children: jsxRuntimeExports.jsxs("div", { className: "grid gap-4 lg:grid-cols-12 h-[calc(100vh-15rem)] min-h-[540px]", children: [jsxRuntimeExports.jsxs(Card, { className: "lg:col-span-4 flex flex-col overflow-hidden", children: [jsxRuntimeExports.jsx("div", { className: "p-3 border-b", children: jsxRuntimeExports.jsxs("div", { className: "relative", children: [jsxRuntimeExports.jsx(Search, { className: "absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" }), jsxRuntimeExports.jsx(Input, { placeholder: t("chats.filterWhitelistedPlaceholder"), value: chatFilter, onChange: (e) => setChatFilter(e.target.value), className: "pl-8 h-9" })] }) }), jsxRuntimeExports.jsx(ScrollArea, { className: "flex-1", children: jsxRuntimeExports.jsx("div", { className: "divide-y", children: visibleChats.length === 0 ? (jsxRuntimeExports.jsx("div", { className: "p-6 text-center text-xs text-muted-foreground", children: t("chats.noWhitelistedChats") })) : (visibleChats.map((c) => {
+    return (jsxRuntimeExports.jsxs("div", { className: "space-y-4", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx("h1", { className: "text-xl sm:text-2xl font-bold tracking-tight", children: t("chats.title") }), jsxRuntimeExports.jsx("p", { className: "text-sm text-muted-foreground", children: t("chats.subtitle") })] }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2 rounded-lg border px-3 py-1.5 bg-card", children: [aiView ? (jsxRuntimeExports.jsx(ShieldCheck, { className: "h-4 w-4 text-primary" })) : (jsxRuntimeExports.jsx(Eye, { className: "h-4 w-4 text-amber-500" })), jsxRuntimeExports.jsx("span", { className: "text-xs font-medium", children: aiView ? t("chats.aiViewRedacted") : t("chats.rawView") }), jsxRuntimeExports.jsx(Switch, { checked: aiView, onCheckedChange: setAiView })] }), gapCount > 0 && (jsxRuntimeExports.jsxs(Button, { size: "sm", onClick: () => handleSyncAll(true), disabled: syncingAll || waStatus.state !== "connected", children: [jsxRuntimeExports.jsx(History, { className: "h-3.5 w-3.5" }), t("chats.syncAllRecent", { count: gapCount })] })), jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", onClick: () => handleSyncAll(false), disabled: syncingAll || waStatus.state !== "connected" || syncableCount === 0, children: [jsxRuntimeExports.jsx(History, { className: "h-3.5 w-3.5" }), t("chats.syncAll")] }), jsxRuntimeExports.jsxs(DropdownMenu, { children: [jsxRuntimeExports.jsx(DropdownMenuTrigger, { asChild: true, children: jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", children: [jsxRuntimeExports.jsx(Download, { className: "h-3.5 w-3.5" }), " ", t("chats.exportAll")] }) }), jsxRuntimeExports.jsxs(DropdownMenuContent, { align: "end", children: [jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs("a", { href: api.exportUrl("*", "json", aiView), download: true, children: ["JSON (", viewModeLabel, ")"] }) }), jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs("a", { href: api.exportUrl("*", "md", aiView), download: true, children: ["Markdown (", viewModeLabel, ")"] }) }), jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs("a", { href: api.exportUrl("*", "csv", aiView), download: true, children: ["CSV (", viewModeLabel, ")"] }) }), jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs("a", { href: api.exportUrl("*", "txt", aiView), download: true, children: ["TXT (", viewModeLabel, ")"] }) })] })] })] })] }), jsxRuntimeExports.jsxs(Tabs, { value: tab, onValueChange: (v) => setTab(v), children: [jsxRuntimeExports.jsxs(TabsList, { className: "grid grid-cols-2 w-full sm:inline-flex sm:w-auto", children: [jsxRuntimeExports.jsx(TabsTrigger, { value: "viewer", children: t("chats.tabViewer") }), jsxRuntimeExports.jsx(TabsTrigger, { value: "search", children: t("chats.tabSearch") })] }), jsxRuntimeExports.jsx(TabsContent, { value: "viewer", className: "mt-4", children: jsxRuntimeExports.jsxs("div", { className: "grid gap-4 lg:grid-cols-12 lg:h-[calc(100svh-14.5rem)] lg:min-h-[540px]", children: [jsxRuntimeExports.jsxs(Card, { className: cn("lg:col-span-4 flex flex-col overflow-hidden h-[calc(100svh-16rem)] min-h-[420px] lg:h-full", mobileShowChat ? "hidden lg:flex" : "flex"), children: [jsxRuntimeExports.jsx("div", { className: "p-3 border-b", children: jsxRuntimeExports.jsxs("div", { className: "relative", children: [jsxRuntimeExports.jsx(Search, { className: "absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" }), jsxRuntimeExports.jsx(Input, { placeholder: t("chats.filterWhitelistedPlaceholder"), value: chatFilter, onChange: (e) => setChatFilter(e.target.value), className: "pl-8 h-9" })] }) }), jsxRuntimeExports.jsx(ScrollArea, { className: "flex-1", children: jsxRuntimeExports.jsx("div", { className: "divide-y", children: visibleChats.length === 0 ? (jsxRuntimeExports.jsx("div", { className: "p-6 text-center text-xs text-muted-foreground", children: t("chats.noWhitelistedChats") })) : (visibleChats.map((c) => {
                                                     const label = c.label || c.name || c.jid;
                                                     const active = selectedChat === label || selectedChat === c.jid;
                                                     return (jsxRuntimeExports.jsxs("button", { onClick: () => handleSelectChat(label), className: cn("w-full text-left px-4 py-3 transition-colors hover:bg-muted/50", active && "bg-primary/10 border-l-2 border-l-primary"), children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-2", children: [jsxRuntimeExports.jsx("span", { className: "font-medium text-sm truncate", children: label }), jsxRuntimeExports.jsx("span", { className: "text-[11px] text-muted-foreground shrink-0", children: formatRelativeTime(c.newest_message_at || c.last_message_at, language) })] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between mt-1 text-xs text-muted-foreground", children: [jsxRuntimeExports.jsx("span", { children: c.is_group ? t("chats.groupBadge") : t("chats.dmBadge") }), jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5", children: [c.has_recent_gap && (jsxRuntimeExports.jsx(Badge, { variant: "warning", className: "text-[10px] px-1.5 py-0", children: t("chats.notLatestBadge") })), jsxRuntimeExports.jsx("span", { children: t("chats.messagesCount", {
                                                                                     count: formatNumber(c.message_count, language),
                                                                                 }) })] })] })] }, c.jid));
-                                                })) }) })] }), jsxRuntimeExports.jsx(Card, { className: "lg:col-span-8 flex flex-col overflow-hidden", children: selectedChat ? (jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsxs("div", { className: "font-semibold flex items-center gap-2", children: [currentChatEntry?.is_group && jsxRuntimeExports.jsx(Users, { className: "h-4 w-4 text-muted-foreground" }), selectedChat] }), jsxRuntimeExports.jsx("div", { className: "text-xs text-muted-foreground font-mono", children: currentChatEntry?.jid })] }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2", children: [jsxRuntimeExports.jsxs(Select, { value: msgType, onValueChange: setMsgType, children: [jsxRuntimeExports.jsx(SelectTrigger, { className: "h-8 w-[125px] text-xs", children: jsxRuntimeExports.jsx(SelectValue, {}) }), jsxRuntimeExports.jsxs(SelectContent, { children: [jsxRuntimeExports.jsx(SelectItem, { value: "all", children: t("chats.typeAll") }), jsxRuntimeExports.jsx(SelectItem, { value: "text", children: t("chats.typeText") }), jsxRuntimeExports.jsx(SelectItem, { value: "image", children: t("chats.typeImage") }), jsxRuntimeExports.jsx(SelectItem, { value: "video", children: t("chats.typeVideo") }), jsxRuntimeExports.jsx(SelectItem, { value: "document", children: t("chats.typeDocument") }), jsxRuntimeExports.jsx(SelectItem, { value: "audio", children: t("chats.typeAudio") }), jsxRuntimeExports.jsx(SelectItem, { value: "link", children: t("chats.typeLink") })] })] }), jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", className: "h-8 text-xs", onClick: handleOpenStats, children: [jsxRuntimeExports.jsx(ChartColumn, { className: "h-3.5 w-3.5" }), " ", t("chats.statsBtn")] }), jsxRuntimeExports.jsxs(Button, { variant: currentChatEntry?.has_recent_gap ? "default" : "outline", size: "sm", className: "h-8 text-xs", disabled: waStatus.state !== "connected", onClick: handleSyncOlder, children: [jsxRuntimeExports.jsx(History, { className: "h-3.5 w-3.5" }), currentChatEntry?.has_recent_gap
+                                                })) }) })] }), jsxRuntimeExports.jsx(Card, { className: cn("lg:col-span-8 flex flex-col overflow-hidden h-[calc(100svh-13.5rem)] min-h-[440px] lg:h-full", mobileShowChat ? "flex" : "hidden lg:flex"), children: selectedChat ? (jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2 border-b px-3 sm:px-4 py-3", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2 min-w-0 flex-1", children: [jsxRuntimeExports.jsxs(Button, { variant: "ghost", size: "sm", className: "lg:hidden -ml-2 h-8 px-2 shrink-0", onClick: () => setMobileShowChat(false), children: [jsxRuntimeExports.jsx(ArrowLeft, { className: "h-4 w-4" }), jsxRuntimeExports.jsx("span", { children: t("chats.backToList") })] }), jsxRuntimeExports.jsxs("div", { className: "min-w-0 flex-1", children: [jsxRuntimeExports.jsxs("div", { className: "font-semibold flex items-center gap-2 truncate", children: [currentChatEntry?.is_group && jsxRuntimeExports.jsx(Users, { className: "h-4 w-4 text-muted-foreground shrink-0" }), jsxRuntimeExports.jsx("span", { className: "truncate", children: selectedChat })] }), jsxRuntimeExports.jsx("div", { className: "text-xs text-muted-foreground font-mono truncate", children: currentChatEntry?.jid })] })] }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-1.5 sm:gap-2", children: [jsxRuntimeExports.jsxs(Select, { value: msgType, onValueChange: setMsgType, children: [jsxRuntimeExports.jsx(SelectTrigger, { className: "h-8 w-[125px] text-xs", children: jsxRuntimeExports.jsx(SelectValue, {}) }), jsxRuntimeExports.jsxs(SelectContent, { children: [jsxRuntimeExports.jsx(SelectItem, { value: "all", children: t("chats.typeAll") }), jsxRuntimeExports.jsx(SelectItem, { value: "text", children: t("chats.typeText") }), jsxRuntimeExports.jsx(SelectItem, { value: "image", children: t("chats.typeImage") }), jsxRuntimeExports.jsx(SelectItem, { value: "video", children: t("chats.typeVideo") }), jsxRuntimeExports.jsx(SelectItem, { value: "document", children: t("chats.typeDocument") }), jsxRuntimeExports.jsx(SelectItem, { value: "audio", children: t("chats.typeAudio") }), jsxRuntimeExports.jsx(SelectItem, { value: "link", children: t("chats.typeLink") })] })] }), jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", className: "h-8 text-xs", onClick: handleOpenStats, children: [jsxRuntimeExports.jsx(ChartColumn, { className: "h-3.5 w-3.5" }), " ", t("chats.statsBtn")] }), jsxRuntimeExports.jsxs(Button, { variant: currentChatEntry?.has_recent_gap ? "default" : "outline", size: "sm", className: "h-8 text-xs", disabled: waStatus.state !== "connected", onClick: handleSyncOlder, children: [jsxRuntimeExports.jsx(History, { className: "h-3.5 w-3.5" }), currentChatEntry?.has_recent_gap
                                                                         ? t("chats.syncRecent")
                                                                         : t("chats.syncOlder")] }), jsxRuntimeExports.jsxs(DropdownMenu, { children: [jsxRuntimeExports.jsx(DropdownMenuTrigger, { asChild: true, children: jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", className: "h-8 text-xs", children: [jsxRuntimeExports.jsx(Download, { className: "h-3.5 w-3.5" }), " ", t("chats.export")] }) }), jsxRuntimeExports.jsxs(DropdownMenuContent, { align: "end", children: [jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs("a", { href: api.exportUrl(selectedChat, "json", aiView), download: true, children: ["JSON (", viewModeLabel, ")"] }) }), jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs("a", { href: api.exportUrl(selectedChat, "md", aiView), download: true, children: ["Markdown (", viewModeLabel, ")"] }) }), jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs("a", { href: api.exportUrl(selectedChat, "csv", aiView), download: true, children: ["CSV (", viewModeLabel, ")"] }) }), jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs("a", { href: api.exportUrl(selectedChat, "txt", aiView), download: true, children: ["TXT (", viewModeLabel, ")"] }) })] })] })] })] }), currentChatEntry?.has_recent_gap && (jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2 border-b bg-amber-500/10 px-4 py-2 text-xs", children: [jsxRuntimeExports.jsxs("span", { className: "text-amber-800 dark:text-amber-300", children: [t("chats.gapBannerBefore"), jsxRuntimeExports.jsx("strong", { children: formatRelativeTime(currentChatEntry.last_message_at || currentChatEntry.anchor_ts, language) }), t("chats.gapBannerMid"), jsxRuntimeExports.jsx("strong", { children: t("chats.gapBannerStrong") }), t("chats.gapBannerAfter")] }), jsxRuntimeExports.jsxs(Button, { size: "sm", className: "h-7 text-xs", disabled: waStatus.state !== "connected", onClick: handleSyncOlder, children: [jsxRuntimeExports.jsx(History, { className: "h-3.5 w-3.5" }), " ", t("chats.syncRecent")] })] })), jsxRuntimeExports.jsx(ScrollArea, { ref: scrollAreaRef, className: "flex-1 p-4", children: jsxRuntimeExports.jsxs("div", { className: "space-y-3", children: [hasMoreOlder && messages.length > 0 && (jsxRuntimeExports.jsx("div", { className: "text-center pb-2", children: jsxRuntimeExports.jsx(Button, { variant: "outline", size: "sm", disabled: loadingMsgs, onClick: () => loadMessages(selectedChat, msgType, messages[0].ts), children: t("chats.loadOlderMessages") }) })), loadingMsgs && messages.length === 0 ? (jsxRuntimeExports.jsx("div", { className: "py-12 text-center text-sm text-muted-foreground", children: t("chats.loadingMessages") })) : messages.length === 0 ? (jsxRuntimeExports.jsx("div", { className: "py-12 text-center text-sm text-muted-foreground", children: t("chats.noMatchingMessages") })) : (messages.map((m) => {
                                                             const displayText = aiView ? m.redacted_text : m.text;
-                                                            return (jsxRuntimeExports.jsxs("div", { className: cn("flex flex-col max-w-[85%] rounded-xl border px-3.5 py-2.5 text-sm space-y-1", m.from_me
+                                                            return (jsxRuntimeExports.jsxs("div", { className: cn("flex flex-col max-w-[92%] sm:max-w-[85%] rounded-xl border px-3 py-2 sm:px-3.5 sm:py-2.5 text-sm space-y-1", m.from_me
                                                                     ? "ml-auto bg-primary/10 border-primary/25"
-                                                                    : "mr-auto bg-card"), children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-3 text-xs", children: [jsxRuntimeExports.jsx("span", { className: "font-semibold text-primary", children: m.from_me ? t("chats.meSender") : m.sender }), jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5 text-muted-foreground", children: [m.is_redacted && (jsxRuntimeExports.jsxs(Badge, { variant: "warning", className: "text-[10px] py-0 px-1.5 gap-1", children: [jsxRuntimeExports.jsx(ShieldAlert, { className: "h-2.5 w-2.5" }), aiView
+                                                                    : "mr-auto bg-card"), children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs", children: [jsxRuntimeExports.jsx("span", { className: "font-semibold text-primary", children: m.from_me ? t("chats.meSender") : m.sender }), jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5 text-muted-foreground", children: [m.is_redacted && (jsxRuntimeExports.jsxs(Badge, { variant: "warning", className: "text-[10px] py-0 px-1.5 gap-1", children: [jsxRuntimeExports.jsx(ShieldAlert, { className: "h-2.5 w-2.5" }), aiView
                                                                                                 ? t("chats.redactedForAi")
-                                                                                                : t("chats.containsRedactedData")] })), jsxRuntimeExports.jsx("span", { children: formatUnixDate(m.ts, language) })] })] }), m.type !== "text" && (jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2 text-xs text-muted-foreground pt-0.5", children: [m.type === "image" ? (jsxRuntimeExports.jsx(Image, { className: "h-3.5 w-3.5" })) : (jsxRuntimeExports.jsx(FileText, { className: "h-3.5 w-3.5" })), jsxRuntimeExports.jsx("span", { className: "uppercase font-medium", children: m.type }), m.media_filename && jsxRuntimeExports.jsxs("span", { children: ["\u00B7 ", m.media_filename] }), m.media_size ? jsxRuntimeExports.jsxs("span", { children: ["(", formatBytes(m.media_size), ")"] }) : null, m.has_media && (jsxRuntimeExports.jsxs("a", { href: `/api/admin/media/${encodeURIComponent(m.chat_jid)}/${encodeURIComponent(m.id)}`, target: "_blank", rel: "noreferrer", className: "text-primary hover:underline inline-flex items-center gap-0.5", children: [t("chats.openMedia"), " ", jsxRuntimeExports.jsx(ExternalLink, { className: "h-3 w-3" })] }))] })), m.has_media && m.type === "image" && (jsxRuntimeExports.jsx("img", { src: `/api/admin/media/${encodeURIComponent(m.chat_jid)}/${encodeURIComponent(m.id)}`, alt: m.media_filename || "image", className: "max-h-60 rounded-md border object-contain bg-black/5 mt-1", loading: "lazy" })), displayText && (jsxRuntimeExports.jsx("div", { className: "whitespace-pre-wrap break-words leading-relaxed", children: displayText })), m.urls && m.urls.length > 0 && (jsxRuntimeExports.jsx("div", { className: "flex flex-wrap gap-1.5 pt-1", children: m.urls.map((u) => (jsxRuntimeExports.jsxs("a", { href: u, target: "_blank", rel: "noreferrer", className: "inline-flex items-center gap-1 rounded bg-secondary px-2 py-0.5 text-[11px] text-primary hover:underline max-w-full truncate", children: [jsxRuntimeExports.jsx(Link2, { className: "h-3 w-3 shrink-0" }), jsxRuntimeExports.jsx("span", { className: "truncate", children: u })] }, u))) }))] }, m.id));
-                                                        }))] }) })] })) : (jsxRuntimeExports.jsx("div", { className: "flex flex-1 items-center justify-center text-sm text-muted-foreground", children: t("chats.selectChatPrompt") })) })] }) }), jsxRuntimeExports.jsxs(TabsContent, { value: "search", className: "mt-4 space-y-4", children: [jsxRuntimeExports.jsx(Card, { children: jsxRuntimeExports.jsx(CardContent, { className: "pt-5", children: jsxRuntimeExports.jsxs("form", { onSubmit: handleGlobalSearch, className: "flex flex-col gap-3 sm:flex-row", children: [jsxRuntimeExports.jsxs("div", { className: "relative flex-1", children: [jsxRuntimeExports.jsx(Search, { className: "absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" }), jsxRuntimeExports.jsx(Input, { placeholder: t("chats.searchPlaceholder"), value: searchQuery, onChange: (e) => setSearchQuery(e.target.value), className: "pl-8" })] }), jsxRuntimeExports.jsxs(Select, { value: searchChat, onValueChange: setSearchChat, children: [jsxRuntimeExports.jsx(SelectTrigger, { className: "w-full sm:w-48", children: jsxRuntimeExports.jsx(SelectValue, { placeholder: t("chats.allChatsOption") }) }), jsxRuntimeExports.jsxs(SelectContent, { children: [jsxRuntimeExports.jsx(SelectItem, { value: "all", children: t("chats.allChatsOption") }), chats.map((c) => (jsxRuntimeExports.jsx(SelectItem, { value: c.label || c.jid, children: c.label || c.name }, c.jid)))] })] }), jsxRuntimeExports.jsxs(Select, { value: searchType, onValueChange: setSearchType, children: [jsxRuntimeExports.jsx(SelectTrigger, { className: "w-full sm:w-36", children: jsxRuntimeExports.jsx(SelectValue, {}) }), jsxRuntimeExports.jsxs(SelectContent, { children: [jsxRuntimeExports.jsx(SelectItem, { value: "all", children: t("chats.typeAll") }), jsxRuntimeExports.jsx(SelectItem, { value: "text", children: t("chats.typeText") }), jsxRuntimeExports.jsx(SelectItem, { value: "document", children: t("chats.typeDocument") }), jsxRuntimeExports.jsx(SelectItem, { value: "image", children: t("chats.typeImage") }), jsxRuntimeExports.jsx(SelectItem, { value: "link", children: t("chats.typeLink") })] })] }), jsxRuntimeExports.jsx(Button, { type: "submit", disabled: searching, children: searching ? t("chats.searching") : t("chats.searchBtn") })] }) }) }), jsxRuntimeExports.jsx("div", { className: "space-y-2.5", children: searchResults.map((hit) => (jsxRuntimeExports.jsx(Card, { children: jsxRuntimeExports.jsxs(CardContent, { className: "p-4 space-y-1.5", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2 text-xs", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2", children: [jsxRuntimeExports.jsx(Badge, { variant: "outline", children: hit.chat }), jsxRuntimeExports.jsx("span", { className: "font-semibold", children: hit.from_me ? t("chats.meSender") : hit.sender }), hit.is_redacted && (jsxRuntimeExports.jsx(Badge, { variant: "warning", children: t("chats.redactedLabel") }))] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-3 text-muted-foreground", children: [jsxRuntimeExports.jsx("span", { children: formatUnixDate(hit.ts, language) }), jsxRuntimeExports.jsx(Button, { variant: "link", size: "sm", className: "h-auto p-0 text-xs", onClick: () => {
+                                                                                                : t("chats.containsRedactedData")] })), jsxRuntimeExports.jsx("span", { children: formatUnixDate(m.ts, language) })] })] }), m.type !== "text" && (jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground pt-0.5", children: [m.type === "image" ? (jsxRuntimeExports.jsx(Image, { className: "h-3.5 w-3.5 shrink-0" })) : (jsxRuntimeExports.jsx(FileText, { className: "h-3.5 w-3.5 shrink-0" })), jsxRuntimeExports.jsx("span", { className: "uppercase font-medium", children: m.type }), m.media_filename && jsxRuntimeExports.jsxs("span", { className: "break-all", children: ["\u00B7 ", m.media_filename] }), m.media_size ? jsxRuntimeExports.jsxs("span", { children: ["(", formatBytes(m.media_size), ")"] }) : null, m.has_media && (jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [m.media_storage && (jsxRuntimeExports.jsx(Badge, { variant: "outline", className: "text-[10px] px-1.5 py-0", children: m.media_storage === "crate"
+                                                                                            ? t("chats.storageCrate")
+                                                                                            : t("chats.storageLocal") })), jsxRuntimeExports.jsxs("a", { href: `/api/admin/media/${encodeURIComponent(m.chat_jid)}/${encodeURIComponent(m.id)}`, target: "_blank", rel: "noreferrer", className: "text-primary hover:underline inline-flex items-center gap-0.5", children: [t("chats.openMedia"), " ", jsxRuntimeExports.jsx(ExternalLink, { className: "h-3 w-3" })] })] }))] })), m.has_media && m.type === "image" && (jsxRuntimeExports.jsx("img", { src: `/api/admin/media/${encodeURIComponent(m.chat_jid)}/${encodeURIComponent(m.id)}`, alt: m.media_filename || "image", className: "max-h-60 rounded-md border object-contain bg-black/5 mt-1", loading: "lazy" })), m.has_media && m.type === "video" && (jsxRuntimeExports.jsx("video", { src: `/api/admin/media/${encodeURIComponent(m.chat_jid)}/${encodeURIComponent(m.id)}`, controls: true, preload: "metadata", className: "max-h-64 w-full rounded-md border bg-black mt-1" })), m.has_media && m.type === "audio" && (jsxRuntimeExports.jsx("audio", { src: `/api/admin/media/${encodeURIComponent(m.chat_jid)}/${encodeURIComponent(m.id)}`, controls: true, preload: "metadata", className: "w-full max-w-xs mt-1" })), displayText && (jsxRuntimeExports.jsx("div", { className: "whitespace-pre-wrap break-words leading-relaxed", children: displayText })), m.urls && m.urls.length > 0 && (jsxRuntimeExports.jsx("div", { className: "flex flex-wrap gap-1.5 pt-1", children: m.urls.map((u) => (jsxRuntimeExports.jsxs("a", { href: u, target: "_blank", rel: "noreferrer", className: "inline-flex items-center gap-1 rounded bg-secondary px-2 py-0.5 text-[11px] text-primary hover:underline max-w-full truncate", children: [jsxRuntimeExports.jsx(Link2, { className: "h-3 w-3 shrink-0" }), jsxRuntimeExports.jsx("span", { className: "truncate", children: u })] }, u))) }))] }, m.id));
+                                                        }))] }) })] })) : (jsxRuntimeExports.jsx("div", { className: "flex flex-1 items-center justify-center text-sm text-muted-foreground", children: t("chats.selectChatPrompt") })) })] }) }), jsxRuntimeExports.jsxs(TabsContent, { value: "search", className: "mt-4 space-y-4", children: [jsxRuntimeExports.jsx(Card, { children: jsxRuntimeExports.jsx(CardContent, { className: "pt-5", children: jsxRuntimeExports.jsxs("form", { onSubmit: handleGlobalSearch, className: "flex flex-col gap-3 sm:flex-row", children: [jsxRuntimeExports.jsxs("div", { className: "relative flex-1", children: [jsxRuntimeExports.jsx(Search, { className: "absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" }), jsxRuntimeExports.jsx(Input, { placeholder: t("chats.searchPlaceholder"), value: searchQuery, onChange: (e) => setSearchQuery(e.target.value), className: "pl-8" })] }), jsxRuntimeExports.jsxs(Select, { value: searchChat, onValueChange: setSearchChat, children: [jsxRuntimeExports.jsx(SelectTrigger, { className: "w-full sm:w-48", children: jsxRuntimeExports.jsx(SelectValue, { placeholder: t("chats.allChatsOption") }) }), jsxRuntimeExports.jsxs(SelectContent, { children: [jsxRuntimeExports.jsx(SelectItem, { value: "all", children: t("chats.allChatsOption") }), chats.map((c) => (jsxRuntimeExports.jsx(SelectItem, { value: c.label || c.jid, children: c.label || c.name }, c.jid)))] })] }), jsxRuntimeExports.jsxs(Select, { value: searchType, onValueChange: setSearchType, children: [jsxRuntimeExports.jsx(SelectTrigger, { className: "w-full sm:w-36", children: jsxRuntimeExports.jsx(SelectValue, {}) }), jsxRuntimeExports.jsxs(SelectContent, { children: [jsxRuntimeExports.jsx(SelectItem, { value: "all", children: t("chats.typeAll") }), jsxRuntimeExports.jsx(SelectItem, { value: "text", children: t("chats.typeText") }), jsxRuntimeExports.jsx(SelectItem, { value: "document", children: t("chats.typeDocument") }), jsxRuntimeExports.jsx(SelectItem, { value: "image", children: t("chats.typeImage") }), jsxRuntimeExports.jsx(SelectItem, { value: "link", children: t("chats.typeLink") })] })] }), jsxRuntimeExports.jsx(Button, { type: "submit", disabled: searching, children: searching ? t("chats.searching") : t("chats.searchBtn") })] }) }) }), jsxRuntimeExports.jsx("div", { className: "space-y-2.5", children: searchResults.map((hit) => (jsxRuntimeExports.jsx(Card, { children: jsxRuntimeExports.jsxs(CardContent, { className: "p-3 sm:p-4 space-y-1.5", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2 text-xs", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2", children: [jsxRuntimeExports.jsx(Badge, { variant: "outline", children: hit.chat }), jsxRuntimeExports.jsx("span", { className: "font-semibold", children: hit.from_me ? t("chats.meSender") : hit.sender }), hit.is_redacted && (jsxRuntimeExports.jsx(Badge, { variant: "warning", children: t("chats.redactedLabel") }))] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-3 text-muted-foreground", children: [jsxRuntimeExports.jsx("span", { children: formatUnixDate(hit.ts, language) }), jsxRuntimeExports.jsx(Button, { variant: "link", size: "sm", className: "h-auto p-0 text-xs", onClick: () => {
                                                                     handleSelectChat(hit.chat);
                                                                     setTab("viewer");
-                                                                }, children: t("chats.openChatBtn") })] })] }), jsxRuntimeExports.jsx("p", { className: "text-sm whitespace-pre-wrap", children: aiView ? hit.redacted_text : hit.text })] }) }, `${hit.chat_jid}-${hit.id}`))) })] })] }), jsxRuntimeExports.jsx(Dialog, { open: statsOpen, onOpenChange: setStatsOpen, children: jsxRuntimeExports.jsxs(DialogContent, { className: "max-w-2xl", children: [jsxRuntimeExports.jsxs(DialogHeader, { children: [jsxRuntimeExports.jsx(DialogTitle, { children: t("chats.statsDialogTitle", { chat: selectedChat }) }), jsxRuntimeExports.jsx(DialogDescription, { children: t("chats.statsDialogDesc") })] }), loadingStats ? (jsxRuntimeExports.jsx("div", { className: "py-8 text-center text-sm text-muted-foreground", children: t("chats.calculatingStats") })) : chatStats ? (jsxRuntimeExports.jsxs("div", { className: "space-y-5", children: [jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-3 gap-3", children: [jsxRuntimeExports.jsxs("div", { className: "rounded-lg border p-3", children: [jsxRuntimeExports.jsx("div", { className: "text-xs text-muted-foreground", children: t("chats.totalMessages") }), jsxRuntimeExports.jsx("div", { className: "text-xl font-bold", children: formatNumber(chatStats.total_messages, language) })] }), jsxRuntimeExports.jsxs("div", { className: "rounded-lg border p-3", children: [jsxRuntimeExports.jsx("div", { className: "text-xs text-muted-foreground", children: t("chats.oldestMessage") }), jsxRuntimeExports.jsx("div", { className: "text-xs font-medium mt-1", children: formatUnixDate(chatStats.oldest_ts, language) })] }), jsxRuntimeExports.jsxs("div", { className: "rounded-lg border p-3", children: [jsxRuntimeExports.jsx("div", { className: "text-xs text-muted-foreground", children: t("chats.newestMessage") }), jsxRuntimeExports.jsx("div", { className: "text-xs font-medium mt-1", children: formatUnixDate(chatStats.newest_ts, language) })] })] }), chatStats.daily_counts.length > 0 && (jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx("div", { className: "text-xs font-medium mb-2", children: t("chats.dailyActivity30d") }), jsxRuntimeExports.jsx("div", { className: "h-44", children: jsxRuntimeExports.jsx(ResponsiveContainer, { width: "100%", height: "100%", children: jsxRuntimeExports.jsxs(BarChart, { data: chatStats.daily_counts, children: [jsxRuntimeExports.jsx(XAxis, { dataKey: "date", tick: { fontSize: 10 } }), jsxRuntimeExports.jsx(YAxis, { allowDecimals: false, tick: { fontSize: 10 } }), jsxRuntimeExports.jsx(Tooltip, { contentStyle: {
+                                                                }, children: t("chats.openChatBtn") })] })] }), jsxRuntimeExports.jsx("p", { className: "text-sm whitespace-pre-wrap break-words", children: aiView ? hit.redacted_text : hit.text })] }) }, `${hit.chat_jid}-${hit.id}`))) })] })] }), jsxRuntimeExports.jsx(Dialog, { open: statsOpen, onOpenChange: setStatsOpen, children: jsxRuntimeExports.jsxs(DialogContent, { className: "max-w-2xl", children: [jsxRuntimeExports.jsxs(DialogHeader, { children: [jsxRuntimeExports.jsx(DialogTitle, { children: t("chats.statsDialogTitle", { chat: selectedChat }) }), jsxRuntimeExports.jsx(DialogDescription, { children: t("chats.statsDialogDesc") })] }), loadingStats ? (jsxRuntimeExports.jsx("div", { className: "py-8 text-center text-sm text-muted-foreground", children: t("chats.calculatingStats") })) : chatStats ? (jsxRuntimeExports.jsxs("div", { className: "space-y-5", children: [jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3", children: [jsxRuntimeExports.jsxs("div", { className: "rounded-lg border p-3", children: [jsxRuntimeExports.jsx("div", { className: "text-xs text-muted-foreground", children: t("chats.totalMessages") }), jsxRuntimeExports.jsx("div", { className: "text-xl font-bold", children: formatNumber(chatStats.total_messages, language) })] }), jsxRuntimeExports.jsxs("div", { className: "rounded-lg border p-3", children: [jsxRuntimeExports.jsx("div", { className: "text-xs text-muted-foreground", children: t("chats.oldestMessage") }), jsxRuntimeExports.jsx("div", { className: "text-xs font-medium mt-1", children: formatUnixDate(chatStats.oldest_ts, language) })] }), jsxRuntimeExports.jsxs("div", { className: "rounded-lg border p-3", children: [jsxRuntimeExports.jsx("div", { className: "text-xs text-muted-foreground", children: t("chats.newestMessage") }), jsxRuntimeExports.jsx("div", { className: "text-xs font-medium mt-1", children: formatUnixDate(chatStats.newest_ts, language) })] })] }), chatStats.daily_counts.length > 0 && (jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx("div", { className: "text-xs font-medium mb-2", children: t("chats.dailyActivity30d") }), jsxRuntimeExports.jsx("div", { className: "h-44", children: jsxRuntimeExports.jsx(ResponsiveContainer, { width: "100%", height: "100%", children: jsxRuntimeExports.jsxs(BarChart, { data: chatStats.daily_counts, children: [jsxRuntimeExports.jsx(XAxis, { dataKey: "date", tick: { fontSize: 10 } }), jsxRuntimeExports.jsx(YAxis, { allowDecimals: false, tick: { fontSize: 10 } }), jsxRuntimeExports.jsx(Tooltip, { contentStyle: {
                                                                 backgroundColor: "hsl(var(--card))",
                                                                 borderColor: "hsl(var(--border))",
                                                                 borderRadius: "8px",
@@ -68057,10 +68267,472 @@ function ChatsPage({ waStatus }) {
 }
 
 var __defProp$3 = Object.defineProperty;
+var __name$2 = (target, value) => __defProp$3(target, "name", { value, configurable: true });
+var CHECKBOX_NAME = "Checkbox";
+var [createCheckboxContext, createCheckboxScope] = createContextScope(CHECKBOX_NAME);
+var [CheckboxProviderImpl, useCheckboxContext] = createCheckboxContext(CHECKBOX_NAME);
+function CheckboxProvider(props) {
+  const {
+    __scopeCheckbox,
+    checked: checkedProp,
+    children,
+    defaultChecked,
+    disabled,
+    form,
+    name,
+    onCheckedChange,
+    required,
+    value = "on",
+    // @ts-expect-error
+    internal_do_not_use_render
+  } = props;
+  const [checked, setChecked] = useControllableState({
+    prop: checkedProp,
+    defaultProp: defaultChecked ?? false,
+    onChange: onCheckedChange,
+    caller: CHECKBOX_NAME
+  });
+  const [control, setControl] = reactExports.useState(null);
+  const [bubbleInput, setBubbleInput] = reactExports.useState(null);
+  const [userClick, setUserClick] = reactExports.useState(null);
+  const isHydrated = useIsHydrated2();
+  const isFormControl = control ? !!form || !!control.closest("form") : (
+    // We set this to true by default so that events bubble to forms without JS (SSR)
+    !isHydrated
+  );
+  const context = {
+    checked,
+    disabled,
+    setChecked,
+    control,
+    setControl,
+    name,
+    form,
+    value,
+    userClick,
+    onUserClick: setUserClick,
+    required,
+    defaultChecked: isIndeterminate(defaultChecked) ? false : defaultChecked,
+    isFormControl,
+    bubbleInput,
+    setBubbleInput
+  };
+  return /* @__PURE__ */ jsxRuntimeExports.jsx(
+    CheckboxProviderImpl,
+    {
+      scope: __scopeCheckbox,
+      ...context,
+      children: isFunction(internal_do_not_use_render) ? internal_do_not_use_render(context) : children
+    }
+  );
+}
+__name$2(CheckboxProvider, "CheckboxProvider");
+var TRIGGER_NAME = "CheckboxTrigger";
+var CheckboxTrigger = /* @__PURE__ */ reactExports.forwardRef(
+  /* @__PURE__ */ __name$2(function CheckboxTrigger2({ __scopeCheckbox, onKeyDown, onClick, ...checkboxProps }, forwardedRef) {
+    const {
+      control,
+      value,
+      disabled,
+      checked,
+      required,
+      setControl,
+      setChecked,
+      onUserClick,
+      isFormControl,
+      bubbleInput
+    } = useCheckboxContext(TRIGGER_NAME, __scopeCheckbox);
+    const composedRefs = useComposedRefs(forwardedRef, setControl);
+    const initialCheckedStateRef = reactExports.useRef(checked);
+    reactExports.useEffect(() => {
+      const form = control?.form;
+      if (form) {
+        const reset = /* @__PURE__ */ __name$2(() => setChecked(initialCheckedStateRef.current), "reset");
+        form.addEventListener("reset", reset);
+        return () => form.removeEventListener("reset", reset);
+      }
+    }, [control, setChecked]);
+    return /* @__PURE__ */ jsxRuntimeExports.jsx(
+      Primitive.button,
+      {
+        type: "button",
+        role: "checkbox",
+        "aria-checked": isIndeterminate(checked) ? "mixed" : checked,
+        "aria-required": required,
+        "data-state": getState(checked),
+        "data-disabled": disabled ? "" : void 0,
+        disabled,
+        value,
+        ...checkboxProps,
+        ref: composedRefs,
+        onKeyDown: composeEventHandlers(onKeyDown, (event) => {
+          if (event.key === "Enter") event.preventDefault();
+        }),
+        onClick: composeEventHandlers(onClick, (event) => {
+          const hasConsumerStoppedPropagation = event.isPropagationStopped();
+          onUserClick({
+            requestedChecked: isIndeterminate(checked) ? true : !checked,
+            hasConsumerStoppedPropagation
+          });
+          setChecked((prevChecked) => isIndeterminate(prevChecked) ? true : !prevChecked);
+          if (bubbleInput && isFormControl) {
+            if (!hasConsumerStoppedPropagation) event.stopPropagation();
+          }
+        })
+      }
+    );
+  }, "CheckboxTrigger")
+);
+var Checkbox$1 = /* @__PURE__ */ reactExports.forwardRef(
+  // blank line to reduce diff noise
+  /* @__PURE__ */ __name$2(function Checkbox2(props, forwardedRef) {
+    const {
+      __scopeCheckbox,
+      name,
+      checked,
+      defaultChecked,
+      required,
+      disabled,
+      value,
+      onCheckedChange,
+      form,
+      ...checkboxProps
+    } = props;
+    return /* @__PURE__ */ jsxRuntimeExports.jsx(
+      CheckboxProvider,
+      {
+        __scopeCheckbox,
+        checked,
+        defaultChecked,
+        disabled,
+        required,
+        onCheckedChange,
+        name,
+        form,
+        value,
+        internal_do_not_use_render: ({ isFormControl }) => /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
+          /* @__PURE__ */ jsxRuntimeExports.jsx(
+            CheckboxTrigger,
+            {
+              ...checkboxProps,
+              ref: forwardedRef,
+              __scopeCheckbox
+            }
+          ),
+          isFormControl && /* @__PURE__ */ jsxRuntimeExports.jsx(
+            CheckboxBubbleInput,
+            {
+              __scopeCheckbox
+            }
+          )
+        ] })
+      }
+    );
+  }, "Checkbox")
+);
+var INDICATOR_NAME$1 = "CheckboxIndicator";
+var CheckboxIndicator = /* @__PURE__ */ reactExports.forwardRef(
+  // blank line to reduce diff noise
+  /* @__PURE__ */ __name$2(function CheckboxIndicator2(props, forwardedRef) {
+    const { __scopeCheckbox, forceMount, ...indicatorProps } = props;
+    const context = useCheckboxContext(INDICATOR_NAME$1, __scopeCheckbox);
+    return /* @__PURE__ */ jsxRuntimeExports.jsx(
+      Presence,
+      {
+        present: forceMount || isIndeterminate(context.checked) || context.checked === true,
+        children: /* @__PURE__ */ jsxRuntimeExports.jsx(
+          Primitive.span,
+          {
+            "data-state": getState(context.checked),
+            "data-disabled": context.disabled ? "" : void 0,
+            ...indicatorProps,
+            ref: forwardedRef,
+            style: { pointerEvents: "none", ...props.style }
+          }
+        )
+      }
+    );
+  }, "CheckboxIndicator")
+);
+var BUBBLE_INPUT_NAME = "CheckboxBubbleInput";
+var CheckboxBubbleInput = /* @__PURE__ */ reactExports.forwardRef(
+  // blank line to reduce diff noise
+  /* @__PURE__ */ __name$2(function CheckboxBubbleInput2({ __scopeCheckbox, onClick, ...props }, forwardedRef) {
+    const {
+      control,
+      userClick,
+      checked,
+      defaultChecked,
+      required,
+      disabled,
+      name,
+      value,
+      form,
+      bubbleInput,
+      setBubbleInput
+    } = useCheckboxContext(BUBBLE_INPUT_NAME, __scopeCheckbox);
+    const composedRefs = useComposedRefs(forwardedRef, setBubbleInput);
+    const controlSize = useSize(control);
+    const shouldStopClickPropagationRef = reactExports.useRef(false);
+    const prevCheckedRef = reactExports.useRef(checked);
+    const handledUserClickRef = reactExports.useRef(userClick);
+    const pendingUserClickRef = reactExports.useRef(null);
+    reactExports.useEffect(() => {
+      const input = bubbleInput;
+      if (!input) return;
+      const inputProto = window.HTMLInputElement.prototype;
+      const descriptor = Object.getOwnPropertyDescriptor(
+        inputProto,
+        "checked"
+      );
+      const setChecked = descriptor.set;
+      if (!setChecked) return;
+      const checkedChanged = prevCheckedRef.current !== checked;
+      prevCheckedRef.current = checked;
+      const isNewUserClick = userClick !== null && userClick !== handledUserClickRef.current;
+      handledUserClickRef.current = userClick;
+      if (isNewUserClick) {
+        pendingUserClickRef.current = checkedChanged ? null : userClick;
+        if (checkedChanged) {
+          input.indeterminate = isIndeterminate(checked);
+          setChecked.call(input, isIndeterminate(checked) ? false : checked);
+        }
+        input.dispatchEvent(
+          new Event("click", { bubbles: !userClick.hasConsumerStoppedPropagation })
+        );
+      } else if (checkedChanged) {
+        const pendingUserClick = pendingUserClickRef.current;
+        pendingUserClickRef.current = null;
+        const isPendingUserChange = pendingUserClick?.requestedChecked === checked;
+        shouldStopClickPropagationRef.current = true;
+        input.indeterminate = isIndeterminate(checked);
+        setChecked.call(input, isIndeterminate(checked) ? false : checked);
+        input.dispatchEvent(
+          new Event("click", {
+            bubbles: !(isPendingUserChange && pendingUserClick.hasConsumerStoppedPropagation)
+          })
+        );
+        shouldStopClickPropagationRef.current = false;
+      }
+    }, [bubbleInput, checked, userClick]);
+    const defaultCheckedRef = reactExports.useRef(isIndeterminate(checked) ? false : checked);
+    return /* @__PURE__ */ jsxRuntimeExports.jsx(
+      Primitive.input,
+      {
+        type: "checkbox",
+        "aria-hidden": true,
+        defaultChecked: defaultChecked ?? defaultCheckedRef.current,
+        required,
+        disabled,
+        name,
+        value,
+        form,
+        ...props,
+        tabIndex: -1,
+        ref: composedRefs,
+        onClick: composeEventHandlers(onClick, (event) => {
+          if (shouldStopClickPropagationRef.current) {
+            event.stopPropagation();
+          }
+        }),
+        style: {
+          ...props.style,
+          ...controlSize,
+          position: "absolute",
+          pointerEvents: "none",
+          opacity: 0,
+          margin: 0,
+          // We transform because the input is absolutely positioned but we have
+          // rendered it **after** the button. This pulls it back to sit on top
+          // of the button.
+          transform: "translateX(-100%)"
+        }
+      }
+    );
+  }, "CheckboxBubbleInput")
+);
+function isFunction(value) {
+  return typeof value === "function";
+}
+__name$2(isFunction, "isFunction");
+function isIndeterminate(checked) {
+  return checked === "indeterminate";
+}
+__name$2(isIndeterminate, "isIndeterminate");
+function getState(checked) {
+  return isIndeterminate(checked) ? "indeterminate" : checked ? "checked" : "unchecked";
+}
+__name$2(getState, "getState");
+
+const Checkbox = reactExports.forwardRef(({ className, ...props }, ref) => (jsxRuntimeExports.jsx(Checkbox$1, { ref: ref, className: cn("peer h-4 w-4 shrink-0 rounded-sm border border-primary shadow focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground", className), ...props, children: jsxRuntimeExports.jsx(CheckboxIndicator, { className: cn("flex items-center justify-center text-current"), children: jsxRuntimeExports.jsx(Check, { className: "h-3.5 w-3.5" }) }) })));
+Checkbox.displayName = Checkbox$1.displayName;
+
+var __defProp$2 = Object.defineProperty;
+var __name$1 = (target, value) => __defProp$2(target, "name", { value, configurable: true });
+var Label$1 = /* @__PURE__ */ reactExports.forwardRef(
+  /* @__PURE__ */ __name$1(function Label2(props, forwardedRef) {
+    return /* @__PURE__ */ jsxRuntimeExports.jsx(
+      Primitive.label,
+      {
+        ...props,
+        ref: forwardedRef,
+        onMouseDown: (event) => {
+          const target = event.target;
+          if (target.closest("button, input, select, textarea")) return;
+          props.onMouseDown?.(event);
+          if (!event.defaultPrevented && event.detail > 1) event.preventDefault();
+        }
+      }
+    );
+  }, "Label")
+);
+
+const Label = reactExports.forwardRef(({ className, ...props }, ref) => (jsxRuntimeExports.jsx(Label$1, { ref: ref, className: cn("text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70", className), ...props })));
+Label.displayName = Label$1.displayName;
+
+const mediaTypeOptions = ["image", "video", "document", "audio"];
+function ConnectorsPage() {
+    const { t } = useLanguage();
+    const [data, setData] = reactExports.useState(null);
+    const [form, setForm] = reactExports.useState(null);
+    const [tokenInput, setTokenInput] = reactExports.useState("");
+    const [clearToken, setClearToken] = reactExports.useState(false);
+    const [settings, setSettings] = reactExports.useState(null);
+    const [saving, setSaving] = reactExports.useState(false);
+    const [savingMedia, setSavingMedia] = reactExports.useState(false);
+    const [testing, setTesting] = reactExports.useState(false);
+    const [testResult, setTestResult] = reactExports.useState(null);
+    const load = async () => {
+        try {
+            const [connRes, setRes] = await Promise.all([api.getConnectors(), api.getSettings()]);
+            setData(connRes);
+            setForm(connRes.crate);
+            setSettings(setRes);
+        }
+        catch (err) {
+            toast.error(err.message);
+        }
+    };
+    reactExports.useEffect(() => {
+        load();
+    }, []);
+    const handleSaveConnector = async (e) => {
+        e.preventDefault();
+        if (!form)
+            return;
+        setSaving(true);
+        try {
+            const res = await api.updateCrateConnector({
+                enabled: form.enabled,
+                base_url: form.base_url,
+                bucket: form.bucket,
+                prefix: form.prefix,
+                fallback_local: form.fallback_local,
+                media_types: form.media_types,
+                token: tokenInput.trim() || undefined,
+                clear_token: clearToken,
+            });
+            setForm(res.crate);
+            setData((prev) => prev ? { ...prev, active_backend: res.active_backend, crate: res.crate } : prev);
+            setTokenInput("");
+            setClearToken(false);
+            toast.success(t("connectors.savedToast"));
+        }
+        catch (err) {
+            toast.error(err.message);
+        }
+        finally {
+            setSaving(false);
+        }
+    };
+    const handleTest = async () => {
+        if (!form)
+            return;
+        setTesting(true);
+        setTestResult(null);
+        try {
+            const res = await api.testCrateConnector({
+                enabled: form.enabled,
+                base_url: form.base_url,
+                bucket: form.bucket,
+                prefix: form.prefix,
+                token: tokenInput.trim() || undefined,
+                clear_token: clearToken,
+            });
+            setTestResult(res);
+            if (res.ok) {
+                toast.success(t("connectors.testSuccessToast"));
+            }
+            else {
+                toast.error(res.message || t("connectors.testFailToast"));
+            }
+        }
+        catch (err) {
+            toast.error(err.message);
+        }
+        finally {
+            setTesting(false);
+        }
+    };
+    const handleSaveMediaSettings = async () => {
+        if (!settings)
+            return;
+        setSavingMedia(true);
+        try {
+            const saved = await api.updateSettings(settings);
+            setSettings(saved);
+            setData((prev) => prev
+                ? {
+                    ...prev,
+                    download_media_global: saved.download_media_global,
+                    media_max_mb: saved.media_max_mb,
+                }
+                : prev);
+            toast.success(t("connectors.mediaSettingsSaved"));
+        }
+        catch (err) {
+            toast.error(err.message);
+        }
+        finally {
+            setSavingMedia(false);
+        }
+    };
+    const toggleMediaType = (mt, checked) => {
+        if (!form)
+            return;
+        const next = checked
+            ? Array.from(new Set([...form.media_types, mt]))
+            : form.media_types.filter((x) => x !== mt);
+        setForm({ ...form, media_types: next });
+    };
+    if (!data || !form || !settings) {
+        return (jsxRuntimeExports.jsx("div", { className: "py-12 text-center text-sm text-muted-foreground", children: t("connectors.loading") }));
+    }
+    const mediaDisabledEverywhere = !settings.download_media_global && data.media_enabled_chats === 0;
+    return (jsxRuntimeExports.jsxs("div", { className: "space-y-6", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx("h1", { className: "text-xl sm:text-2xl font-bold tracking-tight", children: t("connectors.title") }), jsxRuntimeExports.jsx("p", { className: "text-sm text-muted-foreground", children: t("connectors.subtitle") })] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2 shrink-0", children: [jsxRuntimeExports.jsxs("span", { className: "text-xs text-muted-foreground", children: [t("connectors.activeBackend"), ":"] }), jsxRuntimeExports.jsx(Badge, { variant: data.active_backend === "crate" ? "success" : "secondary", children: data.active_backend === "crate"
+                                    ? t("connectors.backendCrate")
+                                    : t("connectors.backendLocal") })] })] }), jsxRuntimeExports.jsx(Card, { children: jsxRuntimeExports.jsxs(CardContent, { className: "pt-5 space-y-4", children: [mediaDisabledEverywhere && (jsxRuntimeExports.jsxs("div", { className: "flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300", children: [jsxRuntimeExports.jsx(TriangleAlert, { className: "h-4 w-4 shrink-0 mt-0.5" }), jsxRuntimeExports.jsx("span", { children: t("connectors.downloadMediaWarning") })] })), jsxRuntimeExports.jsxs("div", { className: "flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-4 lg:justify-start", children: [jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [jsxRuntimeExports.jsx(Label, { children: t("connectors.globalDownloadLabel") }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t("connectors.globalDownloadDesc") })] }), jsxRuntimeExports.jsx(Switch, { className: "shrink-0", checked: settings.download_media_global, onCheckedChange: (v) => setSettings({ ...settings, download_media_global: v }) })] }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-end gap-3", children: [jsxRuntimeExports.jsxs("div", { className: "space-y-1 w-40", children: [jsxRuntimeExports.jsx(Label, { className: "text-xs", children: t("connectors.maxMbLabel") }), jsxRuntimeExports.jsx(Input, { type: "number", min: 1, max: 100, value: settings.media_max_mb, onChange: (e) => setSettings({ ...settings, media_max_mb: Number(e.target.value) || 20 }) })] }), jsxRuntimeExports.jsxs(Button, { type: "button", variant: "outline", disabled: savingMedia, onClick: handleSaveMediaSettings, children: [jsxRuntimeExports.jsx(Save, { className: "h-4 w-4" }), savingMedia ? t("connectors.saving") : t("connectors.applyMediaSettings")] })] })] })] }) }), jsxRuntimeExports.jsxs("div", { className: "grid gap-6 lg:grid-cols-12", children: [jsxRuntimeExports.jsxs(Card, { className: "lg:col-span-4 flex flex-col justify-between", children: [jsxRuntimeExports.jsxs(CardHeader, { children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-2", children: [jsxRuntimeExports.jsxs(CardTitle, { className: "text-base flex items-center gap-2", children: [jsxRuntimeExports.jsx(HardDrive, { className: "h-4 w-4 text-primary" }), " ", t("connectors.localCardTitle")] }), jsxRuntimeExports.jsx(Badge, { variant: data.active_backend === "local" ? "success" : "outline", children: data.active_backend === "local"
+                                                    ? t("connectors.activeBadge")
+                                                    : t("connectors.standbyBadge") })] }), jsxRuntimeExports.jsx(CardDescription, { children: t("connectors.localCardDesc") })] }), jsxRuntimeExports.jsx(CardContent, { className: "space-y-3", children: jsxRuntimeExports.jsxs("div", { className: "rounded-md border bg-muted/40 p-3 space-y-1", children: [jsxRuntimeExports.jsx("div", { className: "text-xs text-muted-foreground", children: t("connectors.localPathLabel") }), jsxRuntimeExports.jsx("div", { className: "font-mono text-xs break-all", children: data.media_dir || "data/media" })] }) })] }), jsxRuntimeExports.jsxs(Card, { className: "lg:col-span-8", children: [jsxRuntimeExports.jsxs(CardHeader, { children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2", children: [jsxRuntimeExports.jsxs(CardTitle, { className: "text-base flex items-center gap-2", children: [jsxRuntimeExports.jsx(Database, { className: "h-4 w-4 text-primary" }), " ", t("connectors.crateCardTitle")] }), jsxRuntimeExports.jsx(Badge, { variant: data.active_backend === "crate" ? "success" : "secondary", children: data.active_backend === "crate"
+                                                    ? t("connectors.connectedBadge")
+                                                    : form.enabled
+                                                        ? t("connectors.activeBadge")
+                                                        : t("connectors.disabledBadge") })] }), jsxRuntimeExports.jsx(CardDescription, { children: t("connectors.crateCardDesc") })] }), jsxRuntimeExports.jsx(CardContent, { children: jsxRuntimeExports.jsxs("form", { onSubmit: handleSaveConnector, className: "space-y-4", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-4 rounded-lg border p-3.5 bg-muted/20", children: [jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [jsxRuntimeExports.jsx(Label, { children: t("connectors.enableLabel") }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t("connectors.enableDesc") })] }), jsxRuntimeExports.jsx(Switch, { className: "shrink-0", checked: form.enabled, onCheckedChange: (v) => setForm({ ...form, enabled: v }) })] }), jsxRuntimeExports.jsxs("div", { className: "grid gap-4 sm:grid-cols-2", children: [jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("connectors.baseUrlLabel") }), jsxRuntimeExports.jsx(Input, { placeholder: "http://127.0.0.1:8788", value: form.base_url, onChange: (e) => setForm({ ...form, base_url: e.target.value }), required: form.enabled })] }), jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("connectors.bucketLabel") }), jsxRuntimeExports.jsx(Input, { placeholder: "reed-media", value: form.bucket, onChange: (e) => setForm({ ...form, bucket: e.target.value }), required: form.enabled })] })] }), jsxRuntimeExports.jsxs("div", { className: "grid gap-4 sm:grid-cols-2", children: [jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("connectors.tokenLabel") }), jsxRuntimeExports.jsx(Input, { type: "password", placeholder: form.has_token && !clearToken
+                                                                ? t("connectors.tokenPlaceholderSet")
+                                                                : t("connectors.tokenPlaceholderEmpty"), value: tokenInput, onChange: (e) => {
+                                                                setTokenInput(e.target.value);
+                                                                if (e.target.value)
+                                                                    setClearToken(false);
+                                                            } }), form.has_token && !clearToken && (jsxRuntimeExports.jsx("p", { className: "text-[11px] text-muted-foreground", children: t("connectors.tokenSetHint", { hint: form.token_hint || "****" }) })), form.has_token && (jsxRuntimeExports.jsxs("label", { className: "flex items-center gap-2 text-xs text-muted-foreground cursor-pointer pt-0.5", children: [jsxRuntimeExports.jsx(Checkbox, { checked: clearToken, onCheckedChange: (v) => setClearToken(Boolean(v)) }), jsxRuntimeExports.jsx("span", { children: t("connectors.clearTokenLabel") })] }))] }), jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("connectors.prefixLabel") }), jsxRuntimeExports.jsx(Input, { placeholder: t("connectors.prefixPlaceholder"), value: form.prefix, onChange: (e) => setForm({ ...form, prefix: e.target.value }) })] })] }), jsxRuntimeExports.jsxs("div", { className: "space-y-2", children: [jsxRuntimeExports.jsx(Label, { children: t("connectors.mediaTypesLabel") }), jsxRuntimeExports.jsx("div", { className: "flex flex-wrap gap-4 pt-1", children: mediaTypeOptions.map((mt) => (jsxRuntimeExports.jsxs("label", { className: "flex items-center gap-2 text-xs cursor-pointer", children: [jsxRuntimeExports.jsx(Checkbox, { checked: form.media_types.includes(mt), onCheckedChange: (v) => toggleMediaType(mt, Boolean(v)) }), jsxRuntimeExports.jsx("span", { className: "uppercase font-medium", children: mt })] }, mt))) })] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-4 pt-1", children: [jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [jsxRuntimeExports.jsx(Label, { children: t("connectors.fallbackLabel") }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t("connectors.fallbackDesc") })] }), jsxRuntimeExports.jsx(Switch, { className: "shrink-0", checked: form.fallback_local, onCheckedChange: (v) => setForm({ ...form, fallback_local: v }) })] }), testResult && (jsxRuntimeExports.jsxs("div", { className: testResult.ok
+                                                ? "rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs space-y-1"
+                                                : "rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs space-y-1", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2 font-medium", children: [testResult.ok ? (jsxRuntimeExports.jsx(CircleCheck, { className: "h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" })) : (jsxRuntimeExports.jsx(CircleX, { className: "h-4 w-4 text-destructive shrink-0" })), jsxRuntimeExports.jsx("span", { children: testResult.message })] }), testResult.buckets && testResult.buckets.length > 0 && (jsxRuntimeExports.jsxs("div", { className: "text-muted-foreground", children: [t("connectors.availableBuckets"), ":", " ", jsxRuntimeExports.jsx("span", { className: "font-mono", children: testResult.buckets.join(", ") })] }))] })), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2 pt-2", children: [jsxRuntimeExports.jsxs(Button, { type: "button", variant: "outline", disabled: testing, onClick: handleTest, children: [jsxRuntimeExports.jsx(Wifi, { className: "h-4 w-4" }), testing ? t("connectors.testing") : t("connectors.testBtn")] }), jsxRuntimeExports.jsxs(Button, { type: "submit", disabled: saving, children: [jsxRuntimeExports.jsx(Plug, { className: "h-4 w-4" }), saving ? t("connectors.saving") : t("connectors.saveBtn")] })] })] }) })] })] }), jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { children: [jsxRuntimeExports.jsxs(CardTitle, { className: "text-base flex items-center gap-2", children: [jsxRuntimeExports.jsx(Sparkles, { className: "h-4 w-4 text-primary" }), " ", t("connectors.aiTitle")] }), jsxRuntimeExports.jsx(CardDescription, { children: t("connectors.aiDesc") })] }), jsxRuntimeExports.jsxs(CardContent, { className: "grid gap-4 md:grid-cols-2", children: [jsxRuntimeExports.jsxs("div", { className: "rounded-lg border p-3.5 space-y-1.5", children: [jsxRuntimeExports.jsx("div", { className: "text-sm font-medium", children: t("connectors.aiReedPointTitle") }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground leading-relaxed", children: t("connectors.aiReedPointDesc") })] }), jsxRuntimeExports.jsxs("div", { className: "rounded-lg border p-3.5 space-y-1.5", children: [jsxRuntimeExports.jsx("div", { className: "text-sm font-medium", children: t("connectors.aiCratePointTitle") }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground leading-relaxed", children: t("connectors.aiCratePointDesc") })] })] })] })] }));
+}
+
+var __defProp$1 = Object.defineProperty;
 var __getOwnPropSymbols = Object.getOwnPropertySymbols;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
 var __propIsEnum = Object.prototype.propertyIsEnumerable;
-var __defNormalProp = (obj, key, value) => key in obj ? __defProp$3(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __defNormalProp = (obj, key, value) => key in obj ? __defProp$1(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __spreadValues = (a, b) => {
   for (var prop in b || (b = {}))
     if (__hasOwnProp.call(b, prop))
@@ -69182,15 +69854,15 @@ var QRCodeSVG = React.forwardRef(
 );
 QRCodeSVG.displayName = "QRCodeSVG";
 
-var __defProp$2 = Object.defineProperty;
-var __name$2 = (target, value) => __defProp$2(target, "name", { value, configurable: true });
+var __defProp = Object.defineProperty;
+var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
 var PROGRESS_NAME = "Progress";
 var DEFAULT_MAX = 100;
 var [createProgressContext, createProgressScope] = createContextScope(PROGRESS_NAME);
 var [ProgressProvider, useProgressContext] = createProgressContext(PROGRESS_NAME);
 var Progress$1 = /* @__PURE__ */ reactExports.forwardRef(
   // blank line to reduce diff noise
-  /* @__PURE__ */ __name$2(function Progress2(props, forwardedRef) {
+  /* @__PURE__ */ __name(function Progress2(props, forwardedRef) {
     const {
       __scopeProgress,
       value: valueProp = null,
@@ -69224,12 +69896,12 @@ var Progress$1 = /* @__PURE__ */ reactExports.forwardRef(
     ) });
   }, "Progress")
 );
-var INDICATOR_NAME$1 = "ProgressIndicator";
+var INDICATOR_NAME = "ProgressIndicator";
 var ProgressIndicator = /* @__PURE__ */ reactExports.forwardRef(
   // blank line to reduce diff noise
-  /* @__PURE__ */ __name$2(function ProgressIndicator2(props, forwardedRef) {
+  /* @__PURE__ */ __name(function ProgressIndicator2(props, forwardedRef) {
     const { __scopeProgress, ...indicatorProps } = props;
-    const context = useProgressContext(INDICATOR_NAME$1, __scopeProgress);
+    const context = useProgressContext(INDICATOR_NAME, __scopeProgress);
     return /* @__PURE__ */ jsxRuntimeExports.jsx(
       Primitive.div,
       {
@@ -69245,27 +69917,27 @@ var ProgressIndicator = /* @__PURE__ */ reactExports.forwardRef(
 function defaultGetValueLabel(value, max) {
   return `${Math.round(value / max * 100)}%`;
 }
-__name$2(defaultGetValueLabel, "defaultGetValueLabel");
+__name(defaultGetValueLabel, "defaultGetValueLabel");
 function getProgressState(value, maxValue) {
   return value == null ? "indeterminate" : value === maxValue ? "complete" : "loading";
 }
-__name$2(getProgressState, "getProgressState");
+__name(getProgressState, "getProgressState");
 function isNumber(value) {
   return typeof value === "number";
 }
-__name$2(isNumber, "isNumber");
+__name(isNumber, "isNumber");
 function isValidMaxNumber(max) {
   return isNumber(max) && !isNaN(max) && max > 0;
 }
-__name$2(isValidMaxNumber, "isValidMaxNumber");
+__name(isValidMaxNumber, "isValidMaxNumber");
 function isValidValueNumber(value, max) {
   return isNumber(value) && !isNaN(value) && value <= max && value >= 0;
 }
-__name$2(isValidValueNumber, "isValidValueNumber");
+__name(isValidValueNumber, "isValidValueNumber");
 function getInvalidMaxError(propValue, componentName) {
   return `Invalid prop \`max\` of value \`${propValue}\` supplied to \`${componentName}\`. Only numbers greater than 0 are valid max values. Defaulting to \`${DEFAULT_MAX}\`.`;
 }
-__name$2(getInvalidMaxError, "getInvalidMaxError");
+__name(getInvalidMaxError, "getInvalidMaxError");
 function getInvalidValueError(propValue, componentName) {
   return `Invalid prop \`value\` of value \`${propValue}\` supplied to \`${componentName}\`. The \`value\` prop must be:
   - a positive number
@@ -69274,7 +69946,7 @@ function getInvalidValueError(propValue, componentName) {
 
 Defaulting to \`null\`.`;
 }
-__name$2(getInvalidValueError, "getInvalidValueError");
+__name(getInvalidValueError, "getInvalidValueError");
 
 const Progress = reactExports.forwardRef(({ className, value, ...props }, ref) => (jsxRuntimeExports.jsx(Progress$1, { ref: ref, className: cn("relative h-2 w-full overflow-hidden rounded-full bg-primary/20", className), ...props, children: jsxRuntimeExports.jsx(ProgressIndicator, { className: "h-full w-full flex-1 bg-primary transition-all", style: { transform: `translateX(-${100 - (value || 0)}%)` } }) })));
 Progress.displayName = Progress$1.displayName;
@@ -69410,37 +70082,37 @@ function DashboardPage({ waStatus, syncJobs, onJobsUpdated, onWAStatusUpdated, }
     const jobs = syncJobs.length > 0 ? syncJobs : overview?.recent_jobs ?? [];
     const dailyData = overview?.audit_summary?.daily ?? [];
     const waStateLabel = t(`waState.${waStatus.state}`);
-    return (jsxRuntimeExports.jsxs("div", { className: "space-y-6", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx("h1", { className: "text-2xl font-bold tracking-tight", children: t("dashboard.title") }), jsxRuntimeExports.jsx("p", { className: "text-sm text-muted-foreground", children: t("dashboard.subtitle") })] }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2", children: [jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", onClick: load, disabled: loading, children: [jsxRuntimeExports.jsx(RefreshCw, { className: `h-3.5 w-3.5 ${loading ? "animate-spin" : ""}` }), t("common.refresh")] }), jsxRuntimeExports.jsxs(Button, { size: "sm", onClick: handleSyncAll, disabled: busyAction !== null || waStatus.state !== "connected", children: [jsxRuntimeExports.jsx(Download, { className: "h-3.5 w-3.5" }), t("dashboard.downloadAllOld")] })] })] }), jsxRuntimeExports.jsxs("div", { className: "grid gap-4 sm:grid-cols-2 lg:grid-cols-4", children: [jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { className: "flex flex-row items-center justify-between pb-2", children: [jsxRuntimeExports.jsx(CardTitle, { className: "text-sm font-medium text-muted-foreground", children: t("dashboard.kpiWhitelisted") }), jsxRuntimeExports.jsx(SquareCheckBig, { className: "h-4 w-4 text-primary" })] }), jsxRuntimeExports.jsxs(CardContent, { children: [jsxRuntimeExports.jsx("div", { className: "text-2xl font-bold", children: formatNumber(stats?.allowed_chats ?? 0, language) }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground mt-1", children: t("dashboard.kpiFromDiscovered", {
+    return (jsxRuntimeExports.jsxs("div", { className: "space-y-6", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx("h1", { className: "text-xl sm:text-2xl font-bold tracking-tight", children: t("dashboard.title") }), jsxRuntimeExports.jsx("p", { className: "text-sm text-muted-foreground", children: t("dashboard.subtitle") })] }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2", children: [jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", onClick: load, disabled: loading, children: [jsxRuntimeExports.jsx(RefreshCw, { className: `h-3.5 w-3.5 ${loading ? "animate-spin" : ""}` }), t("common.refresh")] }), jsxRuntimeExports.jsxs(Button, { size: "sm", onClick: handleSyncAll, disabled: busyAction !== null || waStatus.state !== "connected", children: [jsxRuntimeExports.jsx(Download, { className: "h-3.5 w-3.5" }), t("dashboard.downloadAllOld")] })] })] }), jsxRuntimeExports.jsxs("div", { className: "grid gap-3 sm:gap-4 grid-cols-2 lg:grid-cols-4", children: [jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { className: "flex flex-row items-center justify-between p-3.5 sm:p-5 pb-1.5 sm:pb-2 gap-2", children: [jsxRuntimeExports.jsx(CardTitle, { className: "text-xs sm:text-sm font-medium text-muted-foreground", children: t("dashboard.kpiWhitelisted") }), jsxRuntimeExports.jsx(SquareCheckBig, { className: "h-4 w-4 text-primary shrink-0" })] }), jsxRuntimeExports.jsxs(CardContent, { className: "p-3.5 sm:p-5 pt-0", children: [jsxRuntimeExports.jsx("div", { className: "text-xl sm:text-2xl font-bold", children: formatNumber(stats?.allowed_chats ?? 0, language) }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground mt-1", children: t("dashboard.kpiFromDiscovered", {
                                             count: formatNumber(stats?.discovered_chats ?? 0, language),
-                                        }) })] })] }), jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { className: "flex flex-row items-center justify-between pb-2", children: [jsxRuntimeExports.jsx(CardTitle, { className: "text-sm font-medium text-muted-foreground", children: t("dashboard.kpiIndexedMessages") }), jsxRuntimeExports.jsx(MessageSquare, { className: "h-4 w-4 text-primary" })] }), jsxRuntimeExports.jsxs(CardContent, { children: [jsxRuntimeExports.jsx("div", { className: "text-2xl font-bold", children: formatNumber(stats?.readable_messages ?? 0, language) }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground mt-1", children: t("dashboard.kpiTotalStored", {
+                                        }) })] })] }), jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { className: "flex flex-row items-center justify-between p-3.5 sm:p-5 pb-1.5 sm:pb-2 gap-2", children: [jsxRuntimeExports.jsx(CardTitle, { className: "text-xs sm:text-sm font-medium text-muted-foreground", children: t("dashboard.kpiIndexedMessages") }), jsxRuntimeExports.jsx(MessageSquare, { className: "h-4 w-4 text-primary shrink-0" })] }), jsxRuntimeExports.jsxs(CardContent, { className: "p-3.5 sm:p-5 pt-0", children: [jsxRuntimeExports.jsx("div", { className: "text-xl sm:text-2xl font-bold", children: formatNumber(stats?.readable_messages ?? 0, language) }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground mt-1", children: t("dashboard.kpiTotalStored", {
                                             count: formatNumber(stats?.total_messages ?? 0, language),
-                                        }) })] })] }), jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { className: "flex flex-row items-center justify-between pb-2", children: [jsxRuntimeExports.jsx(CardTitle, { className: "text-sm font-medium text-muted-foreground", children: t("dashboard.kpiMcpCalls24h") }), jsxRuntimeExports.jsx(ShieldCheck, { className: "h-4 w-4 text-primary" })] }), jsxRuntimeExports.jsxs(CardContent, { children: [jsxRuntimeExports.jsx("div", { className: "text-2xl font-bold", children: formatNumber(overview?.audit_summary?.last_24h ?? 0, language) }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground mt-1", children: t("dashboard.kpiTotalAuditLog", {
+                                        }) })] })] }), jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { className: "flex flex-row items-center justify-between p-3.5 sm:p-5 pb-1.5 sm:pb-2 gap-2", children: [jsxRuntimeExports.jsx(CardTitle, { className: "text-xs sm:text-sm font-medium text-muted-foreground", children: t("dashboard.kpiMcpCalls24h") }), jsxRuntimeExports.jsx(ShieldCheck, { className: "h-4 w-4 text-primary shrink-0" })] }), jsxRuntimeExports.jsxs(CardContent, { className: "p-3.5 sm:p-5 pt-0", children: [jsxRuntimeExports.jsx("div", { className: "text-xl sm:text-2xl font-bold", children: formatNumber(overview?.audit_summary?.last_24h ?? 0, language) }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground mt-1", children: t("dashboard.kpiTotalAuditLog", {
                                             count: formatNumber(stats?.audit_entries ?? 0, language),
-                                        }) })] })] }), jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { className: "flex flex-row items-center justify-between pb-2", children: [jsxRuntimeExports.jsx(CardTitle, { className: "text-sm font-medium text-muted-foreground", children: t("dashboard.kpiActiveTokens") }), jsxRuntimeExports.jsx(KeyRound, { className: "h-4 w-4 text-primary" })] }), jsxRuntimeExports.jsxs(CardContent, { children: [jsxRuntimeExports.jsx("div", { className: "text-2xl font-bold", children: formatNumber(stats?.active_tokens ?? 0, language) }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground mt-1", children: jsxRuntimeExports.jsx(Link, { to: "/ui/mcp", className: "text-primary hover:underline", children: t("dashboard.kpiManageTokens") }) })] })] })] }), jsxRuntimeExports.jsxs("div", { className: "grid gap-6 lg:grid-cols-12", children: [jsxRuntimeExports.jsxs(Card, { className: "lg:col-span-5", children: [jsxRuntimeExports.jsxs(CardHeader, { className: "flex flex-row items-start justify-between gap-2", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsxs(CardTitle, { className: "flex items-center gap-2 text-base", children: [jsxRuntimeExports.jsx(Smartphone, { className: "h-4 w-4 text-primary" }), t("dashboard.waCardTitle")] }), jsxRuntimeExports.jsxs(CardDescription, { className: "mt-1", children: [language === "en" ? "Local session " : "Sesi lokal ", jsxRuntimeExports.jsx("code", { children: "data/session.db" }), " \u00B7 strictly read-only."] })] }), jsxRuntimeExports.jsxs(Button, { variant: "ghost", size: "sm", className: "h-8 text-xs shrink-0", onClick: openLogs, children: [jsxRuntimeExports.jsx(ScrollText, { className: "h-3.5 w-3.5" }), " ", t("dashboard.viewLogs")] })] }), jsxRuntimeExports.jsx(CardContent, { className: "space-y-4", children: waStatus.state === "qr_pending" && waStatus.qr_code ? (jsxRuntimeExports.jsxs("div", { className: "space-y-3", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-col items-center gap-3 rounded-lg border bg-white p-5 text-zinc-900", children: [jsxRuntimeExports.jsx(QRCodeSVG, { value: waStatus.qr_code, size: 210, includeMargin: true }), jsxRuntimeExports.jsx("div", { className: "text-center text-xs text-zinc-600", children: t("dashboard.qrInstructions") })] }), jsxRuntimeExports.jsx("div", { className: "flex justify-end", children: jsxRuntimeExports.jsxs(Button, { variant: "ghost", size: "sm", onClick: handleResetSession, disabled: busyAction !== null, children: [jsxRuntimeExports.jsx(RotateCcw, { className: "h-3.5 w-3.5" }), " ", t("dashboard.resetSessionQr")] }) })] })) : waStatus.state === "connected" ? (jsxRuntimeExports.jsxs("div", { className: "space-y-4", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between rounded-lg border bg-emerald-500/10 p-4", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-3", children: [jsxRuntimeExports.jsx("div", { className: "flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-500", children: jsxRuntimeExports.jsx(Wifi, { className: "h-5 w-5" }) }), jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsxs("div", { className: "font-semibold", children: ["+", waStatus.phone || "Connected"] }), jsxRuntimeExports.jsxs("div", { className: "text-xs text-muted-foreground", children: [waStatus.push_name || t("dashboard.linkedDeviceFallback"), " \u00B7", " ", t("dashboard.connectedAgo", {
+                                        }) })] })] }), jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { className: "flex flex-row items-center justify-between p-3.5 sm:p-5 pb-1.5 sm:pb-2 gap-2", children: [jsxRuntimeExports.jsx(CardTitle, { className: "text-xs sm:text-sm font-medium text-muted-foreground", children: t("dashboard.kpiActiveTokens") }), jsxRuntimeExports.jsx(KeyRound, { className: "h-4 w-4 text-primary shrink-0" })] }), jsxRuntimeExports.jsxs(CardContent, { className: "p-3.5 sm:p-5 pt-0", children: [jsxRuntimeExports.jsx("div", { className: "text-xl sm:text-2xl font-bold", children: formatNumber(stats?.active_tokens ?? 0, language) }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground mt-1", children: jsxRuntimeExports.jsx(Link, { to: "/ui/mcp", className: "text-primary hover:underline", children: t("dashboard.kpiManageTokens") }) })] })] })] }), jsxRuntimeExports.jsxs("div", { className: "grid gap-6 lg:grid-cols-12", children: [jsxRuntimeExports.jsxs(Card, { className: "lg:col-span-5 min-w-0", children: [jsxRuntimeExports.jsxs(CardHeader, { className: "flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between", children: [jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [jsxRuntimeExports.jsxs(CardTitle, { className: "flex items-center gap-2 text-base", children: [jsxRuntimeExports.jsx(Smartphone, { className: "h-4 w-4 text-primary shrink-0" }), t("dashboard.waCardTitle")] }), jsxRuntimeExports.jsxs(CardDescription, { className: "mt-1", children: [language === "en" ? "Local session " : "Sesi lokal ", jsxRuntimeExports.jsx("code", { children: "data/session.db" }), " \u00B7 strictly read-only."] })] }), jsxRuntimeExports.jsxs(Button, { variant: "ghost", size: "sm", className: "h-8 text-xs shrink-0 self-start", onClick: openLogs, children: [jsxRuntimeExports.jsx(ScrollText, { className: "h-3.5 w-3.5" }), " ", t("dashboard.viewLogs")] })] }), jsxRuntimeExports.jsx(CardContent, { className: "space-y-4", children: waStatus.state === "qr_pending" && waStatus.qr_code ? (jsxRuntimeExports.jsxs("div", { className: "space-y-3", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-col items-center gap-3 rounded-lg border bg-white p-4 sm:p-5 text-zinc-900 [&>svg]:max-w-full [&>svg]:h-auto", children: [jsxRuntimeExports.jsx(QRCodeSVG, { value: waStatus.qr_code, size: 210, includeMargin: true }), jsxRuntimeExports.jsx("div", { className: "text-center text-xs text-zinc-600", children: t("dashboard.qrInstructions") })] }), jsxRuntimeExports.jsx("div", { className: "flex justify-end", children: jsxRuntimeExports.jsxs(Button, { variant: "ghost", size: "sm", onClick: handleResetSession, disabled: busyAction !== null, children: [jsxRuntimeExports.jsx(RotateCcw, { className: "h-3.5 w-3.5" }), " ", t("dashboard.resetSessionQr")] }) })] })) : waStatus.state === "connected" ? (jsxRuntimeExports.jsxs("div", { className: "space-y-4", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-emerald-500/10 p-3.5 sm:p-4", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-3 min-w-0", children: [jsxRuntimeExports.jsx("div", { className: "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-500", children: jsxRuntimeExports.jsx(Wifi, { className: "h-5 w-5" }) }), jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [jsxRuntimeExports.jsxs("div", { className: "font-semibold truncate", children: ["+", waStatus.phone || "Connected"] }), jsxRuntimeExports.jsxs("div", { className: "text-xs text-muted-foreground break-words", children: [waStatus.push_name || t("dashboard.linkedDeviceFallback"), " \u00B7", " ", t("dashboard.connectedAgo", {
                                                                             time: formatRelativeTime(waStatus.connected_at, language),
-                                                                        })] })] })] }), jsxRuntimeExports.jsx(Badge, { variant: "success", children: t("dashboard.online") })] }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap gap-2", children: [jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", onClick: handleRefreshDirectory, disabled: busyAction !== null, children: [jsxRuntimeExports.jsx(RefreshCw, { className: `h-3.5 w-3.5 ${busyAction === "refresh" ? "animate-spin" : ""}` }), t("dashboard.refreshGroupsContacts")] }), jsxRuntimeExports.jsx(Button, { variant: "outline", size: "sm", asChild: true, children: jsxRuntimeExports.jsx(Link, { to: "/ui/whitelist", children: t("dashboard.chooseWhitelist") }) }), jsxRuntimeExports.jsx(Button, { variant: "outline", size: "sm", asChild: true, children: jsxRuntimeExports.jsx(Link, { to: "/ui/privacy#danger-zone", children: t("dashboard.switchAccountReset") }) }), jsxRuntimeExports.jsxs(Button, { variant: "destructive", size: "sm", onClick: handleLogout, disabled: busyAction !== null, children: [jsxRuntimeExports.jsx(LogOut, { className: "h-3.5 w-3.5" }), t("dashboard.unlinkLogout")] })] })] })) : (jsxRuntimeExports.jsxs("div", { className: "space-y-4", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-start gap-3 rounded-lg border border-dashed p-4", children: [jsxRuntimeExports.jsx(QrCode, { className: "h-8 w-8 text-muted-foreground shrink-0 mt-0.5" }), jsxRuntimeExports.jsxs("div", { className: "space-y-1 text-sm min-w-0", children: [jsxRuntimeExports.jsx("div", { className: "font-medium", children: t("dashboard.statusLabel", { state: waStateLabel }) }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground break-words", children: waStatus.last_error || t("dashboard.connectPrompt") })] })] }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap gap-2", children: [jsxRuntimeExports.jsxs(Button, { onClick: handleConnect, disabled: busyAction !== null, className: "flex-1", children: [jsxRuntimeExports.jsx(QrCode, { className: "h-4 w-4" }), busyAction === "connect"
+                                                                        })] })] })] }), jsxRuntimeExports.jsx(Badge, { variant: "success", className: "shrink-0", children: t("dashboard.online") })] }), jsxRuntimeExports.jsxs("div", { className: "grid grid-cols-1 sm:flex sm:flex-wrap gap-2", children: [jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", onClick: handleRefreshDirectory, disabled: busyAction !== null, children: [jsxRuntimeExports.jsx(RefreshCw, { className: `h-3.5 w-3.5 ${busyAction === "refresh" ? "animate-spin" : ""}` }), t("dashboard.refreshGroupsContacts")] }), jsxRuntimeExports.jsx(Button, { variant: "outline", size: "sm", asChild: true, children: jsxRuntimeExports.jsx(Link, { to: "/ui/whitelist", children: t("dashboard.chooseWhitelist") }) }), jsxRuntimeExports.jsx(Button, { variant: "outline", size: "sm", asChild: true, children: jsxRuntimeExports.jsx(Link, { to: "/ui/privacy#danger-zone", children: t("dashboard.switchAccountReset") }) }), jsxRuntimeExports.jsxs(Button, { variant: "destructive", size: "sm", onClick: handleLogout, disabled: busyAction !== null, children: [jsxRuntimeExports.jsx(LogOut, { className: "h-3.5 w-3.5" }), t("dashboard.unlinkLogout")] })] })] })) : (jsxRuntimeExports.jsxs("div", { className: "space-y-4", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-start gap-3 rounded-lg border border-dashed p-4", children: [jsxRuntimeExports.jsx(QrCode, { className: "h-8 w-8 text-muted-foreground shrink-0 mt-0.5" }), jsxRuntimeExports.jsxs("div", { className: "space-y-1 text-sm min-w-0", children: [jsxRuntimeExports.jsx("div", { className: "font-medium", children: t("dashboard.statusLabel", { state: waStateLabel }) }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground break-words", children: waStatus.last_error || t("dashboard.connectPrompt") })] })] }), jsxRuntimeExports.jsxs("div", { className: "flex flex-col sm:flex-row gap-2", children: [jsxRuntimeExports.jsxs(Button, { onClick: handleConnect, disabled: busyAction !== null, className: "sm:flex-1", children: [jsxRuntimeExports.jsx(QrCode, { className: "h-4 w-4" }), busyAction === "connect"
                                                             ? t("dashboard.connecting")
-                                                            : t("dashboard.connectShowQr")] }), jsxRuntimeExports.jsxs(Button, { variant: "outline", onClick: handleResetSession, disabled: busyAction !== null, children: [jsxRuntimeExports.jsx(RotateCcw, { className: "h-4 w-4" }), t("dashboard.resetWaSession")] })] }), jsxRuntimeExports.jsxs("div", { className: "text-xs text-muted-foreground text-right", children: [t("dashboard.switchNumberHint"), " ", jsxRuntimeExports.jsx(Link, { to: "/ui/privacy#danger-zone", className: "text-primary hover:underline", children: t("dashboard.openResetMenu") })] })] })) })] }), jsxRuntimeExports.jsxs(Card, { className: "lg:col-span-7", children: [jsxRuntimeExports.jsxs(CardHeader, { children: [jsxRuntimeExports.jsx(CardTitle, { className: "text-base", children: t("dashboard.chartTitle") }), jsxRuntimeExports.jsx(CardDescription, { children: t("dashboard.chartDesc") })] }), jsxRuntimeExports.jsx(CardContent, { className: "h-64", children: dailyData.length === 0 ? (jsxRuntimeExports.jsx("div", { className: "flex h-full items-center justify-center text-sm text-muted-foreground", children: t("dashboard.chartEmpty") })) : (jsxRuntimeExports.jsx(ResponsiveContainer, { width: "100%", height: "100%", children: jsxRuntimeExports.jsxs(AreaChart, { data: dailyData, children: [jsxRuntimeExports.jsx("defs", { children: jsxRuntimeExports.jsxs("linearGradient", { id: "mcpArea", x1: "0", y1: "0", x2: "0", y2: "1", children: [jsxRuntimeExports.jsx("stop", { offset: "5%", stopColor: "hsl(var(--primary))", stopOpacity: 0.35 }), jsxRuntimeExports.jsx("stop", { offset: "95%", stopColor: "hsl(var(--primary))", stopOpacity: 0 })] }) }), jsxRuntimeExports.jsx(CartesianGrid, { strokeDasharray: "3 3", className: "stroke-border" }), jsxRuntimeExports.jsx(XAxis, { dataKey: "date", tick: { fontSize: 11 }, className: "text-muted-foreground" }), jsxRuntimeExports.jsx(YAxis, { allowDecimals: false, tick: { fontSize: 11 } }), jsxRuntimeExports.jsx(Tooltip, { contentStyle: {
+                                                            : t("dashboard.connectShowQr")] }), jsxRuntimeExports.jsxs(Button, { variant: "outline", onClick: handleResetSession, disabled: busyAction !== null, children: [jsxRuntimeExports.jsx(RotateCcw, { className: "h-4 w-4" }), t("dashboard.resetWaSession")] })] }), jsxRuntimeExports.jsxs("div", { className: "text-xs text-muted-foreground text-left sm:text-right", children: [t("dashboard.switchNumberHint"), " ", jsxRuntimeExports.jsx(Link, { to: "/ui/privacy#danger-zone", className: "text-primary hover:underline", children: t("dashboard.openResetMenu") })] })] })) })] }), jsxRuntimeExports.jsxs(Card, { className: "lg:col-span-7 min-w-0", children: [jsxRuntimeExports.jsxs(CardHeader, { children: [jsxRuntimeExports.jsx(CardTitle, { className: "text-base", children: t("dashboard.chartTitle") }), jsxRuntimeExports.jsx(CardDescription, { children: t("dashboard.chartDesc") })] }), jsxRuntimeExports.jsx(CardContent, { className: "h-56 sm:h-64", children: dailyData.length === 0 ? (jsxRuntimeExports.jsx("div", { className: "flex h-full items-center justify-center text-sm text-muted-foreground", children: t("dashboard.chartEmpty") })) : (jsxRuntimeExports.jsx(ResponsiveContainer, { width: "100%", height: "100%", children: jsxRuntimeExports.jsxs(AreaChart, { data: dailyData, children: [jsxRuntimeExports.jsx("defs", { children: jsxRuntimeExports.jsxs("linearGradient", { id: "mcpArea", x1: "0", y1: "0", x2: "0", y2: "1", children: [jsxRuntimeExports.jsx("stop", { offset: "5%", stopColor: "hsl(var(--primary))", stopOpacity: 0.35 }), jsxRuntimeExports.jsx("stop", { offset: "95%", stopColor: "hsl(var(--primary))", stopOpacity: 0 })] }) }), jsxRuntimeExports.jsx(CartesianGrid, { strokeDasharray: "3 3", className: "stroke-border" }), jsxRuntimeExports.jsx(XAxis, { dataKey: "date", tick: { fontSize: 11 }, className: "text-muted-foreground" }), jsxRuntimeExports.jsx(YAxis, { allowDecimals: false, tick: { fontSize: 11 } }), jsxRuntimeExports.jsx(Tooltip, { contentStyle: {
                                                     backgroundColor: "hsl(var(--card))",
                                                     borderColor: "hsl(var(--border))",
                                                     borderRadius: "8px",
-                                                } }), jsxRuntimeExports.jsx(Area, { type: "monotone", dataKey: "count", stroke: "hsl(var(--primary))", fillOpacity: 1, fill: "url(#mcpArea)" })] }) })) })] })] }), jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { className: "flex flex-row items-center justify-between", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx(CardTitle, { className: "text-base", children: t("dashboard.syncHistoryTitle") }), jsxRuntimeExports.jsx(CardDescription, { children: t("dashboard.syncHistoryDesc") })] }), jsxRuntimeExports.jsx(Button, { variant: "ghost", size: "sm", asChild: true, children: jsxRuntimeExports.jsx(Link, { to: "/ui/whitelist", children: t("dashboard.manageInWhitelist") }) })] }), jsxRuntimeExports.jsx(CardContent, { children: jobs.length === 0 ? (jsxRuntimeExports.jsxs("div", { className: "py-6 text-center text-sm text-muted-foreground", children: [t("dashboard.syncHistoryEmptyBefore"), jsxRuntimeExports.jsx(Link, { to: "/ui/whitelist", className: "text-primary underline", children: t("dashboard.syncHistoryEmptyLink") }), t("dashboard.syncHistoryEmptyAfter")] })) : (jsxRuntimeExports.jsx("div", { className: "space-y-3", children: jobs.slice(0, 8).map((job) => {
+                                                } }), jsxRuntimeExports.jsx(Area, { type: "monotone", dataKey: "count", stroke: "hsl(var(--primary))", fillOpacity: 1, fill: "url(#mcpArea)" })] }) })) })] })] }), jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { className: "flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx(CardTitle, { className: "text-base", children: t("dashboard.syncHistoryTitle") }), jsxRuntimeExports.jsx(CardDescription, { children: t("dashboard.syncHistoryDesc") })] }), jsxRuntimeExports.jsx(Button, { variant: "ghost", size: "sm", className: "self-start sm:self-auto", asChild: true, children: jsxRuntimeExports.jsx(Link, { to: "/ui/whitelist", children: t("dashboard.manageInWhitelist") }) })] }), jsxRuntimeExports.jsx(CardContent, { children: jobs.length === 0 ? (jsxRuntimeExports.jsxs("div", { className: "py-6 text-center text-sm text-muted-foreground", children: [t("dashboard.syncHistoryEmptyBefore"), jsxRuntimeExports.jsx(Link, { to: "/ui/whitelist", className: "text-primary underline", children: t("dashboard.syncHistoryEmptyLink") }), t("dashboard.syncHistoryEmptyAfter")] })) : (jsxRuntimeExports.jsx("div", { className: "space-y-3", children: jobs.slice(0, 8).map((job) => {
                                 const pct = job.requested_chunks > 0
                                     ? Math.min(100, Math.round((job.completed_chunks / job.requested_chunks) * 100))
                                     : 0;
-                                return (jsxRuntimeExports.jsxs("div", { className: "rounded-lg border p-3 space-y-2", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2", children: [jsxRuntimeExports.jsx("span", { className: "font-medium text-sm", children: job.chat_label || job.chat_jid }), jsxRuntimeExports.jsx(Badge, { variant: job.status === "completed"
+                                return (jsxRuntimeExports.jsxs("div", { className: "rounded-lg border p-3 space-y-2", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2 min-w-0", children: [jsxRuntimeExports.jsx("span", { className: "font-medium text-sm break-words", children: job.chat_label || job.chat_jid }), jsxRuntimeExports.jsx(Badge, { variant: job.status === "completed"
                                                                 ? "success"
                                                                 : job.status === "running" || job.status === "queued"
                                                                     ? "warning"
                                                                     : job.status === "failed"
                                                                         ? "destructive"
-                                                                        : "secondary", children: t(`syncStatus.${job.status}`) })] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-3 text-xs text-muted-foreground", children: [jsxRuntimeExports.jsx("span", { children: t("dashboard.messagesAdded", { count: job.messages_added }) }), jsxRuntimeExports.jsx("span", { children: t("dashboard.chunkProgress", {
+                                                                        : "secondary", children: t(`syncStatus.${job.status}`) })] }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground", children: [jsxRuntimeExports.jsx("span", { children: t("dashboard.messagesAdded", { count: job.messages_added }) }), jsxRuntimeExports.jsx("span", { children: t("dashboard.chunkProgress", {
                                                                 completed: job.completed_chunks,
                                                                 requested: job.requested_chunks,
                                                             }) }), job.oldest_ts ? (jsxRuntimeExports.jsx("span", { children: t("dashboard.oldestLabel", {
                                                                 date: formatUnixDate(job.oldest_ts, language),
-                                                            }) })) : null, (job.status === "running" || job.status === "queued") && (jsxRuntimeExports.jsxs(Button, { variant: "ghost", size: "sm", className: "h-6 px-2 text-destructive", onClick: () => handleCancelJob(job.id), children: [jsxRuntimeExports.jsx(CircleX, { className: "h-3.5 w-3.5" }), " ", t("dashboard.cancelJob")] }))] })] }), (job.status === "running" || job.status === "queued") && jsxRuntimeExports.jsx(Progress, { value: pct }), job.error_msg && jsxRuntimeExports.jsx("div", { className: "text-xs text-destructive", children: job.error_msg })] }, job.id));
-                            }) })) })] }), jsxRuntimeExports.jsx(Dialog, { open: logsOpen, onOpenChange: setLogsOpen, children: jsxRuntimeExports.jsxs(DialogContent, { className: "max-w-3xl", children: [jsxRuntimeExports.jsxs(DialogHeader, { className: "flex flex-row items-center justify-between pr-8", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx(DialogTitle, { children: t("dashboard.logsDialogTitle") }), jsxRuntimeExports.jsx(DialogDescription, { children: t("dashboard.logsDialogDesc") })] }), jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", onClick: loadLogs, disabled: loadingLogs, children: [jsxRuntimeExports.jsx(RefreshCw, { className: `h-3.5 w-3.5 ${loadingLogs ? "animate-spin" : ""}` }), " ", t("common.refresh")] })] }), jsxRuntimeExports.jsx("div", { className: "max-h-[420px] overflow-y-auto rounded-md border bg-muted/40 p-3 font-mono text-xs space-y-1.5", children: logs.length === 0 ? (jsxRuntimeExports.jsx("div", { className: "text-center text-muted-foreground py-6", children: t("dashboard.logsEmpty") })) : (logs.map((entry, idx) => (jsxRuntimeExports.jsxs("div", { className: "border-b border-border/50 pb-1 last:border-0 break-all", children: [jsxRuntimeExports.jsxs("span", { className: "text-muted-foreground", children: ["[", formatUnixDate(entry.ts, language), "]"] }), " ", jsxRuntimeExports.jsx("span", { className: entry.level === "ERROR"
+                                                            }) })) : null, (job.status === "running" || job.status === "queued") && (jsxRuntimeExports.jsxs(Button, { variant: "ghost", size: "sm", className: "h-6 px-2 text-destructive", onClick: () => handleCancelJob(job.id), children: [jsxRuntimeExports.jsx(CircleX, { className: "h-3.5 w-3.5" }), " ", t("dashboard.cancelJob")] }))] })] }), (job.status === "running" || job.status === "queued") && jsxRuntimeExports.jsx(Progress, { value: pct }), job.error_msg && jsxRuntimeExports.jsx("div", { className: "text-xs text-destructive break-words", children: job.error_msg })] }, job.id));
+                            }) })) })] }), jsxRuntimeExports.jsx(Dialog, { open: logsOpen, onOpenChange: setLogsOpen, children: jsxRuntimeExports.jsxs(DialogContent, { className: "max-w-3xl", children: [jsxRuntimeExports.jsxs(DialogHeader, { className: "flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between pr-8 text-left", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx(DialogTitle, { children: t("dashboard.logsDialogTitle") }), jsxRuntimeExports.jsx(DialogDescription, { children: t("dashboard.logsDialogDesc") })] }), jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", className: "self-start sm:self-auto", onClick: loadLogs, disabled: loadingLogs, children: [jsxRuntimeExports.jsx(RefreshCw, { className: `h-3.5 w-3.5 ${loadingLogs ? "animate-spin" : ""}` }), " ", t("common.refresh")] })] }), jsxRuntimeExports.jsx("div", { className: "max-h-[420px] overflow-y-auto rounded-md border bg-muted/40 p-3 font-mono text-xs space-y-1.5", children: logs.length === 0 ? (jsxRuntimeExports.jsx("div", { className: "text-center text-muted-foreground py-6", children: t("dashboard.logsEmpty") })) : (logs.map((entry, idx) => (jsxRuntimeExports.jsxs("div", { className: "border-b border-border/50 pb-1 last:border-0 break-all", children: [jsxRuntimeExports.jsxs("span", { className: "text-muted-foreground", children: ["[", formatUnixDate(entry.ts, language), "]"] }), " ", jsxRuntimeExports.jsx("span", { className: entry.level === "ERROR"
                                             ? "text-destructive font-semibold"
                                             : entry.level === "WARN"
                                                 ? "text-amber-500 font-semibold"
@@ -69449,330 +70121,6 @@ function DashboardPage({ waStatus, syncJobs, onJobsUpdated, onWAStatusUpdated, }
                                                 .join(" ")] }))] }, idx)))) })] }) })] }));
 }
 
-var __defProp$1 = Object.defineProperty;
-var __name$1 = (target, value) => __defProp$1(target, "name", { value, configurable: true });
-var CHECKBOX_NAME = "Checkbox";
-var [createCheckboxContext, createCheckboxScope] = createContextScope(CHECKBOX_NAME);
-var [CheckboxProviderImpl, useCheckboxContext] = createCheckboxContext(CHECKBOX_NAME);
-function CheckboxProvider(props) {
-  const {
-    __scopeCheckbox,
-    checked: checkedProp,
-    children,
-    defaultChecked,
-    disabled,
-    form,
-    name,
-    onCheckedChange,
-    required,
-    value = "on",
-    // @ts-expect-error
-    internal_do_not_use_render
-  } = props;
-  const [checked, setChecked] = useControllableState({
-    prop: checkedProp,
-    defaultProp: defaultChecked ?? false,
-    onChange: onCheckedChange,
-    caller: CHECKBOX_NAME
-  });
-  const [control, setControl] = reactExports.useState(null);
-  const [bubbleInput, setBubbleInput] = reactExports.useState(null);
-  const [userClick, setUserClick] = reactExports.useState(null);
-  const isHydrated = useIsHydrated2();
-  const isFormControl = control ? !!form || !!control.closest("form") : (
-    // We set this to true by default so that events bubble to forms without JS (SSR)
-    !isHydrated
-  );
-  const context = {
-    checked,
-    disabled,
-    setChecked,
-    control,
-    setControl,
-    name,
-    form,
-    value,
-    userClick,
-    onUserClick: setUserClick,
-    required,
-    defaultChecked: isIndeterminate(defaultChecked) ? false : defaultChecked,
-    isFormControl,
-    bubbleInput,
-    setBubbleInput
-  };
-  return /* @__PURE__ */ jsxRuntimeExports.jsx(
-    CheckboxProviderImpl,
-    {
-      scope: __scopeCheckbox,
-      ...context,
-      children: isFunction(internal_do_not_use_render) ? internal_do_not_use_render(context) : children
-    }
-  );
-}
-__name$1(CheckboxProvider, "CheckboxProvider");
-var TRIGGER_NAME = "CheckboxTrigger";
-var CheckboxTrigger = /* @__PURE__ */ reactExports.forwardRef(
-  /* @__PURE__ */ __name$1(function CheckboxTrigger2({ __scopeCheckbox, onKeyDown, onClick, ...checkboxProps }, forwardedRef) {
-    const {
-      control,
-      value,
-      disabled,
-      checked,
-      required,
-      setControl,
-      setChecked,
-      onUserClick,
-      isFormControl,
-      bubbleInput
-    } = useCheckboxContext(TRIGGER_NAME, __scopeCheckbox);
-    const composedRefs = useComposedRefs(forwardedRef, setControl);
-    const initialCheckedStateRef = reactExports.useRef(checked);
-    reactExports.useEffect(() => {
-      const form = control?.form;
-      if (form) {
-        const reset = /* @__PURE__ */ __name$1(() => setChecked(initialCheckedStateRef.current), "reset");
-        form.addEventListener("reset", reset);
-        return () => form.removeEventListener("reset", reset);
-      }
-    }, [control, setChecked]);
-    return /* @__PURE__ */ jsxRuntimeExports.jsx(
-      Primitive.button,
-      {
-        type: "button",
-        role: "checkbox",
-        "aria-checked": isIndeterminate(checked) ? "mixed" : checked,
-        "aria-required": required,
-        "data-state": getState(checked),
-        "data-disabled": disabled ? "" : void 0,
-        disabled,
-        value,
-        ...checkboxProps,
-        ref: composedRefs,
-        onKeyDown: composeEventHandlers(onKeyDown, (event) => {
-          if (event.key === "Enter") event.preventDefault();
-        }),
-        onClick: composeEventHandlers(onClick, (event) => {
-          const hasConsumerStoppedPropagation = event.isPropagationStopped();
-          onUserClick({
-            requestedChecked: isIndeterminate(checked) ? true : !checked,
-            hasConsumerStoppedPropagation
-          });
-          setChecked((prevChecked) => isIndeterminate(prevChecked) ? true : !prevChecked);
-          if (bubbleInput && isFormControl) {
-            if (!hasConsumerStoppedPropagation) event.stopPropagation();
-          }
-        })
-      }
-    );
-  }, "CheckboxTrigger")
-);
-var Checkbox$1 = /* @__PURE__ */ reactExports.forwardRef(
-  // blank line to reduce diff noise
-  /* @__PURE__ */ __name$1(function Checkbox2(props, forwardedRef) {
-    const {
-      __scopeCheckbox,
-      name,
-      checked,
-      defaultChecked,
-      required,
-      disabled,
-      value,
-      onCheckedChange,
-      form,
-      ...checkboxProps
-    } = props;
-    return /* @__PURE__ */ jsxRuntimeExports.jsx(
-      CheckboxProvider,
-      {
-        __scopeCheckbox,
-        checked,
-        defaultChecked,
-        disabled,
-        required,
-        onCheckedChange,
-        name,
-        form,
-        value,
-        internal_do_not_use_render: ({ isFormControl }) => /* @__PURE__ */ jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [
-          /* @__PURE__ */ jsxRuntimeExports.jsx(
-            CheckboxTrigger,
-            {
-              ...checkboxProps,
-              ref: forwardedRef,
-              __scopeCheckbox
-            }
-          ),
-          isFormControl && /* @__PURE__ */ jsxRuntimeExports.jsx(
-            CheckboxBubbleInput,
-            {
-              __scopeCheckbox
-            }
-          )
-        ] })
-      }
-    );
-  }, "Checkbox")
-);
-var INDICATOR_NAME = "CheckboxIndicator";
-var CheckboxIndicator = /* @__PURE__ */ reactExports.forwardRef(
-  // blank line to reduce diff noise
-  /* @__PURE__ */ __name$1(function CheckboxIndicator2(props, forwardedRef) {
-    const { __scopeCheckbox, forceMount, ...indicatorProps } = props;
-    const context = useCheckboxContext(INDICATOR_NAME, __scopeCheckbox);
-    return /* @__PURE__ */ jsxRuntimeExports.jsx(
-      Presence,
-      {
-        present: forceMount || isIndeterminate(context.checked) || context.checked === true,
-        children: /* @__PURE__ */ jsxRuntimeExports.jsx(
-          Primitive.span,
-          {
-            "data-state": getState(context.checked),
-            "data-disabled": context.disabled ? "" : void 0,
-            ...indicatorProps,
-            ref: forwardedRef,
-            style: { pointerEvents: "none", ...props.style }
-          }
-        )
-      }
-    );
-  }, "CheckboxIndicator")
-);
-var BUBBLE_INPUT_NAME = "CheckboxBubbleInput";
-var CheckboxBubbleInput = /* @__PURE__ */ reactExports.forwardRef(
-  // blank line to reduce diff noise
-  /* @__PURE__ */ __name$1(function CheckboxBubbleInput2({ __scopeCheckbox, onClick, ...props }, forwardedRef) {
-    const {
-      control,
-      userClick,
-      checked,
-      defaultChecked,
-      required,
-      disabled,
-      name,
-      value,
-      form,
-      bubbleInput,
-      setBubbleInput
-    } = useCheckboxContext(BUBBLE_INPUT_NAME, __scopeCheckbox);
-    const composedRefs = useComposedRefs(forwardedRef, setBubbleInput);
-    const controlSize = useSize(control);
-    const shouldStopClickPropagationRef = reactExports.useRef(false);
-    const prevCheckedRef = reactExports.useRef(checked);
-    const handledUserClickRef = reactExports.useRef(userClick);
-    const pendingUserClickRef = reactExports.useRef(null);
-    reactExports.useEffect(() => {
-      const input = bubbleInput;
-      if (!input) return;
-      const inputProto = window.HTMLInputElement.prototype;
-      const descriptor = Object.getOwnPropertyDescriptor(
-        inputProto,
-        "checked"
-      );
-      const setChecked = descriptor.set;
-      if (!setChecked) return;
-      const checkedChanged = prevCheckedRef.current !== checked;
-      prevCheckedRef.current = checked;
-      const isNewUserClick = userClick !== null && userClick !== handledUserClickRef.current;
-      handledUserClickRef.current = userClick;
-      if (isNewUserClick) {
-        pendingUserClickRef.current = checkedChanged ? null : userClick;
-        if (checkedChanged) {
-          input.indeterminate = isIndeterminate(checked);
-          setChecked.call(input, isIndeterminate(checked) ? false : checked);
-        }
-        input.dispatchEvent(
-          new Event("click", { bubbles: !userClick.hasConsumerStoppedPropagation })
-        );
-      } else if (checkedChanged) {
-        const pendingUserClick = pendingUserClickRef.current;
-        pendingUserClickRef.current = null;
-        const isPendingUserChange = pendingUserClick?.requestedChecked === checked;
-        shouldStopClickPropagationRef.current = true;
-        input.indeterminate = isIndeterminate(checked);
-        setChecked.call(input, isIndeterminate(checked) ? false : checked);
-        input.dispatchEvent(
-          new Event("click", {
-            bubbles: !(isPendingUserChange && pendingUserClick.hasConsumerStoppedPropagation)
-          })
-        );
-        shouldStopClickPropagationRef.current = false;
-      }
-    }, [bubbleInput, checked, userClick]);
-    const defaultCheckedRef = reactExports.useRef(isIndeterminate(checked) ? false : checked);
-    return /* @__PURE__ */ jsxRuntimeExports.jsx(
-      Primitive.input,
-      {
-        type: "checkbox",
-        "aria-hidden": true,
-        defaultChecked: defaultChecked ?? defaultCheckedRef.current,
-        required,
-        disabled,
-        name,
-        value,
-        form,
-        ...props,
-        tabIndex: -1,
-        ref: composedRefs,
-        onClick: composeEventHandlers(onClick, (event) => {
-          if (shouldStopClickPropagationRef.current) {
-            event.stopPropagation();
-          }
-        }),
-        style: {
-          ...props.style,
-          ...controlSize,
-          position: "absolute",
-          pointerEvents: "none",
-          opacity: 0,
-          margin: 0,
-          // We transform because the input is absolutely positioned but we have
-          // rendered it **after** the button. This pulls it back to sit on top
-          // of the button.
-          transform: "translateX(-100%)"
-        }
-      }
-    );
-  }, "CheckboxBubbleInput")
-);
-function isFunction(value) {
-  return typeof value === "function";
-}
-__name$1(isFunction, "isFunction");
-function isIndeterminate(checked) {
-  return checked === "indeterminate";
-}
-__name$1(isIndeterminate, "isIndeterminate");
-function getState(checked) {
-  return isIndeterminate(checked) ? "indeterminate" : checked ? "checked" : "unchecked";
-}
-__name$1(getState, "getState");
-
-const Checkbox = reactExports.forwardRef(({ className, ...props }, ref) => (jsxRuntimeExports.jsx(Checkbox$1, { ref: ref, className: cn("peer h-4 w-4 shrink-0 rounded-sm border border-primary shadow focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground", className), ...props, children: jsxRuntimeExports.jsx(CheckboxIndicator, { className: cn("flex items-center justify-center text-current"), children: jsxRuntimeExports.jsx(Check, { className: "h-3.5 w-3.5" }) }) })));
-Checkbox.displayName = Checkbox$1.displayName;
-
-var __defProp = Object.defineProperty;
-var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
-var Label$1 = /* @__PURE__ */ reactExports.forwardRef(
-  /* @__PURE__ */ __name(function Label2(props, forwardedRef) {
-    return /* @__PURE__ */ jsxRuntimeExports.jsx(
-      Primitive.label,
-      {
-        ...props,
-        ref: forwardedRef,
-        onMouseDown: (event) => {
-          const target = event.target;
-          if (target.closest("button, input, select, textarea")) return;
-          props.onMouseDown?.(event);
-          if (!event.defaultPrevented && event.detail > 1) event.preventDefault();
-        }
-      }
-    );
-  }, "Label")
-);
-
-const Label = reactExports.forwardRef(({ className, ...props }, ref) => (jsxRuntimeExports.jsx(Label$1, { ref: ref, className: cn("text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70", className), ...props })));
-Label.displayName = Label$1.displayName;
-
 const mcpTools = [
     { name: "list_chats", descKey: "mcp.toolListChats" },
     { name: "search_messages", descKey: "mcp.toolSearchMessages" },
@@ -69780,20 +70128,19 @@ const mcpTools = [
     { name: "get_message_context", descKey: "mcp.toolGetMessageContext" },
     { name: "get_chat_stats", descKey: "mcp.toolGetChatStats" },
     { name: "list_shared_links", descKey: "mcp.toolListSharedLinks" },
+    { name: "get_message_media", descKey: "mcp.toolGetMessageMedia" },
 ];
 function McpPage() {
     const { language, t } = useLanguage();
     const [tokens, setTokens] = reactExports.useState([]);
     const [whitelisted, setWhitelisted] = reactExports.useState([]);
     const [loading, setLoading] = reactExports.useState(true);
-    // Create modal
     const [createOpen, setCreateOpen] = reactExports.useState(false);
     const [newName, setNewName] = reactExports.useState("");
     const [allChats, setAllChats] = reactExports.useState(true);
     const [selectedChats, setSelectedChats] = reactExports.useState([]);
     const [maxAgeDays, setMaxAgeDays] = reactExports.useState("90");
     const [creating, setCreating] = reactExports.useState(false);
-    // Created raw token dialog
     const [revealedToken, setRevealedToken] = reactExports.useState(null);
     const [copiedKey, setCopiedKey] = reactExports.useState(null);
     const load = async () => {
@@ -69893,9 +70240,11 @@ function McpPage() {
             },
         },
     }, null, 2);
-    return (jsxRuntimeExports.jsxs("div", { className: "space-y-6", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx("h1", { className: "text-2xl font-bold tracking-tight", children: t("mcp.title") }), jsxRuntimeExports.jsx("p", { className: "text-sm text-muted-foreground", children: t("mcp.subtitle") })] }), jsxRuntimeExports.jsxs(Button, { size: "sm", onClick: () => setCreateOpen(true), children: [jsxRuntimeExports.jsx(Plus, { className: "h-4 w-4" }), " ", t("mcp.createTokenBtn")] })] }), jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { children: [jsxRuntimeExports.jsxs(CardTitle, { className: "text-base flex items-center gap-2", children: [jsxRuntimeExports.jsx(KeyRound, { className: "h-4 w-4 text-primary" }), " ", t("mcp.tokensCardTitle")] }), jsxRuntimeExports.jsx(CardDescription, { children: t("mcp.tokensCardDesc") })] }), jsxRuntimeExports.jsx(CardContent, { className: "p-0", children: jsxRuntimeExports.jsx("div", { className: "overflow-x-auto", children: jsxRuntimeExports.jsxs("table", { className: "w-full text-sm", children: [jsxRuntimeExports.jsx("thead", { children: jsxRuntimeExports.jsxs("tr", { className: "border-y bg-muted/40 text-left text-xs font-medium text-muted-foreground", children: [jsxRuntimeExports.jsx("th", { className: "p-3", children: t("mcp.colName") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("mcp.colChatScope") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("mcp.colMaxAge") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("mcp.colCreated") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("mcp.colLastUsed") }), jsxRuntimeExports.jsx("th", { className: "p-3 text-right", children: t("mcp.colAction") })] }) }), jsxRuntimeExports.jsx("tbody", { className: "divide-y", children: loading ? (jsxRuntimeExports.jsx("tr", { children: jsxRuntimeExports.jsx("td", { colSpan: 6, className: "p-6 text-center text-muted-foreground", children: t("mcp.loadingTokens") }) })) : tokens.length === 0 ? (jsxRuntimeExports.jsx("tr", { children: jsxRuntimeExports.jsxs("td", { colSpan: 6, className: "p-6 text-center text-muted-foreground", children: [t("mcp.noTokensBefore"), jsxRuntimeExports.jsx("strong", { children: t("mcp.noTokensStrong") }), t("mcp.noTokensAfter")] }) })) : (tokens.map((tok) => (jsxRuntimeExports.jsxs("tr", { children: [jsxRuntimeExports.jsx("td", { className: "p-3 font-medium", children: tok.name }), jsxRuntimeExports.jsx("td", { className: "p-3", children: jsxRuntimeExports.jsx("div", { className: "flex flex-wrap gap-1", children: tok.chats.map((c) => (jsxRuntimeExports.jsx(Badge, { variant: "secondary", className: "text-xs", children: c === "*" ? t("mcp.allChatsScope") : c }, c))) }) }), jsxRuntimeExports.jsx("td", { className: "p-3 text-xs", children: t("mcp.daysUnit", { days: tok.max_age_days }) }), jsxRuntimeExports.jsx("td", { className: "p-3 text-xs text-muted-foreground", children: formatUnixDate(tok.created_at, language) }), jsxRuntimeExports.jsx("td", { className: "p-3 text-xs text-muted-foreground", children: tok.last_used_at
-                                                        ? formatRelativeTime(tok.last_used_at, language)
-                                                        : t("mcp.neverUsed") }), jsxRuntimeExports.jsx("td", { className: "p-3 text-right", children: jsxRuntimeExports.jsxs(Button, { variant: "ghost", size: "sm", className: "text-destructive hover:text-destructive", onClick: () => handleRevoke(tok.name), children: [jsxRuntimeExports.jsx(Trash2, { className: "h-3.5 w-3.5" }), " ", t("mcp.revokeBtn")] }) })] }, tok.name)))) })] }) }) })] }), jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { children: [jsxRuntimeExports.jsx(CardTitle, { className: "text-base", children: t("mcp.integrationTitle") }), jsxRuntimeExports.jsxs(CardDescription, { children: [t("mcp.integrationDescPrefix"), jsxRuntimeExports.jsx("code", { children: "stdio" }), " (", jsxRuntimeExports.jsx("code", { children: "reed mcp" }), ")", t("mcp.integrationDescMid"), jsxRuntimeExports.jsx("code", { children: "Streamable HTTP" }), " (", jsxRuntimeExports.jsxs("code", { children: [originUrl, "/mcp"] }), ")."] })] }), jsxRuntimeExports.jsx(CardContent, { children: jsxRuntimeExports.jsxs(Tabs, { defaultValue: "http", children: [jsxRuntimeExports.jsxs(TabsList, { children: [jsxRuntimeExports.jsxs(TabsTrigger, { value: "http", className: "gap-1.5", children: [jsxRuntimeExports.jsx(Webhook, { className: "h-3.5 w-3.5" }), " ", t("mcp.httpTab")] }), jsxRuntimeExports.jsxs(TabsTrigger, { value: "stdio", className: "gap-1.5", children: [jsxRuntimeExports.jsx(Terminal, { className: "h-3.5 w-3.5" }), " ", t("mcp.stdioTab")] })] }), jsxRuntimeExports.jsx(TabsContent, { value: "http", className: "mt-3", children: jsxRuntimeExports.jsxs("div", { className: "relative", children: [jsxRuntimeExports.jsx("pre", { className: "rounded-lg border bg-muted/50 p-4 text-xs overflow-x-auto font-mono", children: httpConfigJSON }), jsxRuntimeExports.jsxs(Button, { size: "sm", variant: "secondary", className: "absolute right-3 top-3 h-7 text-xs", onClick: () => copyText("http", httpConfigJSON), children: [copiedKey === "http" ? (jsxRuntimeExports.jsx(Check, { className: "h-3.5 w-3.5" })) : (jsxRuntimeExports.jsx(Copy, { className: "h-3.5 w-3.5" })), t("common.copy")] })] }) }), jsxRuntimeExports.jsx(TabsContent, { value: "stdio", className: "mt-3", children: jsxRuntimeExports.jsxs("div", { className: "relative", children: [jsxRuntimeExports.jsx("pre", { className: "rounded-lg border bg-muted/50 p-4 text-xs overflow-x-auto font-mono", children: stdioConfigJSON }), jsxRuntimeExports.jsxs(Button, { size: "sm", variant: "secondary", className: "absolute right-3 top-3 h-7 text-xs", onClick: () => copyText("stdio", stdioConfigJSON), children: [copiedKey === "stdio" ? (jsxRuntimeExports.jsx(Check, { className: "h-3.5 w-3.5" })) : (jsxRuntimeExports.jsx(Copy, { className: "h-3.5 w-3.5" })), t("common.copy")] })] }) })] }) })] }), jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsx(CardHeader, { children: jsxRuntimeExports.jsx(CardTitle, { className: "text-base", children: t("mcp.catalogTitle") }) }), jsxRuntimeExports.jsx(CardContent, { className: "grid gap-3 sm:grid-cols-2 lg:grid-cols-3", children: mcpTools.map((tool) => (jsxRuntimeExports.jsxs("div", { className: "rounded-lg border p-3.5 space-y-1", children: [jsxRuntimeExports.jsx("div", { className: "font-mono text-xs font-semibold text-primary", children: tool.name }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t(tool.descKey) })] }, tool.name))) })] }), jsxRuntimeExports.jsx(Dialog, { open: createOpen, onOpenChange: setCreateOpen, children: jsxRuntimeExports.jsxs(DialogContent, { children: [jsxRuntimeExports.jsxs(DialogHeader, { children: [jsxRuntimeExports.jsx(DialogTitle, { children: t("mcp.createDialogTitle") }), jsxRuntimeExports.jsx(DialogDescription, { children: t("mcp.createDialogDesc") })] }), jsxRuntimeExports.jsxs("form", { onSubmit: handleCreate, className: "space-y-4", children: [jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("mcp.tokenNameLabel") }), jsxRuntimeExports.jsx(Input, { placeholder: t("mcp.tokenNamePlaceholder"), value: newName, onChange: (e) => setNewName(e.target.value), required: true })] }), jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("mcp.maxAgeLabel") }), jsxRuntimeExports.jsx(Input, { type: "number", min: 1, value: maxAgeDays, onChange: (e) => setMaxAgeDays(e.target.value) })] }), jsxRuntimeExports.jsxs("div", { className: "space-y-2", children: [jsxRuntimeExports.jsx(Label, { children: t("mcp.allowedScopeLabel") }), jsxRuntimeExports.jsxs("label", { className: "flex items-center gap-2 text-sm cursor-pointer", children: [jsxRuntimeExports.jsx(Checkbox, { checked: allChats, onCheckedChange: (v) => setAllChats(Boolean(v)) }), jsxRuntimeExports.jsx("span", { children: t("mcp.allWhitelistedOption") })] }), !allChats && (jsxRuntimeExports.jsx("div", { className: "max-h-40 overflow-y-auto rounded-md border p-2.5 space-y-2", children: whitelisted.length === 0 ? (jsxRuntimeExports.jsx("div", { className: "text-xs text-muted-foreground", children: t("mcp.noWhitelistedHint") })) : (whitelisted.map((c) => {
+    return (jsxRuntimeExports.jsxs("div", { className: "space-y-6", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx("h1", { className: "text-xl sm:text-2xl font-bold tracking-tight", children: t("mcp.title") }), jsxRuntimeExports.jsx("p", { className: "text-sm text-muted-foreground", children: t("mcp.subtitle") })] }), jsxRuntimeExports.jsxs(Button, { size: "sm", className: "w-full sm:w-auto", onClick: () => setCreateOpen(true), children: [jsxRuntimeExports.jsx(Plus, { className: "h-4 w-4" }), " ", t("mcp.createTokenBtn")] })] }), jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { children: [jsxRuntimeExports.jsxs(CardTitle, { className: "text-base flex items-center gap-2", children: [jsxRuntimeExports.jsx(KeyRound, { className: "h-4 w-4 text-primary" }), " ", t("mcp.tokensCardTitle")] }), jsxRuntimeExports.jsx(CardDescription, { children: t("mcp.tokensCardDesc") })] }), jsxRuntimeExports.jsxs(CardContent, { className: "p-0", children: [jsxRuntimeExports.jsx("div", { className: "md:hidden divide-y border-t", children: loading ? (jsxRuntimeExports.jsx("div", { className: "p-6 text-center text-sm text-muted-foreground", children: t("mcp.loadingTokens") })) : tokens.length === 0 ? (jsxRuntimeExports.jsxs("div", { className: "p-6 text-center text-sm text-muted-foreground", children: [t("mcp.noTokensBefore"), jsxRuntimeExports.jsx("strong", { children: t("mcp.noTokensStrong") }), t("mcp.noTokensAfter")] })) : (tokens.map((tok) => (jsxRuntimeExports.jsxs("div", { className: "p-3.5 space-y-2.5", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-2", children: [jsxRuntimeExports.jsx("span", { className: "font-medium text-sm truncate", children: tok.name }), jsxRuntimeExports.jsxs(Button, { variant: "ghost", size: "sm", className: "h-8 px-2 text-destructive hover:text-destructive shrink-0", onClick: () => handleRevoke(tok.name), children: [jsxRuntimeExports.jsx(Trash2, { className: "h-3.5 w-3.5" }), " ", t("mcp.revokeBtn")] })] }), jsxRuntimeExports.jsx("div", { className: "flex flex-wrap gap-1", children: tok.chats.map((c) => (jsxRuntimeExports.jsx(Badge, { variant: "secondary", className: "text-xs", children: c === "*" ? t("mcp.allChatsScope") : c }, c))) }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground", children: [jsxRuntimeExports.jsxs("span", { children: [t("mcp.colMaxAge"), ": ", t("mcp.daysUnit", { days: tok.max_age_days })] }), jsxRuntimeExports.jsxs("span", { children: [t("mcp.colCreated"), ": ", formatUnixDate(tok.created_at, language)] }), jsxRuntimeExports.jsxs("span", { children: [t("mcp.colLastUsed"), ":", " ", tok.last_used_at
+                                                            ? formatRelativeTime(tok.last_used_at, language)
+                                                            : t("mcp.neverUsed")] })] })] }, tok.name)))) }), jsxRuntimeExports.jsx("div", { className: "hidden md:block overflow-x-auto", children: jsxRuntimeExports.jsxs("table", { className: "w-full text-sm", children: [jsxRuntimeExports.jsx("thead", { children: jsxRuntimeExports.jsxs("tr", { className: "border-y bg-muted/40 text-left text-xs font-medium text-muted-foreground", children: [jsxRuntimeExports.jsx("th", { className: "p-3", children: t("mcp.colName") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("mcp.colChatScope") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("mcp.colMaxAge") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("mcp.colCreated") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("mcp.colLastUsed") }), jsxRuntimeExports.jsx("th", { className: "p-3 text-right", children: t("mcp.colAction") })] }) }), jsxRuntimeExports.jsx("tbody", { className: "divide-y", children: loading ? (jsxRuntimeExports.jsx("tr", { children: jsxRuntimeExports.jsx("td", { colSpan: 6, className: "p-6 text-center text-muted-foreground", children: t("mcp.loadingTokens") }) })) : tokens.length === 0 ? (jsxRuntimeExports.jsx("tr", { children: jsxRuntimeExports.jsxs("td", { colSpan: 6, className: "p-6 text-center text-muted-foreground", children: [t("mcp.noTokensBefore"), jsxRuntimeExports.jsx("strong", { children: t("mcp.noTokensStrong") }), t("mcp.noTokensAfter")] }) })) : (tokens.map((tok) => (jsxRuntimeExports.jsxs("tr", { children: [jsxRuntimeExports.jsx("td", { className: "p-3 font-medium", children: tok.name }), jsxRuntimeExports.jsx("td", { className: "p-3", children: jsxRuntimeExports.jsx("div", { className: "flex flex-wrap gap-1", children: tok.chats.map((c) => (jsxRuntimeExports.jsx(Badge, { variant: "secondary", className: "text-xs", children: c === "*" ? t("mcp.allChatsScope") : c }, c))) }) }), jsxRuntimeExports.jsx("td", { className: "p-3 text-xs", children: t("mcp.daysUnit", { days: tok.max_age_days }) }), jsxRuntimeExports.jsx("td", { className: "p-3 text-xs text-muted-foreground", children: formatUnixDate(tok.created_at, language) }), jsxRuntimeExports.jsx("td", { className: "p-3 text-xs text-muted-foreground", children: tok.last_used_at
+                                                            ? formatRelativeTime(tok.last_used_at, language)
+                                                            : t("mcp.neverUsed") }), jsxRuntimeExports.jsx("td", { className: "p-3 text-right", children: jsxRuntimeExports.jsxs(Button, { variant: "ghost", size: "sm", className: "text-destructive hover:text-destructive", onClick: () => handleRevoke(tok.name), children: [jsxRuntimeExports.jsx(Trash2, { className: "h-3.5 w-3.5" }), " ", t("mcp.revokeBtn")] }) })] }, tok.name)))) })] }) })] })] }), jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { children: [jsxRuntimeExports.jsx(CardTitle, { className: "text-base", children: t("mcp.integrationTitle") }), jsxRuntimeExports.jsxs(CardDescription, { children: [t("mcp.integrationDescPrefix"), jsxRuntimeExports.jsx("code", { children: "stdio" }), " (", jsxRuntimeExports.jsx("code", { children: "reed mcp" }), ")", t("mcp.integrationDescMid"), jsxRuntimeExports.jsx("code", { children: "Streamable HTTP" }), " (", jsxRuntimeExports.jsxs("code", { className: "break-all", children: [originUrl, "/mcp"] }), ")."] })] }), jsxRuntimeExports.jsx(CardContent, { children: jsxRuntimeExports.jsxs(Tabs, { defaultValue: "http", children: [jsxRuntimeExports.jsxs(TabsList, { className: "grid grid-cols-2 w-full sm:inline-flex sm:w-auto", children: [jsxRuntimeExports.jsxs(TabsTrigger, { value: "http", className: "gap-1.5", children: [jsxRuntimeExports.jsx(Webhook, { className: "h-3.5 w-3.5" }), " ", t("mcp.httpTab")] }), jsxRuntimeExports.jsxs(TabsTrigger, { value: "stdio", className: "gap-1.5", children: [jsxRuntimeExports.jsx(Terminal, { className: "h-3.5 w-3.5" }), " ", t("mcp.stdioTab")] })] }), jsxRuntimeExports.jsx(TabsContent, { value: "http", className: "mt-3", children: jsxRuntimeExports.jsxs("div", { className: "relative", children: [jsxRuntimeExports.jsx("pre", { className: "rounded-lg border bg-muted/50 p-4 pt-12 sm:pt-4 sm:pr-24 text-xs overflow-x-auto font-mono", children: httpConfigJSON }), jsxRuntimeExports.jsxs(Button, { size: "sm", variant: "secondary", className: "absolute right-3 top-3 h-7 text-xs", onClick: () => copyText("http", httpConfigJSON), children: [copiedKey === "http" ? (jsxRuntimeExports.jsx(Check, { className: "h-3.5 w-3.5" })) : (jsxRuntimeExports.jsx(Copy, { className: "h-3.5 w-3.5" })), t("common.copy")] })] }) }), jsxRuntimeExports.jsx(TabsContent, { value: "stdio", className: "mt-3", children: jsxRuntimeExports.jsxs("div", { className: "relative", children: [jsxRuntimeExports.jsx("pre", { className: "rounded-lg border bg-muted/50 p-4 pt-12 sm:pt-4 sm:pr-24 text-xs overflow-x-auto font-mono", children: stdioConfigJSON }), jsxRuntimeExports.jsxs(Button, { size: "sm", variant: "secondary", className: "absolute right-3 top-3 h-7 text-xs", onClick: () => copyText("stdio", stdioConfigJSON), children: [copiedKey === "stdio" ? (jsxRuntimeExports.jsx(Check, { className: "h-3.5 w-3.5" })) : (jsxRuntimeExports.jsx(Copy, { className: "h-3.5 w-3.5" })), t("common.copy")] })] }) })] }) })] }), jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsx(CardHeader, { children: jsxRuntimeExports.jsx(CardTitle, { className: "text-base", children: t("mcp.catalogTitle") }) }), jsxRuntimeExports.jsx(CardContent, { className: "grid gap-3 sm:grid-cols-2 lg:grid-cols-3", children: mcpTools.map((tool) => (jsxRuntimeExports.jsxs("div", { className: "rounded-lg border p-3.5 space-y-1", children: [jsxRuntimeExports.jsx("div", { className: "font-mono text-xs font-semibold text-primary", children: tool.name }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t(tool.descKey) })] }, tool.name))) })] }), jsxRuntimeExports.jsx(Dialog, { open: createOpen, onOpenChange: setCreateOpen, children: jsxRuntimeExports.jsxs(DialogContent, { children: [jsxRuntimeExports.jsxs(DialogHeader, { children: [jsxRuntimeExports.jsx(DialogTitle, { children: t("mcp.createDialogTitle") }), jsxRuntimeExports.jsx(DialogDescription, { children: t("mcp.createDialogDesc") })] }), jsxRuntimeExports.jsxs("form", { onSubmit: handleCreate, className: "space-y-4", children: [jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("mcp.tokenNameLabel") }), jsxRuntimeExports.jsx(Input, { placeholder: t("mcp.tokenNamePlaceholder"), value: newName, onChange: (e) => setNewName(e.target.value), required: true })] }), jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("mcp.maxAgeLabel") }), jsxRuntimeExports.jsx(Input, { type: "number", min: 1, value: maxAgeDays, onChange: (e) => setMaxAgeDays(e.target.value) })] }), jsxRuntimeExports.jsxs("div", { className: "space-y-2", children: [jsxRuntimeExports.jsx(Label, { children: t("mcp.allowedScopeLabel") }), jsxRuntimeExports.jsxs("label", { className: "flex items-center gap-2 text-sm cursor-pointer", children: [jsxRuntimeExports.jsx(Checkbox, { checked: allChats, onCheckedChange: (v) => setAllChats(Boolean(v)) }), jsxRuntimeExports.jsx("span", { children: t("mcp.allWhitelistedOption") })] }), !allChats && (jsxRuntimeExports.jsx("div", { className: "max-h-40 overflow-y-auto rounded-md border p-2.5 space-y-2", children: whitelisted.length === 0 ? (jsxRuntimeExports.jsx("div", { className: "text-xs text-muted-foreground", children: t("mcp.noWhitelistedHint") })) : (whitelisted.map((c) => {
                                                 const lbl = c.label || c.jid;
                                                 const checked = selectedChats.includes(lbl);
                                                 return (jsxRuntimeExports.jsxs("label", { className: "flex items-center gap-2 text-xs cursor-pointer", children: [jsxRuntimeExports.jsx(Checkbox, { checked: checked, onCheckedChange: (v) => {
@@ -69912,7 +70261,6 @@ function PrivacyPage() {
     const [resetBusy, setResetBusy] = reactExports.useState(null);
     const [factoryDialogOpen, setFactoryDialogOpen] = reactExports.useState(false);
     const [confirmText, setConfirmText] = reactExports.useState("");
-    // Live redaction tester
     const [sampleText, setSampleText] = reactExports.useState(() => translate(language, "privacy.defaultSampleText"));
     const [testResult, setTestResult] = reactExports.useState(null);
     reactExports.useEffect(() => {
@@ -70043,15 +70391,15 @@ function PrivacyPage() {
     if (!settings) {
         return (jsxRuntimeExports.jsx("div", { className: "py-12 text-center text-sm text-muted-foreground", children: t("privacy.loadingSettings") }));
     }
-    return (jsxRuntimeExports.jsxs("div", { className: "space-y-6", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx("h1", { className: "text-2xl font-bold tracking-tight", children: t("privacy.title") }), jsxRuntimeExports.jsx("p", { className: "text-sm text-muted-foreground", children: t("privacy.subtitle") })] }), jsxRuntimeExports.jsxs("form", { onSubmit: handleSave, className: "grid gap-6 lg:grid-cols-2", children: [jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { children: [jsxRuntimeExports.jsxs(CardTitle, { className: "text-base flex items-center gap-2", children: [jsxRuntimeExports.jsx(ShieldCheck, { className: "h-4 w-4 text-primary" }), " ", t("privacy.redactionCardTitle")] }), jsxRuntimeExports.jsx(CardDescription, { children: t("privacy.redactionCardDesc") })] }), jsxRuntimeExports.jsxs(CardContent, { className: "space-y-5", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.redactCardLabel") }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t("privacy.redactCardDesc") })] }), jsxRuntimeExports.jsx(Switch, { checked: settings.redact_card_numbers, onCheckedChange: (v) => setSettings({ ...settings, redact_card_numbers: v }) })] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.redactOtpLabel") }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t("privacy.redactOtpDesc") })] }), jsxRuntimeExports.jsx(Switch, { checked: settings.redact_otp, onCheckedChange: (v) => setSettings({ ...settings, redact_otp: v }) })] }), jsxRuntimeExports.jsxs("div", { className: "space-y-2", children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.keywordsLabel") }), jsxRuntimeExports.jsxs("div", { className: "flex gap-2", children: [jsxRuntimeExports.jsx(Input, { placeholder: t("privacy.keywordsPlaceholder"), value: newKeyword, onChange: (e) => setNewKeyword(e.target.value), onKeyDown: (e) => {
+    return (jsxRuntimeExports.jsxs("div", { className: "space-y-6", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx("h1", { className: "text-xl sm:text-2xl font-bold tracking-tight", children: t("privacy.title") }), jsxRuntimeExports.jsx("p", { className: "text-sm text-muted-foreground", children: t("privacy.subtitle") })] }), jsxRuntimeExports.jsxs("form", { onSubmit: handleSave, className: "grid gap-6 lg:grid-cols-2", children: [jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { children: [jsxRuntimeExports.jsxs(CardTitle, { className: "text-base flex items-center gap-2", children: [jsxRuntimeExports.jsx(ShieldCheck, { className: "h-4 w-4 text-primary" }), " ", t("privacy.redactionCardTitle")] }), jsxRuntimeExports.jsx(CardDescription, { children: t("privacy.redactionCardDesc") })] }), jsxRuntimeExports.jsxs(CardContent, { className: "space-y-5", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-4", children: [jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.redactCardLabel") }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t("privacy.redactCardDesc") })] }), jsxRuntimeExports.jsx(Switch, { className: "shrink-0", checked: settings.redact_card_numbers, onCheckedChange: (v) => setSettings({ ...settings, redact_card_numbers: v }) })] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-4", children: [jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.redactOtpLabel") }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t("privacy.redactOtpDesc") })] }), jsxRuntimeExports.jsx(Switch, { className: "shrink-0", checked: settings.redact_otp, onCheckedChange: (v) => setSettings({ ...settings, redact_otp: v }) })] }), jsxRuntimeExports.jsxs("div", { className: "space-y-2", children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.keywordsLabel") }), jsxRuntimeExports.jsxs("div", { className: "flex gap-2", children: [jsxRuntimeExports.jsx(Input, { placeholder: t("privacy.keywordsPlaceholder"), value: newKeyword, onChange: (e) => setNewKeyword(e.target.value), onKeyDown: (e) => {
                                                             if (e.key === "Enter") {
                                                                 e.preventDefault();
                                                                 addKeyword();
                                                             }
-                                                        } }), jsxRuntimeExports.jsx(Button, { type: "button", variant: "outline", onClick: addKeyword, children: jsxRuntimeExports.jsx(Plus, { className: "h-4 w-4" }) })] }), jsxRuntimeExports.jsx("div", { className: "flex flex-wrap gap-1.5 pt-1", children: settings.redact_keywords.map((kw) => (jsxRuntimeExports.jsxs(Badge, { variant: "secondary", className: "gap-1 pr-1", children: [kw, jsxRuntimeExports.jsx("button", { type: "button", className: "rounded-full p-0.5 hover:bg-muted", onClick: () => setSettings({
+                                                        } }), jsxRuntimeExports.jsx(Button, { type: "button", variant: "outline", className: "shrink-0", onClick: addKeyword, children: jsxRuntimeExports.jsx(Plus, { className: "h-4 w-4" }) })] }), jsxRuntimeExports.jsx("div", { className: "flex flex-wrap gap-1.5 pt-1", children: settings.redact_keywords.map((kw) => (jsxRuntimeExports.jsxs(Badge, { variant: "secondary", className: "gap-1 pr-1 break-all", children: [kw, jsxRuntimeExports.jsx("button", { type: "button", className: "rounded-full p-0.5 hover:bg-muted", onClick: () => setSettings({
                                                                 ...settings,
                                                                 redact_keywords: settings.redact_keywords.filter((k) => k !== kw),
-                                                            }), children: jsxRuntimeExports.jsx(X, { className: "h-3 w-3" }) })] }, kw))) })] }), jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.maxTextLenLabel") }), jsxRuntimeExports.jsx(Input, { type: "number", min: 100, max: 20000, value: settings.max_text_len, onChange: (e) => setSettings({ ...settings, max_text_len: Number(e.target.value) }) })] })] })] }), jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { children: [jsxRuntimeExports.jsx(CardTitle, { className: "text-base", children: t("privacy.retentionCardTitle") }), jsxRuntimeExports.jsx(CardDescription, { children: t("privacy.retentionCardDesc") })] }), jsxRuntimeExports.jsxs(CardContent, { className: "space-y-4", children: [jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.globalRetentionLabel") }), jsxRuntimeExports.jsx(Input, { type: "number", min: 0, value: settings.max_age_days, onChange: (e) => setSettings({ ...settings, max_age_days: Number(e.target.value) }) }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t("privacy.globalRetentionHint") })] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between pt-2", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.autoWhitelistLabel") }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t("privacy.autoWhitelistDesc") })] }), jsxRuntimeExports.jsx(Switch, { checked: settings.auto_whitelist_group_members, onCheckedChange: (v) => setSettings({ ...settings, auto_whitelist_group_members: v }) })] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between pt-2", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.downloadMediaLabel") }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t("privacy.downloadMediaDesc") })] }), jsxRuntimeExports.jsx(Switch, { checked: settings.download_media_global, onCheckedChange: (v) => setSettings({ ...settings, download_media_global: v }) })] }), jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.mediaMaxMbLabel") }), jsxRuntimeExports.jsx(Input, { type: "number", min: 1, max: 100, value: settings.media_max_mb, onChange: (e) => setSettings({ ...settings, media_max_mb: Number(e.target.value) }) })] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between pt-2", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.auditEnabledLabel") }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t("privacy.auditEnabledDesc") })] }), jsxRuntimeExports.jsx(Switch, { checked: settings.audit_enabled, onCheckedChange: (v) => setSettings({ ...settings, audit_enabled: v }) })] }), jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.auditRetentionLabel") }), jsxRuntimeExports.jsx(Input, { type: "number", min: 1, value: settings.audit_retention_days, onChange: (e) => setSettings({ ...settings, audit_retention_days: Number(e.target.value) }) })] }), jsxRuntimeExports.jsx("div", { className: "pt-2", children: jsxRuntimeExports.jsxs(Button, { type: "submit", disabled: saving, className: "w-full", children: [jsxRuntimeExports.jsx(Save, { className: "h-4 w-4" }), saving ? t("privacy.saving") : t("privacy.saveAndApply")] }) })] })] })] }), jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { children: [jsxRuntimeExports.jsxs(CardTitle, { className: "text-base flex items-center gap-2", children: [jsxRuntimeExports.jsx(FlaskConical, { className: "h-4 w-4 text-primary" }), " ", t("privacy.testerTitle")] }), jsxRuntimeExports.jsx(CardDescription, { children: t("privacy.testerDesc") })] }), jsxRuntimeExports.jsxs(CardContent, { className: "grid gap-4 md:grid-cols-2", children: [jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.rawInputLabel") }), jsxRuntimeExports.jsx(Textarea, { rows: 5, value: sampleText, onChange: (e) => setSampleText(e.target.value) })] }), jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between", children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.redactedOutputLabel") }), testResult?.changed && (jsxRuntimeExports.jsx(Badge, { variant: "success", children: t("privacy.sensitiveMaskedBadge") }))] }), jsxRuntimeExports.jsx("div", { className: "min-h-[116px] rounded-md border bg-muted/50 p-3 text-sm whitespace-pre-wrap break-words", children: testResult?.redacted ?? "…" })] })] })] }), jsxRuntimeExports.jsxs(Card, { id: "danger-zone", className: "border-destructive/40", children: [jsxRuntimeExports.jsxs(CardHeader, { children: [jsxRuntimeExports.jsxs(CardTitle, { className: "text-base flex items-center gap-2 text-destructive", children: [jsxRuntimeExports.jsx(TriangleAlert, { className: "h-4 w-4" }), " ", t("privacy.dangerZoneTitle")] }), jsxRuntimeExports.jsx(CardDescription, { children: t("privacy.dangerZoneDesc") })] }), jsxRuntimeExports.jsxs(CardContent, { className: "grid gap-4 md:grid-cols-3", children: [jsxRuntimeExports.jsxs("div", { className: "rounded-lg border p-4 flex flex-col justify-between gap-3", children: [jsxRuntimeExports.jsxs("div", { className: "space-y-1", children: [jsxRuntimeExports.jsx("div", { className: "font-medium text-sm", children: t("privacy.resetSessionTitle") }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t("privacy.resetSessionDesc") })] }), jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", disabled: resetBusy !== null, onClick: handleResetSession, children: [jsxRuntimeExports.jsx(RotateCcw, { className: "h-3.5 w-3.5" }), resetBusy === "session" ? t("privacy.processing") : t("privacy.resetSessionBtn")] })] }), jsxRuntimeExports.jsxs("div", { className: "rounded-lg border border-amber-500/40 p-4 flex flex-col justify-between gap-3", children: [jsxRuntimeExports.jsxs("div", { className: "space-y-1", children: [jsxRuntimeExports.jsx("div", { className: "font-medium text-sm", children: t("privacy.switchAccountTitle") }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t("privacy.switchAccountDesc") })] }), jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", className: "border-amber-500/50 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10", disabled: resetBusy !== null, onClick: handleSwitchAccount, children: [jsxRuntimeExports.jsx(RefreshCw, { className: "h-3.5 w-3.5" }), resetBusy === "account" ? t("privacy.cleaning") : t("privacy.switchAccountBtn")] })] }), jsxRuntimeExports.jsxs("div", { className: "rounded-lg border border-destructive/40 bg-destructive/5 p-4 flex flex-col justify-between gap-3", children: [jsxRuntimeExports.jsxs("div", { className: "space-y-1", children: [jsxRuntimeExports.jsx("div", { className: "font-medium text-sm text-destructive", children: t("privacy.factoryResetTitle") }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t("privacy.factoryResetDesc") })] }), jsxRuntimeExports.jsxs(Button, { variant: "destructive", size: "sm", disabled: resetBusy !== null, onClick: () => setFactoryDialogOpen(true), children: [jsxRuntimeExports.jsx(Trash2, { className: "h-3.5 w-3.5" }), " ", t("privacy.factoryResetBtn")] })] })] })] }), jsxRuntimeExports.jsx(Dialog, { open: factoryDialogOpen, onOpenChange: setFactoryDialogOpen, children: jsxRuntimeExports.jsxs(DialogContent, { children: [jsxRuntimeExports.jsxs(DialogHeader, { children: [jsxRuntimeExports.jsx(DialogTitle, { className: "text-destructive", children: t("privacy.factoryDialogTitle") }), jsxRuntimeExports.jsx(DialogDescription, { children: t("privacy.factoryDialogDesc") })] }), jsxRuntimeExports.jsxs("form", { onSubmit: handleFactoryReset, className: "space-y-4", children: [jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsxs(Label, { children: [t("privacy.typeResetBefore"), jsxRuntimeExports.jsx("code", { children: "RESET" }), t("privacy.typeResetAfter")] }), jsxRuntimeExports.jsx(Input, { placeholder: "RESET", value: confirmText, onChange: (e) => setConfirmText(e.target.value), required: true })] }), jsxRuntimeExports.jsxs(DialogFooter, { children: [jsxRuntimeExports.jsx(Button, { type: "button", variant: "outline", onClick: () => setFactoryDialogOpen(false), children: t("common.cancel") }), jsxRuntimeExports.jsx(Button, { type: "submit", variant: "destructive", disabled: resetBusy !== null, children: resetBusy === "all" ? t("privacy.deleting") : t("privacy.deleteAllPermanent") })] })] })] }) })] }));
+                                                            }), children: jsxRuntimeExports.jsx(X, { className: "h-3 w-3" }) })] }, kw))) })] }), jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.maxTextLenLabel") }), jsxRuntimeExports.jsx(Input, { type: "number", min: 100, max: 20000, value: settings.max_text_len, onChange: (e) => setSettings({ ...settings, max_text_len: Number(e.target.value) }) })] })] })] }), jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { children: [jsxRuntimeExports.jsx(CardTitle, { className: "text-base", children: t("privacy.retentionCardTitle") }), jsxRuntimeExports.jsx(CardDescription, { children: t("privacy.retentionCardDesc") })] }), jsxRuntimeExports.jsxs(CardContent, { className: "space-y-4", children: [jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.globalRetentionLabel") }), jsxRuntimeExports.jsx(Input, { type: "number", min: 0, value: settings.max_age_days, onChange: (e) => setSettings({ ...settings, max_age_days: Number(e.target.value) }) }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t("privacy.globalRetentionHint") })] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-4 pt-2", children: [jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.autoWhitelistLabel") }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t("privacy.autoWhitelistDesc") })] }), jsxRuntimeExports.jsx(Switch, { className: "shrink-0", checked: settings.auto_whitelist_group_members, onCheckedChange: (v) => setSettings({ ...settings, auto_whitelist_group_members: v }) })] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-4 pt-2", children: [jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.downloadMediaLabel") }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t("privacy.downloadMediaDesc") })] }), jsxRuntimeExports.jsx(Switch, { className: "shrink-0", checked: settings.download_media_global, onCheckedChange: (v) => setSettings({ ...settings, download_media_global: v }) })] }), jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.mediaMaxMbLabel") }), jsxRuntimeExports.jsx(Input, { type: "number", min: 1, max: 100, value: settings.media_max_mb, onChange: (e) => setSettings({ ...settings, media_max_mb: Number(e.target.value) }) })] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-between gap-4 pt-2", children: [jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.auditEnabledLabel") }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t("privacy.auditEnabledDesc") })] }), jsxRuntimeExports.jsx(Switch, { className: "shrink-0", checked: settings.audit_enabled, onCheckedChange: (v) => setSettings({ ...settings, audit_enabled: v }) })] }), jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.auditRetentionLabel") }), jsxRuntimeExports.jsx(Input, { type: "number", min: 1, value: settings.audit_retention_days, onChange: (e) => setSettings({ ...settings, audit_retention_days: Number(e.target.value) }) })] }), jsxRuntimeExports.jsx("div", { className: "pt-2", children: jsxRuntimeExports.jsxs(Button, { type: "submit", disabled: saving, className: "w-full", children: [jsxRuntimeExports.jsx(Save, { className: "h-4 w-4" }), saving ? t("privacy.saving") : t("privacy.saveAndApply")] }) })] })] })] }), jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { children: [jsxRuntimeExports.jsxs(CardTitle, { className: "text-base flex items-center gap-2", children: [jsxRuntimeExports.jsx(FlaskConical, { className: "h-4 w-4 text-primary" }), " ", t("privacy.testerTitle")] }), jsxRuntimeExports.jsx(CardDescription, { children: t("privacy.testerDesc") })] }), jsxRuntimeExports.jsxs(CardContent, { className: "grid gap-4 md:grid-cols-2", children: [jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.rawInputLabel") }), jsxRuntimeExports.jsx(Textarea, { rows: 5, value: sampleText, onChange: (e) => setSampleText(e.target.value) })] }), jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2", children: [jsxRuntimeExports.jsx(Label, { children: t("privacy.redactedOutputLabel") }), testResult?.changed && (jsxRuntimeExports.jsx(Badge, { variant: "success", children: t("privacy.sensitiveMaskedBadge") }))] }), jsxRuntimeExports.jsx("div", { className: "min-h-[116px] rounded-md border bg-muted/50 p-3 text-sm whitespace-pre-wrap break-words", children: testResult?.redacted ?? "…" })] })] })] }), jsxRuntimeExports.jsxs(Card, { id: "danger-zone", className: "border-destructive/40", children: [jsxRuntimeExports.jsxs(CardHeader, { children: [jsxRuntimeExports.jsxs(CardTitle, { className: "text-base flex items-center gap-2 text-destructive", children: [jsxRuntimeExports.jsx(TriangleAlert, { className: "h-4 w-4" }), " ", t("privacy.dangerZoneTitle")] }), jsxRuntimeExports.jsx(CardDescription, { children: t("privacy.dangerZoneDesc") })] }), jsxRuntimeExports.jsxs(CardContent, { className: "grid gap-4 md:grid-cols-3", children: [jsxRuntimeExports.jsxs("div", { className: "rounded-lg border p-4 flex flex-col justify-between gap-3", children: [jsxRuntimeExports.jsxs("div", { className: "space-y-1", children: [jsxRuntimeExports.jsx("div", { className: "font-medium text-sm", children: t("privacy.resetSessionTitle") }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t("privacy.resetSessionDesc") })] }), jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", disabled: resetBusy !== null, onClick: handleResetSession, children: [jsxRuntimeExports.jsx(RotateCcw, { className: "h-3.5 w-3.5" }), resetBusy === "session" ? t("privacy.processing") : t("privacy.resetSessionBtn")] })] }), jsxRuntimeExports.jsxs("div", { className: "rounded-lg border border-amber-500/40 p-4 flex flex-col justify-between gap-3", children: [jsxRuntimeExports.jsxs("div", { className: "space-y-1", children: [jsxRuntimeExports.jsx("div", { className: "font-medium text-sm", children: t("privacy.switchAccountTitle") }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t("privacy.switchAccountDesc") })] }), jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", className: "border-amber-500/50 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10", disabled: resetBusy !== null, onClick: handleSwitchAccount, children: [jsxRuntimeExports.jsx(RefreshCw, { className: "h-3.5 w-3.5" }), resetBusy === "account" ? t("privacy.cleaning") : t("privacy.switchAccountBtn")] })] }), jsxRuntimeExports.jsxs("div", { className: "rounded-lg border border-destructive/40 bg-destructive/5 p-4 flex flex-col justify-between gap-3", children: [jsxRuntimeExports.jsxs("div", { className: "space-y-1", children: [jsxRuntimeExports.jsx("div", { className: "font-medium text-sm text-destructive", children: t("privacy.factoryResetTitle") }), jsxRuntimeExports.jsx("p", { className: "text-xs text-muted-foreground", children: t("privacy.factoryResetDesc") })] }), jsxRuntimeExports.jsxs(Button, { variant: "destructive", size: "sm", disabled: resetBusy !== null, onClick: () => setFactoryDialogOpen(true), children: [jsxRuntimeExports.jsx(Trash2, { className: "h-3.5 w-3.5" }), " ", t("privacy.factoryResetBtn")] })] })] })] }), jsxRuntimeExports.jsx(Dialog, { open: factoryDialogOpen, onOpenChange: setFactoryDialogOpen, children: jsxRuntimeExports.jsxs(DialogContent, { children: [jsxRuntimeExports.jsxs(DialogHeader, { children: [jsxRuntimeExports.jsx(DialogTitle, { className: "text-destructive", children: t("privacy.factoryDialogTitle") }), jsxRuntimeExports.jsx(DialogDescription, { children: t("privacy.factoryDialogDesc") })] }), jsxRuntimeExports.jsxs("form", { onSubmit: handleFactoryReset, className: "space-y-4", children: [jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsxs(Label, { children: [t("privacy.typeResetBefore"), jsxRuntimeExports.jsx("code", { children: "RESET" }), t("privacy.typeResetAfter")] }), jsxRuntimeExports.jsx(Input, { placeholder: "RESET", value: confirmText, onChange: (e) => setConfirmText(e.target.value), required: true })] }), jsxRuntimeExports.jsxs(DialogFooter, { children: [jsxRuntimeExports.jsx(Button, { type: "button", variant: "outline", onClick: () => setFactoryDialogOpen(false), children: t("common.cancel") }), jsxRuntimeExports.jsx(Button, { type: "submit", variant: "destructive", disabled: resetBusy !== null, children: resetBusy === "all" ? t("privacy.deleting") : t("privacy.deleteAllPermanent") })] })] })] }) })] }));
 }
 
 function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }) {
@@ -70065,7 +70413,6 @@ function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }) {
     const [refreshingDir, setRefreshingDir] = reactExports.useState(false);
     const [syncingAll, setSyncingAll] = reactExports.useState(false);
     const [settings, setSettings] = reactExports.useState(null);
-    // Import dialog
     const [importOpen, setImportOpen] = reactExports.useState(false);
     const [importJID, setImportJID] = reactExports.useState("");
     const [importLabel, setImportLabel] = reactExports.useState("");
@@ -70283,58 +70630,91 @@ function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }) {
     const whitelistedCount = entries.filter((e) => e.whitelisted).length;
     const gapCount = entries.filter((e) => e.whitelisted && e.has_recent_gap).length;
     const syncableCount = entries.filter((e) => e.whitelisted && (Boolean(e.anchor_msg_id) || e.message_count > 0)).length;
-    return (jsxRuntimeExports.jsxs("div", { className: "space-y-6", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx("h1", { className: "text-2xl font-bold tracking-tight", children: t("whitelist.title") }), jsxRuntimeExports.jsx("p", { className: "text-sm text-muted-foreground", children: t("whitelist.subtitle") })] }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5", children: [jsxRuntimeExports.jsx("span", { className: "text-xs text-muted-foreground", children: t("whitelist.syncDepth") }), jsxRuntimeExports.jsxs(Select, { value: chunksPerSync, onValueChange: setChunksPerSync, children: [jsxRuntimeExports.jsx(SelectTrigger, { className: "h-8 w-[140px] text-xs", children: jsxRuntimeExports.jsx(SelectValue, {}) }), jsxRuntimeExports.jsxs(SelectContent, { children: [jsxRuntimeExports.jsx(SelectItem, { value: "5", children: t("whitelist.chunksOption", { chunks: 5, approx: "250" }) }), jsxRuntimeExports.jsx(SelectItem, { value: "10", children: t("whitelist.chunksOption", { chunks: 10, approx: "500" }) }), jsxRuntimeExports.jsx(SelectItem, { value: "25", children: t("whitelist.chunksOption", { chunks: 25, approx: "1.2k" }) }), jsxRuntimeExports.jsx(SelectItem, { value: "50", children: t("whitelist.chunksOption", { chunks: 50, approx: "2.5k" }) }), jsxRuntimeExports.jsx(SelectItem, { value: "100", children: t("whitelist.chunksOption", { chunks: 100, approx: "5k" }) })] })] })] }), jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", onClick: handleRefreshDirectory, disabled: refreshingDir || waStatus.state !== "connected", children: [jsxRuntimeExports.jsx(RefreshCw, { className: `h-3.5 w-3.5 ${refreshingDir ? "animate-spin" : ""}` }), t("whitelist.refreshWa")] }), jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", onClick: () => setImportOpen(true), children: [jsxRuntimeExports.jsx(Upload, { className: "h-3.5 w-3.5" }), t("whitelist.importExport")] }), gapCount > 0 && (jsxRuntimeExports.jsxs(Button, { size: "sm", onClick: () => handleSyncAll(true), disabled: syncingAll || waStatus.state !== "connected", children: [jsxRuntimeExports.jsx(History, { className: "h-3.5 w-3.5" }), t("whitelist.syncAllRecent", { count: gapCount })] })), jsxRuntimeExports.jsxs(Button, { variant: gapCount > 0 ? "outline" : "default", size: "sm", onClick: () => handleSyncAll(false), disabled: syncingAll || waStatus.state !== "connected" || syncableCount === 0, children: [jsxRuntimeExports.jsx(History, { className: "h-3.5 w-3.5" }), t("whitelist.syncAll", { count: syncableCount })] })] })] }), jsxRuntimeExports.jsxs("div", { className: "flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between", children: [jsxRuntimeExports.jsx(Tabs, { value: filterTab, onValueChange: (v) => setFilterTab(v), children: jsxRuntimeExports.jsxs(TabsList, { children: [jsxRuntimeExports.jsx(TabsTrigger, { value: "all", children: t("whitelist.tabAll", { count: entries.length }) }), jsxRuntimeExports.jsx(TabsTrigger, { value: "whitelisted", children: t("whitelist.tabWhitelisted", { count: whitelistedCount }) }), jsxRuntimeExports.jsx(TabsTrigger, { value: "group", children: t("whitelist.tabGroups", {
+    const renderRowActionsMenu = (entry) => (jsxRuntimeExports.jsxs(DropdownMenu, { children: [jsxRuntimeExports.jsx(DropdownMenuTrigger, { asChild: true, children: jsxRuntimeExports.jsx(Button, { variant: "ghost", size: "icon", className: "h-8 w-8 shrink-0", children: jsxRuntimeExports.jsx(Ellipsis, { className: "h-4 w-4" }) }) }), jsxRuntimeExports.jsxs(DropdownMenuContent, { align: "end", children: [entry.is_group && (jsxRuntimeExports.jsxs(DropdownMenuItem, { onClick: () => handleWhitelistGroupMembers(entry), children: [jsxRuntimeExports.jsx(Users, { className: "h-3.5 w-3.5" }), " ", t("whitelist.menuWhitelistGroupMembers")] })), entry.whitelisted && (jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs(Link, { to: `/ui/chats?chat=${encodeURIComponent(entry.label || entry.jid)}`, children: [jsxRuntimeExports.jsx(ExternalLink, { className: "h-3.5 w-3.5" }), " ", t("whitelist.menuOpenInExplorer")] }) }), jsxRuntimeExports.jsxs(DropdownMenuItem, { onClick: () => {
+                                    setImportJID(entry.jid);
+                                    setImportLabel(entry.label || entry.name);
+                                    setImportOpen(true);
+                                }, children: [jsxRuntimeExports.jsx(FileArchive, { className: "h-3.5 w-3.5" }), " ", t("whitelist.menuImportToChat")] }), jsxRuntimeExports.jsx(DropdownMenuSeparator, {}), jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs("a", { href: api.exportUrl(entry.jid, "json", true), download: true, children: [jsxRuntimeExports.jsx(Download, { className: "h-3.5 w-3.5" }), " ", t("whitelist.menuExportJsonRedacted")] }) }), jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs("a", { href: api.exportUrl(entry.jid, "md", false), download: true, children: [jsxRuntimeExports.jsx(Download, { className: "h-3.5 w-3.5" }), " ", t("whitelist.menuExportMdRaw")] }) }), jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs("a", { href: api.exportUrl(entry.jid, "csv", true), download: true, children: [jsxRuntimeExports.jsx(Download, { className: "h-3.5 w-3.5" }), " ", t("whitelist.menuExportCsv")] }) }), jsxRuntimeExports.jsx(DropdownMenuSeparator, {})] })), jsxRuntimeExports.jsxs(DropdownMenuItem, { className: "text-destructive focus:text-destructive", onClick: () => handlePurge(entry), children: [jsxRuntimeExports.jsx(Trash2, { className: "h-3.5 w-3.5" }), " ", t("whitelist.menuPurgeAll")] })] })] }));
+    return (jsxRuntimeExports.jsxs("div", { className: "space-y-6", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between", children: [jsxRuntimeExports.jsxs("div", { children: [jsxRuntimeExports.jsx("h1", { className: "text-xl sm:text-2xl font-bold tracking-tight", children: t("whitelist.title") }), jsxRuntimeExports.jsx("p", { className: "text-sm text-muted-foreground", children: t("whitelist.subtitle") })] }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-1.5", children: [jsxRuntimeExports.jsx("span", { className: "text-xs text-muted-foreground", children: t("whitelist.syncDepth") }), jsxRuntimeExports.jsxs(Select, { value: chunksPerSync, onValueChange: setChunksPerSync, children: [jsxRuntimeExports.jsx(SelectTrigger, { className: "h-8 w-[140px] text-xs", children: jsxRuntimeExports.jsx(SelectValue, {}) }), jsxRuntimeExports.jsxs(SelectContent, { children: [jsxRuntimeExports.jsx(SelectItem, { value: "5", children: t("whitelist.chunksOption", { chunks: 5, approx: "250" }) }), jsxRuntimeExports.jsx(SelectItem, { value: "10", children: t("whitelist.chunksOption", { chunks: 10, approx: "500" }) }), jsxRuntimeExports.jsx(SelectItem, { value: "25", children: t("whitelist.chunksOption", { chunks: 25, approx: "1.2k" }) }), jsxRuntimeExports.jsx(SelectItem, { value: "50", children: t("whitelist.chunksOption", { chunks: 50, approx: "2.5k" }) }), jsxRuntimeExports.jsx(SelectItem, { value: "100", children: t("whitelist.chunksOption", { chunks: 100, approx: "5k" }) })] })] })] }), jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", onClick: handleRefreshDirectory, disabled: refreshingDir || waStatus.state !== "connected", children: [jsxRuntimeExports.jsx(RefreshCw, { className: `h-3.5 w-3.5 ${refreshingDir ? "animate-spin" : ""}` }), t("whitelist.refreshWa")] }), jsxRuntimeExports.jsxs(Button, { variant: "outline", size: "sm", onClick: () => setImportOpen(true), children: [jsxRuntimeExports.jsx(Upload, { className: "h-3.5 w-3.5" }), t("whitelist.importExport")] }), gapCount > 0 && (jsxRuntimeExports.jsxs(Button, { size: "sm", onClick: () => handleSyncAll(true), disabled: syncingAll || waStatus.state !== "connected", children: [jsxRuntimeExports.jsx(History, { className: "h-3.5 w-3.5" }), t("whitelist.syncAllRecent", { count: gapCount })] })), jsxRuntimeExports.jsxs(Button, { variant: gapCount > 0 ? "outline" : "default", size: "sm", onClick: () => handleSyncAll(false), disabled: syncingAll || waStatus.state !== "connected" || syncableCount === 0, children: [jsxRuntimeExports.jsx(History, { className: "h-3.5 w-3.5" }), t("whitelist.syncAll", { count: syncableCount })] })] })] }), jsxRuntimeExports.jsxs("div", { className: "flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between", children: [jsxRuntimeExports.jsx(Tabs, { value: filterTab, onValueChange: (v) => setFilterTab(v), children: jsxRuntimeExports.jsxs(TabsList, { className: "grid grid-cols-2 h-auto gap-1 w-full sm:inline-flex sm:h-9 sm:w-auto", children: [jsxRuntimeExports.jsx(TabsTrigger, { value: "all", children: t("whitelist.tabAll", { count: entries.length }) }), jsxRuntimeExports.jsx(TabsTrigger, { value: "whitelisted", children: t("whitelist.tabWhitelisted", { count: whitelistedCount }) }), jsxRuntimeExports.jsx(TabsTrigger, { value: "group", children: t("whitelist.tabGroups", {
                                         count: entries.filter((e) => e.is_group).length,
                                     }) }), jsxRuntimeExports.jsx(TabsTrigger, { value: "dm", children: t("whitelist.tabDms", {
                                         count: entries.filter((e) => !e.is_group).length,
-                                    }) })] }) }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-3", children: [settings && (jsxRuntimeExports.jsxs("label", { className: "flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs cursor-pointer bg-card", children: [jsxRuntimeExports.jsx(Switch, { checked: settings.auto_whitelist_group_members, onCheckedChange: handleToggleAutoGroupMembers }), jsxRuntimeExports.jsx("span", { children: t("whitelist.autoWhitelistMembers") })] })), jsxRuntimeExports.jsxs("div", { className: "relative w-full sm:w-72", children: [jsxRuntimeExports.jsx(Search, { className: "absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" }), jsxRuntimeExports.jsx(Input, { placeholder: t("whitelist.searchPlaceholder"), value: query, onChange: (e) => setQuery(e.target.value), className: "pl-8" })] })] })] }), jsxRuntimeExports.jsx(Card, { children: jsxRuntimeExports.jsx(CardContent, { className: "p-0", children: jsxRuntimeExports.jsx("div", { className: "overflow-x-auto", children: jsxRuntimeExports.jsxs("table", { className: "w-full text-sm", children: [jsxRuntimeExports.jsx("thead", { children: jsxRuntimeExports.jsxs("tr", { className: "border-b bg-muted/40 text-left text-xs font-medium text-muted-foreground", children: [jsxRuntimeExports.jsx("th", { className: "p-3 w-12 text-center", children: t("whitelist.colAllow") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("whitelist.colChatGroup") }), jsxRuntimeExports.jsx("th", { className: "p-3 min-w-[180px]", children: t("whitelist.colAiLabel") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("whitelist.colStoredMessages") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("whitelist.colRetention") }), jsxRuntimeExports.jsx("th", { className: "p-3 text-center", children: t("whitelist.colMedia") }), jsxRuntimeExports.jsx("th", { className: "p-3 text-right", children: t("whitelist.colActionsSync") })] }) }), jsxRuntimeExports.jsx("tbody", { className: "divide-y", children: loading ? (jsxRuntimeExports.jsx("tr", { children: jsxRuntimeExports.jsx("td", { colSpan: 7, className: "p-8 text-center text-muted-foreground", children: t("whitelist.loadingChats") }) })) : filtered.length === 0 ? (jsxRuntimeExports.jsx("tr", { children: jsxRuntimeExports.jsxs("td", { colSpan: 7, className: "p-8 text-center text-muted-foreground", children: [t("whitelist.emptyChatsBefore"), jsxRuntimeExports.jsx("strong", { children: t("whitelist.emptyChatsStrong") }), t("whitelist.emptyChatsAfter")] }) })) : (filtered.map((entry) => {
-                                        const activeJob = activeJobByChat.get(entry.jid);
-                                        const labelVal = editingLabels[entry.jid] ?? (entry.label || entry.name || entry.jid);
-                                        const pct = activeJob && activeJob.requested_chunks > 0
-                                            ? Math.round((activeJob.completed_chunks / activeJob.requested_chunks) * 100)
-                                            : 0;
-                                        return (jsxRuntimeExports.jsxs("tr", { className: entry.whitelisted ? "bg-primary/[0.03]" : "hover:bg-muted/30", children: [jsxRuntimeExports.jsx("td", { className: "p-3 text-center", children: jsxRuntimeExports.jsx(Checkbox, { checked: entry.whitelisted, onCheckedChange: (checked) => updateRow(entry, { whitelisted: Boolean(checked) }) }) }), jsxRuntimeExports.jsx("td", { className: "p-3", children: jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2", children: [entry.is_group ? (jsxRuntimeExports.jsx(Users, { className: "h-4 w-4 text-muted-foreground shrink-0" })) : (jsxRuntimeExports.jsx(User, { className: "h-4 w-4 text-muted-foreground shrink-0" })), jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [jsxRuntimeExports.jsx("div", { className: "font-medium truncate max-w-[230px]", children: entry.name }), jsxRuntimeExports.jsx("div", { className: "text-[11px] text-muted-foreground font-mono truncate max-w-[230px]", children: entry.jid })] })] }) }), jsxRuntimeExports.jsx("td", { className: "p-3", children: entry.whitelisted ? (jsxRuntimeExports.jsx(Input, { value: labelVal, onChange: (e) => setEditingLabels((prev) => ({ ...prev, [entry.jid]: e.target.value })), onBlur: () => {
-                                                            const trimmed = labelVal.trim();
-                                                            if (trimmed && trimmed !== entry.label) {
-                                                                updateRow(entry, { label: trimmed });
-                                                            }
-                                                        }, onKeyDown: (e) => {
-                                                            if (e.key === "Enter") {
-                                                                e.target.blur();
-                                                            }
-                                                        }, className: "h-8 text-xs" })) : (jsxRuntimeExports.jsx("span", { className: "text-xs text-muted-foreground", children: t("whitelist.notAllowed") })) }), jsxRuntimeExports.jsx("td", { className: "p-3", children: jsxRuntimeExports.jsxs("div", { className: "flex flex-col gap-0.5", children: [jsxRuntimeExports.jsx("span", { className: "font-medium", children: t("whitelist.messagesCount", {
-                                                                    count: formatNumber(entry.message_count, language),
-                                                                }) }), jsxRuntimeExports.jsx("span", { className: "text-[11px] text-muted-foreground", children: entry.oldest_message_at
-                                                                    ? `${t("whitelist.oldestPrefix", {
-                                                                        time: formatRelativeTime(entry.oldest_message_at, language),
-                                                                    })}${entry.newest_message_at
-                                                                        ? t("whitelist.newestPrefix", {
-                                                                            time: formatRelativeTime(entry.newest_message_at, language),
-                                                                        })
-                                                                        : ""}`
-                                                                    : entry.last_message_at
-                                                                        ? t("whitelist.activePrefix", {
-                                                                            time: formatRelativeTime(entry.last_message_at, language),
-                                                                        })
-                                                                        : t("whitelist.noMessages") }), entry.whitelisted && entry.has_recent_gap && (jsxRuntimeExports.jsx(Badge, { variant: "warning", className: "w-fit text-[10px] px-1.5 py-0 mt-0.5", children: t("whitelist.recentGapBadge") }))] }) }), jsxRuntimeExports.jsx("td", { className: "p-3", children: entry.whitelisted ? (jsxRuntimeExports.jsxs(Select, { value: String(entry.max_age_days), onValueChange: (v) => updateRow(entry, { max_age_days: Number(v) }), children: [jsxRuntimeExports.jsx(SelectTrigger, { className: "h-8 w-[125px] text-xs", children: jsxRuntimeExports.jsx(SelectValue, {}) }), jsxRuntimeExports.jsxs(SelectContent, { children: [jsxRuntimeExports.jsx(SelectItem, { value: "0", children: t("whitelist.retentionGlobal") }), jsxRuntimeExports.jsx(SelectItem, { value: "30", children: t("whitelist.retentionDays", { days: 30 }) }), jsxRuntimeExports.jsx(SelectItem, { value: "90", children: t("whitelist.retentionDays", { days: 90 }) }), jsxRuntimeExports.jsx(SelectItem, { value: "180", children: t("whitelist.retentionDays", { days: 180 }) }), jsxRuntimeExports.jsx(SelectItem, { value: "365", children: t("whitelist.retentionDays", { days: 365 }) }), jsxRuntimeExports.jsx(SelectItem, { value: "-1", children: t("whitelist.retentionPermanent") })] })] })) : (jsxRuntimeExports.jsx("span", { className: "text-xs text-muted-foreground", children: "\u2014" })) }), jsxRuntimeExports.jsx("td", { className: "p-3 text-center", children: entry.whitelisted ? (jsxRuntimeExports.jsx(Switch, { checked: entry.download_media, onCheckedChange: (v) => updateRow(entry, { download_media: v }), title: t("whitelist.mediaTooltip") })) : (jsxRuntimeExports.jsx("span", { className: "text-xs text-muted-foreground", children: "\u2014" })) }), jsxRuntimeExports.jsx("td", { className: "p-3 text-right", children: jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-end gap-1.5", children: [activeJob ? (jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2 min-w-[140px]", children: [jsxRuntimeExports.jsxs("div", { className: "flex-1 space-y-1 text-left", children: [jsxRuntimeExports.jsxs("div", { className: "text-[11px] font-medium", children: ["+", activeJob.messages_added, " (", activeJob.completed_chunks, "/", activeJob.requested_chunks, ")"] }), jsxRuntimeExports.jsx(Progress, { value: pct, className: "h-1.5" })] }), jsxRuntimeExports.jsx(Button, { variant: "ghost", size: "icon", className: "h-7 w-7 text-destructive", onClick: () => api.cancelSyncJob(activeJob.id), title: t("whitelist.cancelSyncTooltip"), children: jsxRuntimeExports.jsx(CircleX, { className: "h-4 w-4" }) })] })) : (entry.whitelisted && (jsxRuntimeExports.jsxs(Button, { variant: entry.has_recent_gap ? "default" : "outline", size: "sm", className: "h-8 text-xs", disabled: waStatus.state !== "connected", onClick: () => handleSyncChat(entry), children: [jsxRuntimeExports.jsx(History, { className: "h-3.5 w-3.5" }), entry.has_recent_gap
-                                                                        ? t("whitelist.syncRecent")
-                                                                        : t("whitelist.syncOld")] }))), jsxRuntimeExports.jsxs(DropdownMenu, { children: [jsxRuntimeExports.jsx(DropdownMenuTrigger, { asChild: true, children: jsxRuntimeExports.jsx(Button, { variant: "ghost", size: "icon", className: "h-8 w-8", children: jsxRuntimeExports.jsx(Ellipsis, { className: "h-4 w-4" }) }) }), jsxRuntimeExports.jsxs(DropdownMenuContent, { align: "end", children: [entry.is_group && (jsxRuntimeExports.jsxs(DropdownMenuItem, { onClick: () => handleWhitelistGroupMembers(entry), children: [jsxRuntimeExports.jsx(Users, { className: "h-3.5 w-3.5" }), " ", t("whitelist.menuWhitelistGroupMembers")] })), entry.whitelisted && (jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs(Link, { to: `/ui/chats?chat=${encodeURIComponent(entry.label || entry.jid)}`, children: [jsxRuntimeExports.jsx(ExternalLink, { className: "h-3.5 w-3.5" }), " ", t("whitelist.menuOpenInExplorer")] }) }), jsxRuntimeExports.jsxs(DropdownMenuItem, { onClick: () => {
-                                                                                            setImportJID(entry.jid);
-                                                                                            setImportLabel(entry.label || entry.name);
-                                                                                            setImportOpen(true);
-                                                                                        }, children: [jsxRuntimeExports.jsx(FileArchive, { className: "h-3.5 w-3.5" }), " ", t("whitelist.menuImportToChat")] }), jsxRuntimeExports.jsx(DropdownMenuSeparator, {}), jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs("a", { href: api.exportUrl(entry.jid, "json", true), download: true, children: [jsxRuntimeExports.jsx(Download, { className: "h-3.5 w-3.5" }), " ", t("whitelist.menuExportJsonRedacted")] }) }), jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs("a", { href: api.exportUrl(entry.jid, "md", false), download: true, children: [jsxRuntimeExports.jsx(Download, { className: "h-3.5 w-3.5" }), " ", t("whitelist.menuExportMdRaw")] }) }), jsxRuntimeExports.jsx(DropdownMenuItem, { asChild: true, children: jsxRuntimeExports.jsxs("a", { href: api.exportUrl(entry.jid, "csv", true), download: true, children: [jsxRuntimeExports.jsx(Download, { className: "h-3.5 w-3.5" }), " ", t("whitelist.menuExportCsv")] }) }), jsxRuntimeExports.jsx(DropdownMenuSeparator, {})] })), jsxRuntimeExports.jsxs(DropdownMenuItem, { className: "text-destructive focus:text-destructive", onClick: () => handlePurge(entry), children: [jsxRuntimeExports.jsx(Trash2, { className: "h-3.5 w-3.5" }), " ", t("whitelist.menuPurgeAll")] })] })] })] }) })] }, entry.jid));
-                                    })) })] }) }) }) }), syncJobs.length > 0 && (jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { children: [jsxRuntimeExports.jsx(CardTitle, { className: "text-base", children: t("whitelist.syncQueueTitle") }), jsxRuntimeExports.jsx(CardDescription, { children: t("whitelist.syncQueueDesc") })] }), jsxRuntimeExports.jsx(CardContent, { className: "space-y-2", children: syncJobs.slice(0, 10).map((job) => (jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2", children: [jsxRuntimeExports.jsx(Badge, { variant: job.status === "completed"
-                                                ? "success"
-                                                : job.status === "running" || job.status === "queued"
-                                                    ? "warning"
-                                                    : job.status === "failed"
-                                                        ? "destructive"
-                                                        : "secondary", children: t(`syncStatus.${job.status}`) }), jsxRuntimeExports.jsx("span", { className: "font-medium", children: job.chat_label || job.chat_jid })] }), jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-3 text-muted-foreground", children: [jsxRuntimeExports.jsx("span", { children: t("dashboard.messagesAdded", { count: job.messages_added }) }), jsxRuntimeExports.jsx("span", { children: t("dashboard.chunkProgress", {
-                                                completed: job.completed_chunks,
-                                                requested: job.requested_chunks,
-                                            }) }), job.oldest_ts ? (jsxRuntimeExports.jsx("span", { children: t("dashboard.oldestLabel", {
-                                                date: formatUnixDate(job.oldest_ts, language),
-                                            }) })) : null, job.error_msg && jsxRuntimeExports.jsx("span", { className: "text-destructive", children: job.error_msg })] })] }, job.id))) })] })), jsxRuntimeExports.jsx(Dialog, { open: importOpen, onOpenChange: setImportOpen, children: jsxRuntimeExports.jsxs(DialogContent, { children: [jsxRuntimeExports.jsxs(DialogHeader, { children: [jsxRuntimeExports.jsx(DialogTitle, { children: t("whitelist.importDialogTitle") }), jsxRuntimeExports.jsx(DialogDescription, { children: t("whitelist.importDialogDesc") })] }), jsxRuntimeExports.jsxs("form", { onSubmit: handleImportSubmit, className: "space-y-4", children: [jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("whitelist.importTargetLabel") }), jsxRuntimeExports.jsxs(Select, { value: entries.some((e) => e.jid === importJID) ? importJID : "", onValueChange: (jid) => {
+                                    }) })] }) }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-3", children: [settings && (jsxRuntimeExports.jsxs("label", { className: "flex w-full sm:w-auto items-center justify-between sm:justify-start gap-2 rounded-md border px-3 py-1.5 text-xs cursor-pointer bg-card", children: [jsxRuntimeExports.jsx("span", { children: t("whitelist.autoWhitelistMembers") }), jsxRuntimeExports.jsx(Switch, { checked: settings.auto_whitelist_group_members, onCheckedChange: handleToggleAutoGroupMembers })] })), jsxRuntimeExports.jsxs("div", { className: "relative w-full sm:w-72", children: [jsxRuntimeExports.jsx(Search, { className: "absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" }), jsxRuntimeExports.jsx(Input, { placeholder: t("whitelist.searchPlaceholder"), value: query, onChange: (e) => setQuery(e.target.value), className: "pl-8" })] })] })] }), jsxRuntimeExports.jsx(Card, { children: jsxRuntimeExports.jsxs(CardContent, { className: "p-0", children: [jsxRuntimeExports.jsx("div", { className: "md:hidden divide-y", children: loading ? (jsxRuntimeExports.jsx("div", { className: "p-8 text-center text-sm text-muted-foreground", children: t("whitelist.loadingChats") })) : filtered.length === 0 ? (jsxRuntimeExports.jsxs("div", { className: "p-8 text-center text-sm text-muted-foreground", children: [t("whitelist.emptyChatsBefore"), jsxRuntimeExports.jsx("strong", { children: t("whitelist.emptyChatsStrong") }), t("whitelist.emptyChatsAfter")] })) : (filtered.map((entry) => {
+                                const activeJob = activeJobByChat.get(entry.jid);
+                                const labelVal = editingLabels[entry.jid] ?? (entry.label || entry.name || entry.jid);
+                                const pct = activeJob && activeJob.requested_chunks > 0
+                                    ? Math.round((activeJob.completed_chunks / activeJob.requested_chunks) * 100)
+                                    : 0;
+                                return (jsxRuntimeExports.jsxs("div", { className: `p-3.5 space-y-3 ${entry.whitelisted ? "bg-primary/[0.03]" : ""}`, children: [jsxRuntimeExports.jsxs("div", { className: "flex items-start justify-between gap-2", children: [jsxRuntimeExports.jsxs("div", { className: "flex items-start gap-2.5 min-w-0 flex-1", children: [jsxRuntimeExports.jsx(Checkbox, { className: "mt-0.5 shrink-0", checked: entry.whitelisted, onCheckedChange: (checked) => updateRow(entry, { whitelisted: Boolean(checked) }) }), entry.is_group ? (jsxRuntimeExports.jsx(Users, { className: "h-4 w-4 text-muted-foreground mt-0.5 shrink-0" })) : (jsxRuntimeExports.jsx(User, { className: "h-4 w-4 text-muted-foreground mt-0.5 shrink-0" })), jsxRuntimeExports.jsxs("div", { className: "min-w-0 flex-1", children: [jsxRuntimeExports.jsx("div", { className: "font-medium text-sm truncate", children: entry.name }), jsxRuntimeExports.jsx("div", { className: "text-[11px] text-muted-foreground font-mono truncate", children: entry.jid })] })] }), renderRowActionsMenu(entry)] }), jsxRuntimeExports.jsxs("div", { className: "pl-6 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs", children: [jsxRuntimeExports.jsx("span", { className: "font-medium", children: t("whitelist.messagesCount", {
+                                                        count: formatNumber(entry.message_count, language),
+                                                    }) }), jsxRuntimeExports.jsx("span", { className: "text-[11px] text-muted-foreground", children: entry.oldest_message_at
+                                                        ? `${t("whitelist.oldestPrefix", {
+                                                            time: formatRelativeTime(entry.oldest_message_at, language),
+                                                        })}${entry.newest_message_at
+                                                            ? t("whitelist.newestPrefix", {
+                                                                time: formatRelativeTime(entry.newest_message_at, language),
+                                                            })
+                                                            : ""}`
+                                                        : entry.last_message_at
+                                                            ? t("whitelist.activePrefix", {
+                                                                time: formatRelativeTime(entry.last_message_at, language),
+                                                            })
+                                                            : t("whitelist.noMessages") }), entry.whitelisted && entry.has_recent_gap && (jsxRuntimeExports.jsx(Badge, { variant: "warning", className: "w-fit text-[10px] px-1.5 py-0", children: t("whitelist.recentGapBadge") }))] }), entry.whitelisted && (jsxRuntimeExports.jsxs("div", { className: "rounded-lg border bg-muted/30 p-3 space-y-3", children: [jsxRuntimeExports.jsxs("div", { className: "space-y-1", children: [jsxRuntimeExports.jsx(Label, { className: "text-xs", children: t("whitelist.colAiLabel") }), jsxRuntimeExports.jsx(Input, { value: labelVal, onChange: (e) => setEditingLabels((prev) => ({ ...prev, [entry.jid]: e.target.value })), onBlur: () => {
+                                                                const trimmed = labelVal.trim();
+                                                                if (trimmed && trimmed !== entry.label) {
+                                                                    updateRow(entry, { label: trimmed });
+                                                                }
+                                                            }, onKeyDown: (e) => {
+                                                                if (e.key === "Enter") {
+                                                                    e.target.blur();
+                                                                }
+                                                            }, className: "h-8 text-xs" })] }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-3", children: [jsxRuntimeExports.jsxs(Select, { value: String(entry.max_age_days), onValueChange: (v) => updateRow(entry, { max_age_days: Number(v) }), children: [jsxRuntimeExports.jsx(SelectTrigger, { className: "h-8 flex-1 min-w-[140px] text-xs", children: jsxRuntimeExports.jsx(SelectValue, {}) }), jsxRuntimeExports.jsxs(SelectContent, { children: [jsxRuntimeExports.jsx(SelectItem, { value: "0", children: t("whitelist.retentionGlobal") }), jsxRuntimeExports.jsx(SelectItem, { value: "30", children: t("whitelist.retentionDays", { days: 30 }) }), jsxRuntimeExports.jsx(SelectItem, { value: "90", children: t("whitelist.retentionDays", { days: 90 }) }), jsxRuntimeExports.jsx(SelectItem, { value: "180", children: t("whitelist.retentionDays", { days: 180 }) }), jsxRuntimeExports.jsx(SelectItem, { value: "365", children: t("whitelist.retentionDays", { days: 365 }) }), jsxRuntimeExports.jsx(SelectItem, { value: "-1", children: t("whitelist.retentionPermanent") })] })] }), jsxRuntimeExports.jsxs("label", { className: "flex items-center gap-2 text-xs shrink-0 cursor-pointer", children: [jsxRuntimeExports.jsx("span", { children: t("whitelist.mediaLabel") }), jsxRuntimeExports.jsx(Switch, { checked: entry.download_media, onCheckedChange: (v) => updateRow(entry, { download_media: v }), title: t("whitelist.mediaTooltip") })] })] }), activeJob ? (jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2", children: [jsxRuntimeExports.jsxs("div", { className: "flex-1 space-y-1 text-left", children: [jsxRuntimeExports.jsxs("div", { className: "text-[11px] font-medium", children: ["+", activeJob.messages_added, " (", activeJob.completed_chunks, "/", activeJob.requested_chunks, ")"] }), jsxRuntimeExports.jsx(Progress, { value: pct, className: "h-1.5" })] }), jsxRuntimeExports.jsx(Button, { variant: "ghost", size: "icon", className: "h-7 w-7 text-destructive shrink-0", onClick: () => api.cancelSyncJob(activeJob.id), title: t("whitelist.cancelSyncTooltip"), children: jsxRuntimeExports.jsx(CircleX, { className: "h-4 w-4" }) })] })) : (jsxRuntimeExports.jsxs(Button, { variant: entry.has_recent_gap ? "default" : "outline", size: "sm", className: "w-full h-8 text-xs", disabled: waStatus.state !== "connected", onClick: () => handleSyncChat(entry), children: [jsxRuntimeExports.jsx(History, { className: "h-3.5 w-3.5" }), entry.has_recent_gap
+                                                            ? t("whitelist.syncRecent")
+                                                            : t("whitelist.syncOld")] }))] }))] }, entry.jid));
+                            })) }), jsxRuntimeExports.jsx("div", { className: "hidden md:block overflow-x-auto", children: jsxRuntimeExports.jsxs("table", { className: "w-full text-sm", children: [jsxRuntimeExports.jsx("thead", { children: jsxRuntimeExports.jsxs("tr", { className: "border-b bg-muted/40 text-left text-xs font-medium text-muted-foreground", children: [jsxRuntimeExports.jsx("th", { className: "p-3 w-12 text-center", children: t("whitelist.colAllow") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("whitelist.colChatGroup") }), jsxRuntimeExports.jsx("th", { className: "p-3 min-w-[180px]", children: t("whitelist.colAiLabel") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("whitelist.colStoredMessages") }), jsxRuntimeExports.jsx("th", { className: "p-3", children: t("whitelist.colRetention") }), jsxRuntimeExports.jsx("th", { className: "p-3 text-center", children: t("whitelist.colMedia") }), jsxRuntimeExports.jsx("th", { className: "p-3 text-right", children: t("whitelist.colActionsSync") })] }) }), jsxRuntimeExports.jsx("tbody", { className: "divide-y", children: loading ? (jsxRuntimeExports.jsx("tr", { children: jsxRuntimeExports.jsx("td", { colSpan: 7, className: "p-8 text-center text-muted-foreground", children: t("whitelist.loadingChats") }) })) : filtered.length === 0 ? (jsxRuntimeExports.jsx("tr", { children: jsxRuntimeExports.jsxs("td", { colSpan: 7, className: "p-8 text-center text-muted-foreground", children: [t("whitelist.emptyChatsBefore"), jsxRuntimeExports.jsx("strong", { children: t("whitelist.emptyChatsStrong") }), t("whitelist.emptyChatsAfter")] }) })) : (filtered.map((entry) => {
+                                            const activeJob = activeJobByChat.get(entry.jid);
+                                            const labelVal = editingLabels[entry.jid] ?? (entry.label || entry.name || entry.jid);
+                                            const pct = activeJob && activeJob.requested_chunks > 0
+                                                ? Math.round((activeJob.completed_chunks / activeJob.requested_chunks) * 100)
+                                                : 0;
+                                            return (jsxRuntimeExports.jsxs("tr", { className: entry.whitelisted ? "bg-primary/[0.03]" : "hover:bg-muted/30", children: [jsxRuntimeExports.jsx("td", { className: "p-3 text-center", children: jsxRuntimeExports.jsx(Checkbox, { checked: entry.whitelisted, onCheckedChange: (checked) => updateRow(entry, { whitelisted: Boolean(checked) }) }) }), jsxRuntimeExports.jsx("td", { className: "p-3", children: jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2", children: [entry.is_group ? (jsxRuntimeExports.jsx(Users, { className: "h-4 w-4 text-muted-foreground shrink-0" })) : (jsxRuntimeExports.jsx(User, { className: "h-4 w-4 text-muted-foreground shrink-0" })), jsxRuntimeExports.jsxs("div", { className: "min-w-0", children: [jsxRuntimeExports.jsx("div", { className: "font-medium truncate max-w-[230px]", children: entry.name }), jsxRuntimeExports.jsx("div", { className: "text-[11px] text-muted-foreground font-mono truncate max-w-[230px]", children: entry.jid })] })] }) }), jsxRuntimeExports.jsx("td", { className: "p-3", children: entry.whitelisted ? (jsxRuntimeExports.jsx(Input, { value: labelVal, onChange: (e) => setEditingLabels((prev) => ({ ...prev, [entry.jid]: e.target.value })), onBlur: () => {
+                                                                const trimmed = labelVal.trim();
+                                                                if (trimmed && trimmed !== entry.label) {
+                                                                    updateRow(entry, { label: trimmed });
+                                                                }
+                                                            }, onKeyDown: (e) => {
+                                                                if (e.key === "Enter") {
+                                                                    e.target.blur();
+                                                                }
+                                                            }, className: "h-8 text-xs" })) : (jsxRuntimeExports.jsx("span", { className: "text-xs text-muted-foreground", children: t("whitelist.notAllowed") })) }), jsxRuntimeExports.jsx("td", { className: "p-3", children: jsxRuntimeExports.jsxs("div", { className: "flex flex-col gap-0.5", children: [jsxRuntimeExports.jsx("span", { className: "font-medium", children: t("whitelist.messagesCount", {
+                                                                        count: formatNumber(entry.message_count, language),
+                                                                    }) }), jsxRuntimeExports.jsx("span", { className: "text-[11px] text-muted-foreground", children: entry.oldest_message_at
+                                                                        ? `${t("whitelist.oldestPrefix", {
+                                                                            time: formatRelativeTime(entry.oldest_message_at, language),
+                                                                        })}${entry.newest_message_at
+                                                                            ? t("whitelist.newestPrefix", {
+                                                                                time: formatRelativeTime(entry.newest_message_at, language),
+                                                                            })
+                                                                            : ""}`
+                                                                        : entry.last_message_at
+                                                                            ? t("whitelist.activePrefix", {
+                                                                                time: formatRelativeTime(entry.last_message_at, language),
+                                                                            })
+                                                                            : t("whitelist.noMessages") }), entry.whitelisted && entry.has_recent_gap && (jsxRuntimeExports.jsx(Badge, { variant: "warning", className: "w-fit text-[10px] px-1.5 py-0 mt-0.5", children: t("whitelist.recentGapBadge") }))] }) }), jsxRuntimeExports.jsx("td", { className: "p-3", children: entry.whitelisted ? (jsxRuntimeExports.jsxs(Select, { value: String(entry.max_age_days), onValueChange: (v) => updateRow(entry, { max_age_days: Number(v) }), children: [jsxRuntimeExports.jsx(SelectTrigger, { className: "h-8 w-[125px] text-xs", children: jsxRuntimeExports.jsx(SelectValue, {}) }), jsxRuntimeExports.jsxs(SelectContent, { children: [jsxRuntimeExports.jsx(SelectItem, { value: "0", children: t("whitelist.retentionGlobal") }), jsxRuntimeExports.jsx(SelectItem, { value: "30", children: t("whitelist.retentionDays", { days: 30 }) }), jsxRuntimeExports.jsx(SelectItem, { value: "90", children: t("whitelist.retentionDays", { days: 90 }) }), jsxRuntimeExports.jsx(SelectItem, { value: "180", children: t("whitelist.retentionDays", { days: 180 }) }), jsxRuntimeExports.jsx(SelectItem, { value: "365", children: t("whitelist.retentionDays", { days: 365 }) }), jsxRuntimeExports.jsx(SelectItem, { value: "-1", children: t("whitelist.retentionPermanent") })] })] })) : (jsxRuntimeExports.jsx("span", { className: "text-xs text-muted-foreground", children: "\u2014" })) }), jsxRuntimeExports.jsx("td", { className: "p-3 text-center", children: entry.whitelisted ? (jsxRuntimeExports.jsx(Switch, { checked: entry.download_media, onCheckedChange: (v) => updateRow(entry, { download_media: v }), title: t("whitelist.mediaTooltip") })) : (jsxRuntimeExports.jsx("span", { className: "text-xs text-muted-foreground", children: "\u2014" })) }), jsxRuntimeExports.jsx("td", { className: "p-3 text-right", children: jsxRuntimeExports.jsxs("div", { className: "flex items-center justify-end gap-1.5", children: [activeJob ? (jsxRuntimeExports.jsxs("div", { className: "flex items-center gap-2 min-w-[140px]", children: [jsxRuntimeExports.jsxs("div", { className: "flex-1 space-y-1 text-left", children: [jsxRuntimeExports.jsxs("div", { className: "text-[11px] font-medium", children: ["+", activeJob.messages_added, " (", activeJob.completed_chunks, "/", activeJob.requested_chunks, ")"] }), jsxRuntimeExports.jsx(Progress, { value: pct, className: "h-1.5" })] }), jsxRuntimeExports.jsx(Button, { variant: "ghost", size: "icon", className: "h-7 w-7 text-destructive", onClick: () => api.cancelSyncJob(activeJob.id), title: t("whitelist.cancelSyncTooltip"), children: jsxRuntimeExports.jsx(CircleX, { className: "h-4 w-4" }) })] })) : (entry.whitelisted && (jsxRuntimeExports.jsxs(Button, { variant: entry.has_recent_gap ? "default" : "outline", size: "sm", className: "h-8 text-xs", disabled: waStatus.state !== "connected", onClick: () => handleSyncChat(entry), children: [jsxRuntimeExports.jsx(History, { className: "h-3.5 w-3.5" }), entry.has_recent_gap
+                                                                            ? t("whitelist.syncRecent")
+                                                                            : t("whitelist.syncOld")] }))), renderRowActionsMenu(entry)] }) })] }, entry.jid));
+                                        })) })] }) })] }) }), syncJobs.length > 0 && (jsxRuntimeExports.jsxs(Card, { children: [jsxRuntimeExports.jsxs(CardHeader, { children: [jsxRuntimeExports.jsx(CardTitle, { className: "text-base", children: t("whitelist.syncQueueTitle") }), jsxRuntimeExports.jsx(CardDescription, { children: t("whitelist.syncQueueDesc") })] }), jsxRuntimeExports.jsx(CardContent, { className: "space-y-2", children: syncJobs.slice(0, 10).map((job) => (jsxRuntimeExports.jsxs("div", { className: "rounded-lg border px-3 py-2.5 text-xs space-y-1.5", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center justify-between gap-2", children: [jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-2 min-w-0", children: [jsxRuntimeExports.jsx(Badge, { variant: job.status === "completed"
+                                                        ? "success"
+                                                        : job.status === "running" || job.status === "queued"
+                                                            ? "warning"
+                                                            : job.status === "failed"
+                                                                ? "destructive"
+                                                                : "secondary", children: t(`syncStatus.${job.status}`) }), jsxRuntimeExports.jsx("span", { className: "font-medium break-words", children: job.chat_label || job.chat_jid })] }), jsxRuntimeExports.jsxs("div", { className: "flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground", children: [jsxRuntimeExports.jsx("span", { children: t("dashboard.messagesAdded", { count: job.messages_added }) }), jsxRuntimeExports.jsx("span", { children: t("dashboard.chunkProgress", {
+                                                        completed: job.completed_chunks,
+                                                        requested: job.requested_chunks,
+                                                    }) }), job.oldest_ts ? (jsxRuntimeExports.jsx("span", { children: t("dashboard.oldestLabel", {
+                                                        date: formatUnixDate(job.oldest_ts, language),
+                                                    }) })) : null] })] }), job.error_msg && jsxRuntimeExports.jsx("div", { className: "text-destructive break-words", children: job.error_msg })] }, job.id))) })] })), jsxRuntimeExports.jsx(Dialog, { open: importOpen, onOpenChange: setImportOpen, children: jsxRuntimeExports.jsxs(DialogContent, { children: [jsxRuntimeExports.jsxs(DialogHeader, { children: [jsxRuntimeExports.jsx(DialogTitle, { children: t("whitelist.importDialogTitle") }), jsxRuntimeExports.jsx(DialogDescription, { children: t("whitelist.importDialogDesc") })] }), jsxRuntimeExports.jsxs("form", { onSubmit: handleImportSubmit, className: "space-y-4", children: [jsxRuntimeExports.jsxs("div", { className: "space-y-1.5", children: [jsxRuntimeExports.jsx(Label, { children: t("whitelist.importTargetLabel") }), jsxRuntimeExports.jsxs(Select, { value: entries.some((e) => e.jid === importJID) ? importJID : "", onValueChange: (jid) => {
                                                 setImportJID(jid);
                                                 const found = entries.find((e) => e.jid === jid);
                                                 if (found)
@@ -70378,7 +70758,7 @@ function App() {
     }, []);
     useReedEvents(handleEvent);
     const activeJobs = reactExports.useMemo(() => syncJobs.filter((j) => j.status === "running" || j.status === "queued"), [syncJobs]);
-    return (jsxRuntimeExports.jsx(ThemeProvider, { children: jsxRuntimeExports.jsxs(LanguageProvider, { children: [jsxRuntimeExports.jsx(BrowserRouter, { children: jsxRuntimeExports.jsx(AppShell, { waStatus: waStatus, paused: paused, activeJobs: activeJobs, onPausedChange: setPaused, children: jsxRuntimeExports.jsxs(Routes, { children: [jsxRuntimeExports.jsx(Route, { path: "/", element: jsxRuntimeExports.jsx(DashboardPage, { waStatus: waStatus, syncJobs: syncJobs, onJobsUpdated: setSyncJobs, onWAStatusUpdated: setWAStatus }) }), jsxRuntimeExports.jsx(Route, { path: "/ui/whitelist", element: jsxRuntimeExports.jsx(WhitelistPage, { waStatus: waStatus, syncJobs: syncJobs, onJobsUpdated: setSyncJobs }) }), jsxRuntimeExports.jsx(Route, { path: "/ui/chats", element: jsxRuntimeExports.jsx(ChatsPage, { waStatus: waStatus }) }), jsxRuntimeExports.jsx(Route, { path: "/ui/mcp", element: jsxRuntimeExports.jsx(McpPage, {}) }), jsxRuntimeExports.jsx(Route, { path: "/ui/privacy", element: jsxRuntimeExports.jsx(PrivacyPage, {}) }), jsxRuntimeExports.jsx(Route, { path: "/ui/audit", element: jsxRuntimeExports.jsx(AuditPage, {}) }), jsxRuntimeExports.jsx(Route, { path: "*", element: jsxRuntimeExports.jsx(Navigate, { to: "/", replace: true }) })] }) }) }), jsxRuntimeExports.jsx(Toaster, { richColors: true, position: "bottom-right" })] }) }));
+    return (jsxRuntimeExports.jsx(ThemeProvider, { children: jsxRuntimeExports.jsxs(LanguageProvider, { children: [jsxRuntimeExports.jsx(BrowserRouter, { children: jsxRuntimeExports.jsx(AppShell, { waStatus: waStatus, paused: paused, activeJobs: activeJobs, onPausedChange: setPaused, children: jsxRuntimeExports.jsxs(Routes, { children: [jsxRuntimeExports.jsx(Route, { path: "/", element: jsxRuntimeExports.jsx(DashboardPage, { waStatus: waStatus, syncJobs: syncJobs, onJobsUpdated: setSyncJobs, onWAStatusUpdated: setWAStatus }) }), jsxRuntimeExports.jsx(Route, { path: "/ui/whitelist", element: jsxRuntimeExports.jsx(WhitelistPage, { waStatus: waStatus, syncJobs: syncJobs, onJobsUpdated: setSyncJobs }) }), jsxRuntimeExports.jsx(Route, { path: "/ui/chats", element: jsxRuntimeExports.jsx(ChatsPage, { waStatus: waStatus }) }), jsxRuntimeExports.jsx(Route, { path: "/ui/mcp", element: jsxRuntimeExports.jsx(McpPage, {}) }), jsxRuntimeExports.jsx(Route, { path: "/ui/connectors", element: jsxRuntimeExports.jsx(ConnectorsPage, {}) }), jsxRuntimeExports.jsx(Route, { path: "/ui/privacy", element: jsxRuntimeExports.jsx(PrivacyPage, {}) }), jsxRuntimeExports.jsx(Route, { path: "/ui/audit", element: jsxRuntimeExports.jsx(AuditPage, {}) }), jsxRuntimeExports.jsx(Route, { path: "*", element: jsxRuntimeExports.jsx(Navigate, { to: "/", replace: true }) })] }) }) }), jsxRuntimeExports.jsx(Toaster, { richColors: true, position: "bottom-right" })] }) }));
 }
 
 clientExports.createRoot(document.getElementById("root")).render(jsxRuntimeExports.jsx(reactExports.StrictMode, { children: jsxRuntimeExports.jsx(App, {}) }));

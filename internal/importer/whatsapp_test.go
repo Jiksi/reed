@@ -37,7 +37,6 @@ func TestImportAndroidAndIOSExports(t *testing.T) {
 		t.Fatalf("unexpected android result: %+v", res)
 	}
 
-	// Re-import must skip duplicates
 	res2, err := ImportReader(ctx, st, jid, "Tim ICT", "chat.txt", strings.NewReader(androidSample))
 	if err != nil {
 		t.Fatalf("re-import failed: %v", err)
@@ -46,7 +45,6 @@ func TestImportAndroidAndIOSExports(t *testing.T) {
 		t.Fatalf("expected 2 skipped duplicates, got %+v", res2)
 	}
 
-	// iOS ZIP import
 	iosSample := "[16/12/25, 10.05.12] \u200eSiti: Dokumen sudah diupload\n[16/12/25, 10.06.00] \u200eSiti: \u200eimage omitted\n"
 	var zipBuf bytes.Buffer
 	zw := zip.NewWriter(&zipBuf)
@@ -65,7 +63,6 @@ func TestImportAndroidAndIOSExports(t *testing.T) {
 		t.Fatalf("unexpected ios zip result: %+v", res3)
 	}
 
-	// Verify multi-line message + URL extraction + media type
 	msgs, err := st.GetMessages(ctx, store.GetMessagesOptions{Chat: "Tim ICT", Limit: 10})
 	if err != nil {
 		t.Fatal(err)

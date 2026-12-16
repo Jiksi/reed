@@ -32,7 +32,6 @@ func TestPurgePauseAndRetention(t *testing.T) {
 	_ = st.SaveMessage(ctx, MessageRecord{ID: "b1", ChatJID: jidB, Timestamp: now, Text: "pesan B baru", MsgType: "text"})
 	_ = st.SaveMessage(ctx, MessageRecord{ID: "b-old", ChatJID: jidB, Timestamp: oldTs, Text: "pesan B lama", MsgType: "text"})
 
-	// Purge Klien A -> removes messages and FTS entries
 	deleted, err := st.PurgeChat(ctx, "Klien A")
 	if err != nil {
 		t.Fatalf("PurgeChat failed: %v", err)
@@ -48,7 +47,6 @@ func TestPurgePauseAndRetention(t *testing.T) {
 		t.Fatalf("expected 0 FTS hits after purge, got %d", len(hits))
 	}
 
-	// Pause/Resume
 	if err := st.SetPaused(ctx, true); err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +58,6 @@ func TestPurgePauseAndRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Retention removes b-old (>90 days)
 	if err := st.RunRetention(ctx, 90, 180); err != nil {
 		t.Fatal(err)
 	}

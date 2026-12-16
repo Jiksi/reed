@@ -139,7 +139,7 @@ func (s *Server) handleAdminExport(w http.ResponseWriter, r *http.Request) {
 			}
 			sender := m.Sender
 			if m.FromMe {
-				sender = "Saya (" + sender + ")"
+				sender = "Me (" + sender + ")"
 			}
 			body := m.Text
 			if body == "" && m.MediaFilename != "" {
@@ -156,7 +156,7 @@ func (s *Server) handleAdminExport(w http.ResponseWriter, r *http.Request) {
 			t := time.Unix(m.Timestamp, 0).Local()
 			sender := m.Sender
 			if m.FromMe {
-				sender = "Saya"
+				sender = "Me"
 			}
 			body := m.Text
 			if body == "" && m.MediaFilename != "" {

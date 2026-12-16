@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/Jiksi/reed/internal/importer"
+	"github.com/Jiksi/reed/internal/mediastore"
 	"github.com/Jiksi/reed/internal/privacy"
 	"github.com/Jiksi/reed/internal/store"
 	"github.com/Jiksi/reed/internal/wa"
@@ -44,6 +45,7 @@ type adminMessage struct {
 	MediaMimetype string   `json:"media_mimetype,omitempty"`
 	MediaSize     int64    `json:"media_size,omitempty"`
 	HasMedia      bool     `json:"has_media"`
+	MediaStorage  string   `json:"media_storage,omitempty"`
 	URLs          []string `json:"urls,omitempty"`
 }
 
@@ -75,6 +77,7 @@ func (s *Server) toAdminMessage(m store.MessageView) adminMessage {
 		MediaMimetype: m.MediaMimetype,
 		MediaSize:     m.MediaSize,
 		HasMedia:      m.MediaLocalPath != "",
+		MediaStorage:  mediastore.StorageKind(m.MediaLocalPath),
 		URLs:          m.URLs,
 	}
 }
@@ -257,7 +260,7 @@ func (s *Server) handleAdminDirectory(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAdminUpdateWhitelist(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Updates []store.WhitelistUpdate `json:"updates"`
-		// Single-item convenience fields
+
 		JID                  string `json:"jid"`
 		Whitelisted          bool   `json:"whitelisted"`
 		Label                string `json:"label"`
@@ -332,7 +335,6 @@ func (s *Server) handleAdminWhitelistGroupMembers(w http.ResponseWriter, r *http
 		return
 	}
 
-	// Ensure the group itself is whitelisted and marked auto_whitelist_members=true
 	var maxAge int
 	var dlMedia bool
 	var label string
@@ -472,8 +474,10 @@ func (s *Server) handleAdminPurgeChat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
-	if s.cfg.MediaDir != "" {
-		safeChat := strings.NewReplacer("@", "_", ".", "_", ":", "_", "/", "_", "\\", "_").Replace(jid)
+	safeChat := strings.NewReplacer("@", "_", ".", "_", ":", "_", "/", "_", "\\", "_").Replace(jid)
+	if s.cfg.MediaStore != nil {
+		_ = s.cfg.MediaStore.DeleteChatMedia(r.Context(), safeChat)
+	} else if s.cfg.MediaDir != "" {
 		_ = os.RemoveAll(filepath.Join(s.cfg.MediaDir, safeChat))
 	}
 	if s.cfg.EventHub != nil {
@@ -735,10 +739,6 @@ func (s *Server) handleAdminChatStats(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminMedia(w http.ResponseWriter, r *http.Request) {
-	if strings.TrimSpace(s.cfg.MediaDir) == "" {
-		writeError(w, http.StatusNotFound, "not_found", "media storage is disabled")
-		return
-	}
 	chatParam, err := url.PathUnescape(chi.URLParam(r, "chat"))
 	if err != nil || strings.TrimSpace(chatParam) == "" {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid chat")
@@ -750,7 +750,7 @@ func (s *Server) handleAdminMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	relPath, filename, mimetype, err := s.cfg.Store.GetMessageMediaPath(r.Context(), chatParam, msgID, store.Scope{})
+	info, err := s.cfg.Store.GetMessageMedia(r.Context(), chatParam, msgID, store.Scope{})
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "media not found")
 		return
@@ -759,28 +759,54 @@ func (s *Server) handleAdminMedia(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
+	if s.cfg.MediaStore == nil {
+		writeError(w, http.StatusNotFound, "not_found", "media storage is disabled")
+		return
+	}
 
-	baseAbs, err := filepath.Abs(s.cfg.MediaDir)
+	rc, size, ct, localAbs, err := s.cfg.MediaStore.Open(r.Context(), info.StorageRef)
+	if errors.Is(err, os.ErrNotExist) {
+		writeError(w, http.StatusNotFound, "not_found", "media file missing")
+		return
+	}
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", "invalid media base")
+		writeError(w, http.StatusBadGateway, "media_error", err.Error())
 		return
 	}
-	targetAbs, err := filepath.Abs(filepath.Join(baseAbs, filepath.FromSlash(relPath)))
-	if err != nil || !strings.HasPrefix(targetAbs, baseAbs+string(filepath.Separator)) {
-		writeError(w, http.StatusForbidden, "forbidden", "invalid media path")
+
+	if localAbs != "" {
+		_ = rc.Close()
+		if info.Mimetype != "" {
+			w.Header().Set("Content-Type", info.Mimetype)
+		} else if ct != "" {
+			w.Header().Set("Content-Type", ct)
+		}
+		if info.Filename != "" {
+			w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", filepath.Base(info.Filename)))
+		}
+		http.ServeFile(w, r, localAbs)
 		return
 	}
-	if _, err := os.Stat(targetAbs); err != nil {
-		writeError(w, http.StatusNotFound, "not_found", "media file missing on disk")
-		return
+	defer rc.Close()
+
+	respCT := info.Mimetype
+	if respCT == "" {
+		respCT = ct
 	}
-	if mimetype != "" {
-		w.Header().Set("Content-Type", mimetype)
+	if respCT == "" {
+		respCT = "application/octet-stream"
 	}
-	if filename != "" {
-		w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", filepath.Base(filename)))
+	w.Header().Set("Content-Type", respCT)
+	if size > 0 {
+		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	} else if info.Size > 0 {
+		w.Header().Set("Content-Length", strconv.FormatInt(info.Size, 10))
 	}
-	http.ServeFile(w, r, targetAbs)
+	if info.Filename != "" {
+		w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", filepath.Base(info.Filename)))
+	}
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.Copy(w, rc)
 }
 
 func (s *Server) handleAdminListTokens(w http.ResponseWriter, r *http.Request) {
@@ -894,6 +920,122 @@ func (s *Server) handleAdminUpdateSettings(w http.ResponseWriter, r *http.Reques
 		s.cfg.EventHub.Publish("settings_updated", saved)
 	}
 	writeJSON(w, http.StatusOK, saved)
+}
+
+func (s *Server) handleAdminGetConnectors(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	crateCfg, err := s.cfg.Store.GetCrateConnector(ctx)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
+	settings, err := s.cfg.Store.GetAppSettings(ctx)
+	if err != nil {
+		settings = store.DefaultAppSettings()
+	}
+	mediaChats, _ := s.cfg.Store.CountMediaEnabledChats(ctx)
+
+	activeBackend := "local"
+	if s.cfg.MediaStore != nil {
+		activeBackend = s.cfg.MediaStore.ActiveBackend()
+	} else if crateCfg.Enabled && crateCfg.Token != "" {
+		activeBackend = "crate"
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"active_backend":        activeBackend,
+		"media_dir":             s.cfg.MediaDir,
+		"download_media_global": settings.DownloadMediaGlobal,
+		"media_max_mb":          settings.MediaMaxMB,
+		"media_enabled_chats":   mediaChats,
+		"crate":                 crateCfg.Sanitized(),
+	})
+}
+
+func (s *Server) handleAdminUpdateCrateConnector(w http.ResponseWriter, r *http.Request) {
+	var req store.CrateConnectorConfig
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON payload")
+		return
+	}
+
+	if strings.TrimSpace(req.BaseURL) != "" || req.Enabled {
+		candURL := strings.TrimSpace(req.BaseURL)
+		if candURL == "" {
+			candURL = store.DefaultCrateConnectorConfig().BaseURL
+		}
+		if err := mediastore.ValidateCrateBaseURL(candURL); err != nil {
+			writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+			return
+		}
+	}
+
+	existing, _ := s.cfg.Store.GetCrateConnector(r.Context())
+	effectiveToken := strings.TrimSpace(req.Token)
+	if req.ClearToken {
+		effectiveToken = ""
+	} else if effectiveToken == "" {
+		effectiveToken = existing.Token
+	}
+
+	if req.Enabled {
+		if strings.TrimSpace(req.Bucket) == "" {
+			req.Bucket = store.DefaultCrateConnectorConfig().Bucket
+		}
+		if strings.TrimSpace(effectiveToken) == "" {
+			writeError(w, http.StatusBadRequest, "bad_request", "Crate bearer token is required when enabling the connector")
+			return
+		}
+	}
+
+	saved, err := s.cfg.Store.SaveCrateConnector(r.Context(), req)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
+	if s.cfg.MediaStore != nil {
+		s.cfg.MediaStore.UpdateCrateConfig(saved)
+	}
+
+	activeBackend := "local"
+	if s.cfg.MediaStore != nil {
+		activeBackend = s.cfg.MediaStore.ActiveBackend()
+	} else if saved.Enabled && saved.Token != "" {
+		activeBackend = "crate"
+	}
+
+	sanitized := saved.Sanitized()
+	if s.cfg.EventHub != nil {
+		s.cfg.EventHub.Publish("connectors_updated", map[string]any{
+			"active_backend": activeBackend,
+			"crate":          sanitized,
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"active_backend": activeBackend,
+		"crate":          sanitized,
+	})
+}
+
+func (s *Server) handleAdminTestCrateConnector(w http.ResponseWriter, r *http.Request) {
+	var req store.CrateConnectorConfig
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON payload")
+		return
+	}
+
+	if !req.ClearToken && strings.TrimSpace(req.Token) == "" {
+		if existing, err := s.cfg.Store.GetCrateConnector(r.Context()); err == nil {
+			req.Token = existing.Token
+		}
+	}
+
+	mgr := s.cfg.MediaStore
+	if mgr == nil {
+		mgr = mediastore.NewManager(s.cfg.MediaDir, req)
+	}
+	res := mgr.TestCrateConnection(r.Context(), req)
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (s *Server) handleAdminSetPaused(paused bool) http.HandlerFunc {
@@ -1023,6 +1165,9 @@ func (s *Server) handleAdminResetAccount(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusInternalServerError, "reset_account_failed", err.Error())
 		return
 	}
+	if s.cfg.MediaStore != nil {
+		s.cfg.MediaStore.UpdateCrateConfig(store.DefaultCrateConnectorConfig())
+	}
 	if s.cfg.MediaDir != "" {
 		_ = os.RemoveAll(s.cfg.MediaDir)
 	}
@@ -1058,6 +1203,9 @@ func (s *Server) handleAdminResetAll(w http.ResponseWriter, r *http.Request) {
 	if err := s.cfg.Store.ResetAllData(r.Context()); err != nil {
 		writeError(w, http.StatusInternalServerError, "reset_all_failed", err.Error())
 		return
+	}
+	if s.cfg.MediaStore != nil {
+		s.cfg.MediaStore.UpdateCrateConfig(store.DefaultCrateConnectorConfig())
 	}
 	if s.cfg.MediaDir != "" {
 		_ = os.RemoveAll(s.cfg.MediaDir)
@@ -1101,7 +1249,6 @@ func (s *Server) handleEmbeddedSPA(webFS fs.FS) http.HandlerFunc {
 			return
 		}
 
-		// SPA fallback to index.html for client-side routes (/ui/...)
 		serveFSFile(w, webFS, "index.html")
 	}
 }

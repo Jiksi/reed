@@ -2,7 +2,6 @@ export type Language = "id" | "en"
 
 export const translations = {
   id: {
-    // Common
     "common.refresh": "Refresh",
     "common.cancel": "Batal",
     "common.close": "Tutup",
@@ -19,13 +18,13 @@ export const translations = {
     "common.delete": "Hapus",
     "common.all": "Semua",
 
-    // Navigation & Sidebar
     "nav.workspaceGroup": "Workspace",
     "nav.securityGroup": "Keamanan & Sistem",
     "nav.dashboard": "Dashboard",
     "nav.whitelist": "Whitelist & Sync",
     "nav.chats": "Chat Explorer",
     "nav.mcp": "MCP & Tokens",
+    "nav.connectors": "Connectors",
     "nav.privacy": "Privacy & Redaction",
     "nav.audit": "Audit Log",
     "nav.subtitle": "Read-Only WA MCP",
@@ -36,7 +35,6 @@ export const translations = {
     "nav.langIndonesian": "Bahasa Indonesia (ID)",
     "nav.langEnglish": "English (EN)",
 
-    // Header & Status
     "header.waConnected": "WA Terhubung",
     "header.waQrPending": "Perlu Scan QR",
     "header.waConnecting": "Menghubungkan…",
@@ -52,7 +50,6 @@ export const translations = {
     "header.resumedToast": "Service dilanjutkan",
     "header.pauseErrorToast": "Gagal mengubah status pause",
 
-    // WA states
     "waState.disconnected": "Terputus",
     "waState.connecting": "Menghubungkan",
     "waState.qr_pending": "Menunggu Scan QR",
@@ -60,14 +57,12 @@ export const translations = {
     "waState.logged_out": "Keluar (Logged Out)",
     "waState.error": "Error",
 
-    // Sync job statuses
     "syncStatus.queued": "antre",
     "syncStatus.running": "berjalan",
     "syncStatus.completed": "selesai",
     "syncStatus.cancelled": "dibatalkan",
     "syncStatus.failed": "gagal",
 
-    // Dashboard
     "dashboard.title": "Dashboard",
     "dashboard.subtitle":
       "Monitor koneksi WhatsApp, indeks pesan lokal, dan aktivitas MCP secara real-time.",
@@ -135,7 +130,6 @@ export const translations = {
       "Reset sesi WhatsApp (hapus session.db) dan buat QR baru? Pesan & whitelist tetap aman.",
     "dashboard.resetSessionSuccess": "Sesi WhatsApp di-reset; menunggu QR baru…",
 
-    // Whitelist
     "whitelist.title": "Whitelist & Old Chat Sync",
     "whitelist.subtitle":
       "Centang kontak atau grup yang boleh dibaca AI. Perubahan langsung aktif tanpa restart.",
@@ -174,6 +168,7 @@ export const translations = {
     "whitelist.retentionDays": "{days} Hari",
     "whitelist.retentionPermanent": "Permanen",
     "whitelist.mediaTooltip": "Simpan lampiran media secara lokal",
+    "whitelist.mediaLabel": "Simpan Media",
     "whitelist.cancelSyncTooltip": "Batalkan sync",
     "whitelist.syncRecent": "Sync Terbaru",
     "whitelist.syncOld": "Sync Old",
@@ -225,7 +220,6 @@ export const translations = {
     "whitelist.importSuccessToast":
       "Import selesai: {inserted} pesan baru ditambahkan ({skipped} duplikat dilewati)",
 
-    // Chats
     "chats.title": "Chat Explorer & Search",
     "chats.subtitle":
       "Baca riwayat chat read-only, bandingkan AI View (ter-redaksi) vs Raw View, dan export arsip.",
@@ -268,6 +262,9 @@ export const translations = {
     "chats.redactedForAi": "Disensor untuk AI",
     "chats.containsRedactedData": "Berisi Data Sensitif",
     "chats.openMedia": "Buka",
+    "chats.storageCrate": "Crate",
+    "chats.storageLocal": "Lokal",
+    "chats.backToList": "Daftar Chat",
     "chats.selectChatPrompt":
       "Pilih chat whitelisted di sebelah kiri untuk membaca pesan.",
     "chats.searchPlaceholder":
@@ -294,7 +291,6 @@ export const translations = {
     "chats.alreadySyncedInfoToast":
       "Semua chat sudah tersinkron atau antrean sync sedang berjalan.",
 
-    // MCP & Tokens
     "mcp.title": "MCP & Scoped Tokens",
     "mcp.subtitle":
       "Buat token dengan scope chat tertentu, lalu tempel config MCP (stdio atau Streamable HTTP) ke klien AI Anda.",
@@ -321,7 +317,7 @@ export const translations = {
     "mcp.integrationDescMid": " maupun ",
     "mcp.httpTab": "Streamable HTTP (/mcp)",
     "mcp.stdioTab": "Stdio (reed mcp)",
-    "mcp.catalogTitle": "Katalog MCP Tools (6 Read-Only Tools)",
+    "mcp.catalogTitle": "Katalog MCP Tools (7 Read-Only Tools)",
     "mcp.toolListChats":
       "Daftar chat whitelisted beserta jumlah pesan & aktivitas terakhir.",
     "mcp.toolSearchMessages":
@@ -334,6 +330,8 @@ export const translations = {
       "Ringkasan statistik chat: total pesan, top pengirim, dan breakdown tipe.",
     "mcp.toolListSharedLinks":
       "Daftar URL/tautan yang pernah dibagikan di chat yang diizinkan.",
+    "mcp.toolGetMessageMedia":
+      "Ambil foto/audio inline atau metadata + URL presigned video/dokumen dari Local Disk atau Crate.",
     "mcp.createDialogTitle": "Buat Bearer Token Baru",
     "mcp.createDialogDesc":
       "Token mentah hanya ditampilkan satu kali setelah dibuat.",
@@ -354,7 +352,6 @@ export const translations = {
       "Cabut token \"{name}\"? Klien AI yang memakai token ini akan langsung mendapat 401.",
     "mcp.revokeSuccess": "Token \"{name}\" dicabut",
 
-    // Privacy & Redaction
     "privacy.loadingSettings": "Memuat pengaturan…",
     "privacy.title": "Privacy & Redaction",
     "privacy.subtitle":
@@ -433,7 +430,6 @@ export const translations = {
     "privacy.factoryResetSuccess":
       "Factory reset selesai — semua database & sesi dikosongkan.",
 
-    // Audit Log
     "audit.title": "Audit Log & Analytics",
     "audit.subtitle":
       "Jejak akses MCP & REST API. Isi pesan WhatsApp tidak pernah dicatat di audit log.",
@@ -453,10 +449,69 @@ export const translations = {
     "audit.colStatus": "Status",
     "audit.emptyEntries": "Belum ada entri audit log yang cocok.",
     "audit.showingRange": "Menampilkan {start}–{end} dari {total}",
+
+    "connectors.loading": "Memuat konfigurasi connector…",
+    "connectors.title": "Connectors & Storage",
+    "connectors.subtitle":
+      "Opsional: sambungkan backend penyimpanan eksternal (seperti Crate S3 di SD card) agar foto & video tersimpan rapi dan dapat dibaca AI via MCP.",
+    "connectors.activeBackend": "Backend Media Aktif",
+    "connectors.backendCrate": "Crate Storage (S3)",
+    "connectors.backendLocal": "Local Disk (Bawaan)",
+    "connectors.localCardTitle": "Local Disk (Built-in)",
+    "connectors.localCardDesc":
+      "Mode bawaan tanpa dependency eksternal — seluruh file disimpan langsung di folder lokal.",
+    "connectors.localPathLabel": "Direktori lokal",
+    "connectors.activeBadge": "Aktif",
+    "connectors.standbyBadge": "Standby",
+    "connectors.disabledBadge": "Nonaktif",
+    "connectors.connectedBadge": "Terhubung",
+    "connectors.downloadMediaWarning":
+      "Unduh media saat ini nonaktif (global mati dan belum ada chat whitelisted yang mengaktifkan unduh media). Aktifkan di bawah agar foto/video baru tersimpan.",
+    "connectors.globalDownloadLabel": "Unduh Media Otomatis (Global)",
+    "connectors.globalDownloadDesc":
+      "Simpan foto, video, dokumen, & audio dari chat whitelisted secara otomatis.",
+    "connectors.maxMbLabel": "Maks Ukuran Media (MB)",
+    "connectors.applyMediaSettings": "Terapkan Pengaturan Media",
+    "connectors.mediaSettingsSaved": "Pengaturan unduh media diperbarui",
+    "connectors.crateCardTitle": "Crate Storage Connector",
+    "connectors.crateCardDesc":
+      "Opsional: simpan lampiran WhatsApp ke bucket S3 melalui REST API Crate (mis. microSD di homeserver).",
+    "connectors.enableLabel": "Aktifkan Crate Storage Connector",
+    "connectors.enableDesc":
+      "Jika dimatikan, Reed kembali memakai Local Disk dan file lama di Crate tetap bisa diakses.",
+    "connectors.baseUrlLabel": "Crate Base URL",
+    "connectors.bucketLabel": "Bucket Target",
+    "connectors.tokenLabel": "Bearer Token (Crate)",
+    "connectors.tokenSetHint": "Token tersimpan ({hint}) — kosongkan jika tidak ingin mengganti.",
+    "connectors.tokenPlaceholderSet": "Biarkan kosong untuk mempertahankan token tersimpan",
+    "connectors.tokenPlaceholderEmpty": "Tempel token Crate (mis. token reed-rest)",
+    "connectors.clearTokenLabel": "Hapus token tersimpan",
+    "connectors.prefixLabel": "Prefix Key (opsional)",
+    "connectors.prefixPlaceholder": "mis. whatsapp/ (kosongkan untuk root bucket)",
+    "connectors.mediaTypesLabel": "Tipe Media yang Dikirim ke Crate",
+    "connectors.fallbackLabel": "Fallback ke Local Disk jika Crate gagal",
+    "connectors.fallbackDesc":
+      "Jika Crate tidak dapat dijangkau saat pesan masuk, simpan sementara ke disk lokal.",
+    "connectors.testBtn": "Test Koneksi",
+    "connectors.testing": "Menguji…",
+    "connectors.saveBtn": "Simpan Connector",
+    "connectors.saving": "Menyimpan…",
+    "connectors.savedToast": "Konfigurasi Crate connector disimpan & diterapkan live",
+    "connectors.testSuccessToast": "Koneksi Crate berhasil",
+    "connectors.testFailToast": "Koneksi Crate gagal",
+    "connectors.availableBuckets": "Bucket tersedia",
+    "connectors.aiTitle": "Bagaimana AI Membaca Foto & Video via MCP?",
+    "connectors.aiDesc":
+      "Pemisahan akses menjaga privasi chat WhatsApp sekaligus memberi fleksibilitas storage bersama.",
+    "connectors.aiReedPointTitle": "1. Reed MCP — get_message_media (Direkomendasikan untuk chat WA)",
+    "connectors.aiReedPointDesc":
+      "Menjaga izin chat per token, retensi, redaksi teks, dan audit log Reed. Foto dikirim langsung sebagai MCP ImageContent agar AI bisa melihatnya; video & file besar mengembalikan metadata + pre-signed URL.",
+    "connectors.aiCratePointTitle": "2. Crate MCP — Bucket reed-media (Storage bersama)",
+    "connectors.aiCratePointDesc":
+      "Semua media yang masuk melalui connector disimpan di bucket S3 Crate (SD card), sehingga aplikasi lain atau AI dengan akses Crate MCP juga bisa menelusuri aset secara langsung.",
   },
 
   en: {
-    // Common
     "common.refresh": "Refresh",
     "common.cancel": "Cancel",
     "common.close": "Close",
@@ -473,13 +528,13 @@ export const translations = {
     "common.delete": "Delete",
     "common.all": "All",
 
-    // Navigation & Sidebar
     "nav.workspaceGroup": "Workspace",
     "nav.securityGroup": "Security & System",
     "nav.dashboard": "Dashboard",
     "nav.whitelist": "Whitelist & Sync",
     "nav.chats": "Chat Explorer",
     "nav.mcp": "MCP & Tokens",
+    "nav.connectors": "Connectors",
     "nav.privacy": "Privacy & Redaction",
     "nav.audit": "Audit Log",
     "nav.subtitle": "Read-Only WA MCP",
@@ -490,7 +545,6 @@ export const translations = {
     "nav.langIndonesian": "Bahasa Indonesia (ID)",
     "nav.langEnglish": "English (EN)",
 
-    // Header & Status
     "header.waConnected": "WA Connected",
     "header.waQrPending": "Scan QR Needed",
     "header.waConnecting": "Connecting…",
@@ -506,7 +560,6 @@ export const translations = {
     "header.resumedToast": "Service resumed",
     "header.pauseErrorToast": "Failed to toggle pause status",
 
-    // WA states
     "waState.disconnected": "Disconnected",
     "waState.connecting": "Connecting",
     "waState.qr_pending": "QR Pending",
@@ -514,14 +567,12 @@ export const translations = {
     "waState.logged_out": "Logged Out",
     "waState.error": "Error",
 
-    // Sync job statuses
     "syncStatus.queued": "queued",
     "syncStatus.running": "running",
     "syncStatus.completed": "completed",
     "syncStatus.cancelled": "cancelled",
     "syncStatus.failed": "failed",
 
-    // Dashboard
     "dashboard.title": "Dashboard",
     "dashboard.subtitle":
       "Monitor WhatsApp connection, local message index, and MCP activity in real time.",
@@ -588,7 +639,6 @@ export const translations = {
     "dashboard.resetSessionSuccess":
       "WhatsApp session reset; waiting for a new QR…",
 
-    // Whitelist
     "whitelist.title": "Whitelist & Old Chat Sync",
     "whitelist.subtitle":
       "Select contacts or groups AI is allowed to read. Changes take effect immediately without restart.",
@@ -627,6 +677,7 @@ export const translations = {
     "whitelist.retentionDays": "{days} Days",
     "whitelist.retentionPermanent": "Permanent",
     "whitelist.mediaTooltip": "Save media attachments locally",
+    "whitelist.mediaLabel": "Save Media",
     "whitelist.cancelSyncTooltip": "Cancel sync",
     "whitelist.syncRecent": "Sync Recent",
     "whitelist.syncOld": "Sync Old",
@@ -680,7 +731,6 @@ export const translations = {
     "whitelist.importSuccessToast":
       "Import complete: {inserted} new messages added ({skipped} duplicates skipped)",
 
-    // Chats
     "chats.title": "Chat Explorer & Search",
     "chats.subtitle":
       "Browse read-only chat history, compare AI View (redacted) vs Raw View, and export archives.",
@@ -723,6 +773,9 @@ export const translations = {
     "chats.redactedForAi": "Redacted for AI",
     "chats.containsRedactedData": "Contains Sensitive Data",
     "chats.openMedia": "Open",
+    "chats.storageCrate": "Crate",
+    "chats.storageLocal": "Local",
+    "chats.backToList": "Chats",
     "chats.selectChatPrompt":
       "Select a whitelisted chat on the left to read messages.",
     "chats.searchPlaceholder":
@@ -749,7 +802,6 @@ export const translations = {
     "chats.alreadySyncedInfoToast":
       "All chats are already synced or a sync queue is currently running.",
 
-    // MCP & Tokens
     "mcp.title": "MCP & Scoped Tokens",
     "mcp.subtitle":
       "Create tokens scoped to specific chats, then paste the MCP config (stdio or Streamable HTTP) into your AI client.",
@@ -776,7 +828,7 @@ export const translations = {
     "mcp.integrationDescMid": " and ",
     "mcp.httpTab": "Streamable HTTP (/mcp)",
     "mcp.stdioTab": "Stdio (reed mcp)",
-    "mcp.catalogTitle": "MCP Tools Catalog (6 Read-Only Tools)",
+    "mcp.catalogTitle": "MCP Tools Catalog (7 Read-Only Tools)",
     "mcp.toolListChats":
       "List whitelisted chats with message counts & recent activity.",
     "mcp.toolSearchMessages":
@@ -789,6 +841,8 @@ export const translations = {
       "Chat statistics summary: total messages, top senders, and type breakdown.",
     "mcp.toolListSharedLinks":
       "List URLs/links shared across allowed chats.",
+    "mcp.toolGetMessageMedia":
+      "Retrieve inline photos/audio or metadata + pre-signed URLs for videos/documents from Local Disk or Crate.",
     "mcp.createDialogTitle": "Create New Bearer Token",
     "mcp.createDialogDesc":
       "The raw token is shown only once immediately after creation.",
@@ -810,7 +864,6 @@ export const translations = {
       "Revoke token \"{name}\"? AI clients using this token will immediately receive 401.",
     "mcp.revokeSuccess": "Token \"{name}\" revoked",
 
-    // Privacy & Redaction
     "privacy.loadingSettings": "Loading settings…",
     "privacy.title": "Privacy & Redaction",
     "privacy.subtitle":
@@ -890,7 +943,6 @@ export const translations = {
     "privacy.factoryResetSuccess":
       "Factory reset complete — all databases & session cleared.",
 
-    // Audit Log
     "audit.title": "Audit Log & Analytics",
     "audit.subtitle":
       "MCP & REST API access trail. WhatsApp message content is never recorded in audit logs.",
@@ -910,6 +962,66 @@ export const translations = {
     "audit.colStatus": "Status",
     "audit.emptyEntries": "No matching audit log entries.",
     "audit.showingRange": "Showing {start}–{end} of {total}",
+
+    "connectors.loading": "Loading connector configuration…",
+    "connectors.title": "Connectors & Storage",
+    "connectors.subtitle":
+      "Optional: connect an external storage backend (such as Crate S3 on SD card) so photos & videos are stored durably and readable by AI via MCP.",
+    "connectors.activeBackend": "Active Media Backend",
+    "connectors.backendCrate": "Crate Storage (S3)",
+    "connectors.backendLocal": "Local Disk (Built-in)",
+    "connectors.localCardTitle": "Local Disk (Built-in)",
+    "connectors.localCardDesc":
+      "Default standalone mode with zero external dependencies — media files stay in the local directory.",
+    "connectors.localPathLabel": "Local directory",
+    "connectors.activeBadge": "Active",
+    "connectors.standbyBadge": "Standby",
+    "connectors.disabledBadge": "Disabled",
+    "connectors.connectedBadge": "Connected",
+    "connectors.downloadMediaWarning":
+      "Media downloading is currently off (global toggle is off and no whitelisted chats have per-chat download enabled). Enable it below to save incoming photos & videos.",
+    "connectors.globalDownloadLabel": "Auto-Download Media (Global)",
+    "connectors.globalDownloadDesc":
+      "Automatically save photos, videos, documents, and audio from whitelisted chats.",
+    "connectors.maxMbLabel": "Max Media Size (MB)",
+    "connectors.applyMediaSettings": "Apply Media Settings",
+    "connectors.mediaSettingsSaved": "Media download settings updated",
+    "connectors.crateCardTitle": "Crate Storage Connector",
+    "connectors.crateCardDesc":
+      "Optional: stream WhatsApp attachments into a Crate S3 bucket (e.g. homeserver microSD storage).",
+    "connectors.enableLabel": "Enable Crate Storage Connector",
+    "connectors.enableDesc":
+      "When disabled, Reed uses Local Disk while previously stored Crate media remains readable.",
+    "connectors.baseUrlLabel": "Crate Base URL",
+    "connectors.bucketLabel": "Target Bucket",
+    "connectors.tokenLabel": "Bearer Token (Crate)",
+    "connectors.tokenSetHint": "Token saved ({hint}) — leave blank to keep the existing token.",
+    "connectors.tokenPlaceholderSet": "Leave blank to keep existing saved token",
+    "connectors.tokenPlaceholderEmpty": "Paste Crate token (e.g. reed-rest)",
+    "connectors.clearTokenLabel": "Clear saved token",
+    "connectors.prefixLabel": "Key Prefix (optional)",
+    "connectors.prefixPlaceholder": "e.g. whatsapp/ (leave empty for bucket root)",
+    "connectors.mediaTypesLabel": "Media Types Routed to Crate",
+    "connectors.fallbackLabel": "Fallback to Local Disk on Crate error",
+    "connectors.fallbackDesc":
+      "If Crate is unreachable when a message arrives, save to local disk instead of skipping.",
+    "connectors.testBtn": "Test Connection",
+    "connectors.testing": "Testing…",
+    "connectors.saveBtn": "Save Connector",
+    "connectors.saving": "Saving…",
+    "connectors.savedToast": "Crate connector saved & applied live",
+    "connectors.testSuccessToast": "Crate connection succeeded",
+    "connectors.testFailToast": "Crate connection failed",
+    "connectors.availableBuckets": "Accessible buckets",
+    "connectors.aiTitle": "How AI Reads Photos & Videos via MCP",
+    "connectors.aiDesc":
+      "Keeps WhatsApp privacy controls intact while sharing durable media storage across apps.",
+    "connectors.aiReedPointTitle": "1. Reed MCP — get_message_media (Recommended for WhatsApp)",
+    "connectors.aiReedPointDesc":
+      "Enforces Reed's per-token chat allowlist, retention, redaction, and audit logs. Photos are returned inline as MCP ImageContent; videos & large files return metadata + a pre-signed download URL.",
+    "connectors.aiCratePointTitle": "2. Crate MCP — reed-media Bucket (Shared Storage)",
+    "connectors.aiCratePointDesc":
+      "All media saved through the connector lives in Crate's S3 bucket on SD card, so other apps or AI clients with Crate access can browse assets directly too.",
   },
 } as const
 

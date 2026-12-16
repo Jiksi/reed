@@ -60,14 +60,12 @@ func TestAuthScopeAuditAndPause(t *testing.T) {
 	}
 	h := srv.Handler()
 
-	// Missing token -> 401
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/chats", nil))
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("missing token = %d, want 401", rec.Code)
 	}
 
-	// Wrong token -> 401
 	req := httptest.NewRequest(http.MethodGet, "/chats", nil)
 	req.Header.Set("Authorization", "Bearer wrong")
 	rec = httptest.NewRecorder()
@@ -76,7 +74,6 @@ func TestAuthScopeAuditAndPause(t *testing.T) {
 		t.Fatalf("wrong token = %d, want 401", rec.Code)
 	}
 
-	// Valid narrow token accessing Klien A -> 200
 	req = httptest.NewRequest(http.MethodGet, "/chats/Klien%20A/messages", nil)
 	req.Header.Set("Authorization", "Bearer "+rawToken)
 	rec = httptest.NewRecorder()
@@ -85,7 +82,6 @@ func TestAuthScopeAuditAndPause(t *testing.T) {
 		t.Fatalf("Klien A with valid token = %d, want 200", rec.Code)
 	}
 
-	// Narrow token accessing Klien B -> 404
 	req = httptest.NewRequest(http.MethodGet, "/chats/Klien%20B/messages", nil)
 	req.Header.Set("Authorization", "Bearer "+rawToken)
 	rec = httptest.NewRecorder()
@@ -94,7 +90,6 @@ func TestAuthScopeAuditAndPause(t *testing.T) {
 		t.Fatalf("Klien B out of scope = %d, want 404", rec.Code)
 	}
 
-	// Verify audit_log recorded the 2 authenticated requests
 	var auditCount int
 	if err := st.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_log WHERE token = 'ai-cloud'`).Scan(&auditCount); err != nil {
 		t.Fatal(err)
@@ -103,7 +98,6 @@ func TestAuthScopeAuditAndPause(t *testing.T) {
 		t.Fatalf("audit_log count = %d, want 2", auditCount)
 	}
 
-	// Pause -> 503
 	paused = true
 	req = httptest.NewRequest(http.MethodGet, "/chats", nil)
 	req.Header.Set("Authorization", "Bearer "+rawToken)

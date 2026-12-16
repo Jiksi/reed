@@ -9,7 +9,6 @@ import (
 	"time"
 )
 
-// TokenRecord represents a scoped bearer token stored in SQLite (hash only).
 type TokenRecord struct {
 	Name       string   `json:"name"`
 	SHA256     string   `json:"sha256,omitempty"`
@@ -19,7 +18,6 @@ type TokenRecord struct {
 	LastUsedAt int64    `json:"last_used_at,omitempty"`
 }
 
-// ListTokens returns all API tokens (without exposing hashes when masked if needed; hashes are one-way).
 func (s *Store) ListTokens(ctx context.Context) ([]TokenRecord, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT name, sha256, chats_json, max_age_days, created_at, COALESCE(last_used_at, 0)
@@ -46,7 +44,6 @@ func (s *Store) ListTokens(ctx context.Context) ([]TokenRecord, error) {
 	return out, rows.Err()
 }
 
-// CreateToken persists a new API token hash and scope into api_tokens.
 func (s *Store) CreateToken(ctx context.Context, name, sha256Hex string, chats []string, maxAgeDays int) (TokenRecord, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -80,7 +77,6 @@ func (s *Store) CreateToken(ctx context.Context, name, sha256Hex string, chats [
 	}, nil
 }
 
-// RevokeToken deletes an API token by name.
 func (s *Store) RevokeToken(ctx context.Context, name string) (bool, error) {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM api_tokens WHERE name = ?`, strings.TrimSpace(name))
 	if err != nil {
@@ -90,7 +86,6 @@ func (s *Store) RevokeToken(ctx context.Context, name string) (bool, error) {
 	return n > 0, nil
 }
 
-// TouchTokenLastUsed updates last_used_at asynchronously or inline when a token authenticates.
 func (s *Store) TouchTokenLastUsed(ctx context.Context, name string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE api_tokens SET last_used_at = ? WHERE name = ?`, time.Now().Unix(), name)
 	if err != nil && err != sql.ErrNoRows {

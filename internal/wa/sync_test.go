@@ -17,7 +17,6 @@ func TestResolveGapStateAllStates(t *testing.T) {
 
 	mgr := NewSyncManager(nil, st, nil, nil)
 
-	// Case A: zero-message chat -> inGap=false (handled by resolveAnchorInfo dir fallback).
 	zeroJID := "628111111111@s.whatsapp.net"
 	if err := st.UpsertAllowedChat(ctx, store.AllowedChatEntry{JID: zeroJID, Label: "Zero Chat"}); err != nil {
 		t.Fatal(err)
@@ -37,7 +36,6 @@ func TestResolveGapStateAllStates(t *testing.T) {
 		t.Fatalf("zero-message chat: resolveGapState = (inGap=%v, err=%v), want (false, nil)", inGap, err)
 	}
 
-	// Case B: no gap when NewestMessageAt is within 60s of AnchorTS.
 	noGapJID := "628222222222@s.whatsapp.net"
 	if err := st.UpsertAllowedChat(ctx, store.AllowedChatEntry{JID: noGapJID, Label: "Up To Date"}); err != nil {
 		t.Fatal(err)
@@ -66,7 +64,6 @@ func TestResolveGapStateAllStates(t *testing.T) {
 		t.Fatalf("no-gap chat: resolveGapState = (inGap=%v, err=%v), want (false, nil)", inGap, err)
 	}
 
-	// Case C: fresh top gap when stored NewestMessageAt is >60s behind AnchorTS.
 	gapJID := "120363000001@g.us"
 	if err := st.UpsertAllowedChat(ctx, store.AllowedChatEntry{JID: gapJID, Label: "Gap Group"}); err != nil {
 		t.Fatal(err)
@@ -102,7 +99,6 @@ func TestResolveGapStateAllStates(t *testing.T) {
 		t.Fatalf("unexpected fresh top gap cursor: %+v targetTS=%d anchorID=%q", cursor, targetTS, anchorID)
 	}
 
-	// Case D: resumable intermediate gap cursor takes priority even after NewestMessageAt advances to 5000.
 	if err := st.SaveGapCursor(ctx, gapJID, "CURSOR_3200", zeroJID, 3200, false, 1000); err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +136,6 @@ func TestSelectChatsForSyncAll(t *testing.T) {
 		{ID: 2, ChatJID: "gap_lower_ts@g.us", Status: "completed"},
 	}
 
-	// All syncable chats: gaps prioritized first (sorted by LastMessageAt DESC), then non-gaps (DESC).
 	all := selectChatsForSyncAll(entries, activeJobs, false)
 	if len(all) != 4 {
 		t.Fatalf("selectChatsForSyncAll(onlyGaps=false) len = %d, want 4: %+v", len(all), all)
@@ -157,7 +152,6 @@ func TestSelectChatsForSyncAll(t *testing.T) {
 		}
 	}
 
-	// onlyGaps=true should include only HasRecentGap chats not currently running/queued.
 	gaps := selectChatsForSyncAll(entries, activeJobs, true)
 	if len(gaps) != 2 || gaps[0].JID != "gap_higher_ts@g.us" || gaps[1].JID != "gap_lower_ts@g.us" {
 		t.Fatalf("selectChatsForSyncAll(onlyGaps=true) = %+v", gaps)

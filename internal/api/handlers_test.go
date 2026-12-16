@@ -76,14 +76,12 @@ func TestAPIEndpoints(t *testing.T) {
 	srv, st := setupTestServer(t, true)
 	h := srv.Handler()
 
-	// Health
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /health = %d, want 200", rec.Code)
 	}
 
-	// Non-GET -> 405
 	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
 		rec = httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(method, "/search?q=alamat", nil))
@@ -92,28 +90,24 @@ func TestAPIEndpoints(t *testing.T) {
 		}
 	}
 
-	// GET /chats
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/chats", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /chats = %d", rec.Code)
 	}
 
-	// GET /chats/Klien%20A/messages
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/chats/Klien%20A/messages?limit=10", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /chats/Klien A/messages = %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// Unlisted chat -> 404
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/chats/Unknown/messages", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("GET /chats/Unknown/messages = %d, want 404", rec.Code)
 	}
 
-	// Search with redaction of OTP
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/search?q=OTP&chat=Klien%20A", nil))
 	if rec.Code != http.StatusOK {
@@ -133,21 +127,18 @@ func TestAPIEndpoints(t *testing.T) {
 		t.Fatalf("unexpected search response: %+v", searchResp)
 	}
 
-	// Missing q on /search -> 400
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/search", nil))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("GET /search without q = %d, want 400", rec.Code)
 	}
 
-	// Context around m2
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/messages/m2/context?chat=Klien%20A&before=1&after=1", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /messages/m2/context = %d: %s", rec.Code, rec.Body.String())
 	}
 
-	// Limit > 100 clamped to 100
 	now := time.Now().Unix()
 	for i := 0; i < 110; i++ {
 		_ = st.SaveMessage(context.Background(), store.MessageRecord{
@@ -176,14 +167,12 @@ func TestAPIEdgeCasesAndRateLimit(t *testing.T) {
 	srv, _ := setupTestServer(t, false)
 	h := srv.Handler()
 
-	// /health?detail=1 when WA disconnected -> 503
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health?detail=1", nil))
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("GET /health?detail=1 disconnected = %d, want 503", rec.Code)
 	}
 
-	// Bad query parameters -> 400
 	badURLs := []string{
 		"/chats?limit=abc",
 		"/chats/Klien%20A/messages?limit=abc",
@@ -204,7 +193,6 @@ func TestAPIEdgeCasesAndRateLimit(t *testing.T) {
 		}
 	}
 
-	// Rate limit -> 429
 	limitedSrv, err := NewServer(ServerConfig{
 		Listen:         "127.0.0.1:8787",
 		RateLimitPerMn: 2,

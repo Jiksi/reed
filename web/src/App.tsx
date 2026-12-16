@@ -8,6 +8,7 @@ import { LanguageProvider } from "@/components/LanguageProvider"
 import { ThemeProvider } from "@/components/ThemeProvider"
 import { AuditPage } from "@/pages/AuditPage"
 import { ChatsPage } from "@/pages/ChatsPage"
+import { ConnectorsPage } from "@/pages/ConnectorsPage"
 import { DashboardPage } from "@/pages/DashboardPage"
 import { McpPage } from "@/pages/McpPage"
 import { PrivacyPage } from "@/pages/PrivacyPage"
@@ -89,6 +90,7 @@ export function App() {
               />
               <Route path="/ui/chats" element={<ChatsPage waStatus={waStatus} />} />
               <Route path="/ui/mcp" element={<McpPage />} />
+              <Route path="/ui/connectors" element={<ConnectorsPage />} />
               <Route path="/ui/privacy" element={<PrivacyPage />} />
               <Route path="/ui/audit" element={<AuditPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />

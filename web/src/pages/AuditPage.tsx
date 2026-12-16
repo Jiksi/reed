@@ -55,16 +55,15 @@ export function AuditPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">{t("audit.title")}</h1>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">{t("audit.title")}</h1>
           <p className="text-sm text-muted-foreground">{t("audit.subtitle")}</p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => load(offset)} disabled={loading}>
+        <Button variant="outline" size="sm" className="w-fit" onClick={() => load(offset)} disabled={loading}>
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />{" "}
           {t("common.refresh")}
         </Button>
       </div>
 
-      {/* Analytics */}
       <div className="grid gap-6 lg:grid-cols-12">
         <Card className="lg:col-span-8">
           <CardHeader>
@@ -107,9 +106,9 @@ export function AuditPage() {
           <CardContent className="space-y-2">
             {summary?.top_endpoints.length ? (
               summary.top_endpoints.map((ep) => (
-                <div key={ep.endpoint} className="flex items-center justify-between text-xs border-b pb-1.5">
+                <div key={ep.endpoint} className="flex items-center justify-between gap-2 text-xs border-b pb-1.5 min-w-0">
                   <span className="font-mono truncate">{ep.endpoint}</span>
-                  <Badge variant="secondary">{formatNumber(ep.count, language)}</Badge>
+                  <Badge variant="secondary" className="shrink-0">{formatNumber(ep.count, language)}</Badge>
                 </div>
               ))
             ) : (
@@ -119,7 +118,6 @@ export function AuditPage() {
         </Card>
       </div>
 
-      {/* Filter + Table */}
       <Card>
         <CardHeader>
           <form onSubmit={handleFilter} className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -138,13 +136,54 @@ export function AuditPage() {
               onChange={(e) => setTokenFilter(e.target.value)}
               className="sm:w-52"
             />
-            <Button type="submit" size="sm">
+            <Button type="submit" size="sm" className="w-full sm:w-auto">
               {t("common.filter")}
             </Button>
           </form>
         </CardHeader>
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
+          <div className="md:hidden divide-y border-t">
+            {entries.length === 0 ? (
+              <div className="p-8 text-center text-sm text-muted-foreground">
+                <Activity className="h-6 w-6 mx-auto mb-2 opacity-40" />
+                {t("audit.emptyEntries")}
+              </div>
+            ) : (
+              entries.map((entry) => (
+                <div key={entry.id} className="p-3.5 space-y-2 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-mono font-medium break-all">{entry.endpoint}</span>
+                    <Badge
+                      className="shrink-0"
+                      variant={
+                        entry.status >= 200 && entry.status < 300
+                          ? "success"
+                          : entry.status >= 400
+                          ? "destructive"
+                          : "secondary"
+                      }
+                    >
+                      {entry.status}
+                    </Badge>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+                    <Badge variant="outline">{entry.token}</Badge>
+                    <span>{formatUnixDate(entry.ts, language)}</span>
+                    <span>
+                      · {entry.n_results} {t("audit.colResults").toLowerCase()}
+                    </span>
+                  </div>
+                  {entry.params && (
+                    <div className="font-mono text-[11px] text-muted-foreground break-all rounded bg-muted/40 px-2 py-1">
+                      {entry.params}
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-y bg-muted/40 text-left text-xs font-medium text-muted-foreground">
@@ -199,7 +238,7 @@ export function AuditPage() {
           </div>
 
           {total > limit && (
-            <div className="flex items-center justify-between border-t px-4 py-3 text-xs text-muted-foreground">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-t px-4 py-3 text-xs text-muted-foreground">
               <span>
                 {t("audit.showingRange", {
                   start: offset + 1,

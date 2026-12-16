@@ -9,7 +9,6 @@ import (
 	"time"
 )
 
-// AuditEntry represents a single API or MCP audit log entry (never containing message text).
 type AuditEntry struct {
 	ID       int64  `json:"id"`
 	TS       int64  `json:"ts"`
@@ -20,26 +19,22 @@ type AuditEntry struct {
 	Status   int    `json:"status"`
 }
 
-// AuditDailyBucket summarizes audit activity for a calendar day.
 type AuditDailyBucket struct {
 	Date  string `json:"date"`
 	Count int64  `json:"count"`
 }
 
-// AuditEndpointStat summarizes usage per endpoint/tool.
 type AuditEndpointStat struct {
 	Endpoint string `json:"endpoint"`
 	Count    int64  `json:"count"`
 }
 
-// AuditSummary holds aggregated audit analytics for the Web UI.
 type AuditSummary struct {
 	Last24h      int64               `json:"last_24h"`
 	Daily        []AuditDailyBucket  `json:"daily"`
 	TopEndpoints []AuditEndpointStat `json:"top_endpoints"`
 }
 
-// RecordAudit writes an API access entry to audit_log without any message content.
 func (s *Store) RecordAudit(ctx context.Context, tokenName, endpoint, params string, nResults, status int) error {
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO audit_log (ts, token, endpoint, params, n_results, status)
@@ -51,7 +46,6 @@ func (s *Store) RecordAudit(ctx context.Context, tokenName, endpoint, params str
 	return nil
 }
 
-// ListAuditLogs returns paginated audit_log rows filtered by token or endpoint.
 func (s *Store) ListAuditLogs(ctx context.Context, tokenFilter, endpointFilter string, limit, offset int) ([]AuditEntry, int64, error) {
 	limit = clampLimit(limit, 50, 200)
 	if offset < 0 {
@@ -98,7 +92,6 @@ func (s *Store) ListAuditLogs(ctx context.Context, tokenFilter, endpointFilter s
 	return out, total, rows.Err()
 }
 
-// GetAuditSummary returns 24h call count, daily trend for the last `days`, and top endpoints.
 func (s *Store) GetAuditSummary(ctx context.Context, days int) (AuditSummary, error) {
 	if days <= 0 {
 		days = 14
@@ -158,8 +151,6 @@ func (s *Store) GetAuditSummary(ctx context.Context, days int) (AuditSummary, er
 	return sum, nil
 }
 
-// PurgeChat deletes all messages and chat metadata for a given chat JID or label.
-// The messages_ad trigger automatically cleans up messages_fts.
 func (s *Store) PurgeChat(ctx context.Context, chatRef string) (int64, error) {
 	ref := strings.TrimSpace(chatRef)
 	if ref == "" {
@@ -218,7 +209,6 @@ func (s *Store) PurgeChat(ctx context.Context, chatRef string) (int64, error) {
 	return deleted, nil
 }
 
-// SetPaused updates the persistent kill-switch flag in settings.
 func (s *Store) SetPaused(ctx context.Context, paused bool) error {
 	val := "false"
 	if paused {
@@ -235,7 +225,6 @@ func (s *Store) SetPaused(ctx context.Context, paused bool) error {
 	return nil
 }
 
-// IsPaused reports whether ingestion and API access are currently paused.
 func (s *Store) IsPaused(ctx context.Context) (bool, error) {
 	var val string
 	err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = 'paused'`).Scan(&val)
@@ -248,11 +237,9 @@ func (s *Store) IsPaused(ctx context.Context) (bool, error) {
 	return val == "true", nil
 }
 
-// RunRetention deletes messages older than per-chat or global maxAgeDays and old audit logs.
 func (s *Store) RunRetention(ctx context.Context, maxAgeDays, auditRetentionDays int) error {
 	now := time.Now()
 
-	// Per-chat retention overrides when set (>0 custom days, <0 permanent, 0 global)
 	if _, err := s.db.ExecContext(ctx, `
 		DELETE FROM messages
 		WHERE chat_jid IN (SELECT jid FROM allowed_chats WHERE max_age_days > 0)
@@ -281,7 +268,6 @@ func (s *Store) RunRetention(ctx context.Context, maxAgeDays, auditRetentionDays
 	return nil
 }
 
-// Stats holds summary counts for the CLI status command.
 type Stats struct {
 	AllowedChats     int   `json:"allowed_chats"`
 	DiscoveredChats  int   `json:"discovered_chats"`
@@ -294,7 +280,6 @@ type Stats struct {
 	NewestMessageTS  int64 `json:"newest_message_ts,omitempty"`
 }
 
-// GetStats returns high-level counts from the database without exposing message content.
 func (s *Store) GetStats(ctx context.Context) (Stats, error) {
 	var st Stats
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM allowed_chats`).Scan(&st.AllowedChats); err != nil {

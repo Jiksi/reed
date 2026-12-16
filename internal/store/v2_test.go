@@ -15,7 +15,6 @@ func TestV1ToV2UpgradeAndPerChatRetention(t *testing.T) {
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "legacy.db")
 
-	// Create a v1 database first
 	rawDB, err := sql.Open("sqlite", "file:"+filepath.ToSlash(dbPath))
 	if err != nil {
 		t.Fatal(err)
@@ -32,7 +31,6 @@ func TestV1ToV2UpgradeAndPerChatRetention(t *testing.T) {
 	}
 	_ = rawDB.Close()
 
-	// Re-open with v2 Store.Open
 	st, err := Open(ctx, dbPath)
 	if err != nil {
 		t.Fatalf("Open(v1 db) failed: %v", err)
@@ -61,19 +59,16 @@ func TestV1ToV2UpgradeAndPerChatRetention(t *testing.T) {
 		}
 	}
 
-	// Permanent chat should keep 20-day-old message
 	permMsgs, err := st.GetMessages(ctx, GetMessagesOptions{Chat: "Permanen", Limit: 10})
 	if err != nil || len(permMsgs) != 1 || permMsgs[0].ID != "p1" {
 		t.Fatalf("expected p1 in Permanen, got %+v, err=%v", permMsgs, err)
 	}
 
-	// 7-day chat should filter out 20-day-old message via readable_messages
 	shortMsgs, err := st.GetMessages(ctx, GetMessagesOptions{Chat: "Sebentar", Limit: 10})
 	if err != nil || len(shortMsgs) != 1 || shortMsgs[0].ID != "s2" {
 		t.Fatalf("expected only s2 in Sebentar, got %+v, err=%v", shortMsgs, err)
 	}
 
-	// Directory listing, stats, links, export
 	if err := st.UpsertDirectoryChat(ctx, DirectoryEntry{JID: "628333333333@s.whatsapp.net", Name: "Kontak Baru", LastMessageAt: now, Source: "message"}); err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +193,6 @@ func TestContactNamePriorityAndBackfill(t *testing.T) {
 		t.Fatal("expected real name not to be placeholder")
 	}
 
-	// Insert masked placeholder + raw message without sender_name
 	if err := st.UpsertDirectoryChat(ctx, DirectoryEntry{
 		JID:    jid,
 		Name:   "+62∙∙∙∙∙∙∙∙89",
@@ -218,7 +212,6 @@ func TestContactNamePriorityAndBackfill(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Contacts source overwrites placeholder
 	if err := st.UpsertDirectoryChat(ctx, DirectoryEntry{
 		JID:    jid,
 		Name:   "Budi Santoso",
@@ -228,7 +221,6 @@ func TestContactNamePriorityAndBackfill(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Pushname source must NOT overwrite saved phonebook contact name
 	if err := st.UpsertDirectoryChat(ctx, DirectoryEntry{
 		JID:    jid,
 		Name:   "budi_99",
@@ -268,18 +260,17 @@ func TestPruneUnchattedContactsAndGroupMembers(t *testing.T) {
 	}
 	defer st.Close()
 
-	// Unchatted phonebook contact should be excluded from ListDirectory and pruned
 	if err := st.UpsertDirectoryChat(ctx, DirectoryEntry{JID: "628100000001@s.whatsapp.net", Name: "Stranger Phonebook", Source: "contacts"}); err != nil {
 		t.Fatal(err)
 	}
-	// Chatted contact should appear and get enriched via UpdateDirectoryContactName
+
 	if err := st.UpsertDirectoryChat(ctx, DirectoryEntry{JID: "628100000002@s.whatsapp.net", Phone: "628100000002", LastMessageAt: time.Now().Unix(), Source: "history_sync"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.UpdateDirectoryContactName(ctx, "628100000002@s.whatsapp.net", "Teman Chat", "628100000002", "contacts"); err != nil {
 		t.Fatal(err)
 	}
-	// UpdateDirectoryContactName must NOT create a new row for unchatted contact
+
 	if err := st.UpdateDirectoryContactName(ctx, "628100000003@s.whatsapp.net", "Tidak Pernah Chat", "628100000003", "contacts"); err != nil {
 		t.Fatal(err)
 	}
@@ -297,7 +288,6 @@ func TestPruneUnchattedContactsAndGroupMembers(t *testing.T) {
 		t.Fatalf("PruneUnchattedContacts = (%d, %v), want (1, nil)", pruned, err)
 	}
 
-	// Group members persistence
 	grp := "120363000000@g.us"
 	if err := st.ReplaceGroupMembers(ctx, grp, []string{"628100000002@s.whatsapp.net", "628100000003@s.whatsapp.net"}); err != nil {
 		t.Fatal(err)
@@ -307,7 +297,6 @@ func TestPruneUnchattedContactsAndGroupMembers(t *testing.T) {
 		t.Fatalf("GetGroupMembers = (%+v, %v)", members, err)
 	}
 
-	// Newest anchor must win over older anchor
 	chatJID := "628100000002@s.whatsapp.net"
 	if err := st.UpsertDirectoryChat(ctx, DirectoryEntry{
 		JID:           chatJID,
@@ -348,7 +337,7 @@ func TestGapCursorLifecycleAndPurge(t *testing.T) {
 	if err := st.UpsertAllowedChat(ctx, AllowedChatEntry{JID: chatJID, Label: "Grup Uji"}); err != nil {
 		t.Fatal(err)
 	}
-	// Stored message up to t=1000, while directory anchor is at t=5000 (recent gap).
+
 	if err := st.SaveMessage(ctx, MessageRecord{
 		ID:        "M_OLD_1",
 		ChatJID:   chatJID,
@@ -372,7 +361,6 @@ func TestGapCursorLifecycleAndPurge(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 1. Fresh top gap detected when AnchorTS > NewestMessageAt + 60.
 	entry, ok, err := st.GetDirectoryEntry(ctx, chatJID)
 	if err != nil || !ok {
 		t.Fatalf("GetDirectoryEntry = (%+v, %v, %v)", entry, ok, err)
@@ -381,7 +369,6 @@ func TestGapCursorLifecycleAndPurge(t *testing.T) {
 		t.Fatalf("expected HasRecentGap=true for AnchorTS=%d vs NewestMessageAt=%d", entry.AnchorTS, entry.NewestMessageAt)
 	}
 
-	// 2. Save intermediate gap cursor and simulate newest message reaching 5000 while middle (1000..4000) is still missing.
 	if err := st.SaveGapCursor(ctx, chatJID, "CURSOR_4000", "628222@s.whatsapp.net", 4000, false, 1000); err != nil {
 		t.Fatal(err)
 	}
@@ -404,8 +391,6 @@ func TestGapCursorLifecycleAndPurge(t *testing.T) {
 			entry.HasRecentGap, entry.GapCursorMsgID, entry.GapTargetTS)
 	}
 
-	// 3. Simulate quiet-chat completion where AnchorMsgID itself wasn't stored, leaving NewestMessageAt at 4800 (< 5000-60).
-	// CompleteGapSync must still clear HasRecentGap for ANCHOR_5000.
 	if err := st.SaveMessage(ctx, MessageRecord{
 		ID:        "M_GAP_4800",
 		ChatJID:   chatJID + "_quiet",
@@ -442,7 +427,6 @@ func TestGapCursorLifecycleAndPurge(t *testing.T) {
 		t.Fatalf("expected HasRecentGap=false after CompleteGapSync on quiet chat, got %+v", quietEntry)
 	}
 
-	// Newer AnchorMsgID arriving later must re-trigger HasRecentGap.
 	if err := st.UpsertDirectoryChat(ctx, DirectoryEntry{
 		JID:           quietJID,
 		LastMessageAt: 7000,
@@ -457,7 +441,6 @@ func TestGapCursorLifecycleAndPurge(t *testing.T) {
 		t.Fatalf("expected HasRecentGap=true after newer anchor ANCHOR_7000, got %+v (ok=%v, err=%v)", quietEntry, ok, err)
 	}
 
-	// 4. PurgeChat must clear gap_cursor_* and gap_synced_anchor_id.
 	if err := st.CompleteGapSync(ctx, chatJID, "ANCHOR_5000"); err != nil {
 		t.Fatal(err)
 	}
@@ -481,11 +464,10 @@ func TestMentionReplacementBackfillAndFTS(t *testing.T) {
 	}
 	defer st.Close()
 
-	// Unit tests for ReplaceMentionsInText
 	nameMap := map[string]string{
 		"100000000000001": "Andi",
 		"6281234567890":   "Budi Santoso",
-		"999999999999":    "+62∙∙∙∙∙∙99", // placeholder should not replace
+		"999999999999":    "+62∙∙∙∙∙∙99",
 	}
 	got, changed := ReplaceMentionsInText("@100000000000001 tolong kabari @6281234567890 dan @999999999999 ya, email user@1234567890 jangan ubah", nameMap)
 	if !changed {
@@ -496,7 +478,6 @@ func TestMentionReplacementBackfillAndFTS(t *testing.T) {
 		t.Fatalf("ReplaceMentionsInText = %q, want %q", got, want)
 	}
 
-	// Setup group + stored message with numeric @mention
 	groupJID := "120363000000000001@g.us"
 	if err := st.UpsertAllowedChat(ctx, AllowedChatEntry{JID: groupJID, Label: "Grup Proyek"}); err != nil {
 		t.Fatal(err)
@@ -520,7 +501,6 @@ func TestMentionReplacementBackfillAndFTS(t *testing.T) {
 		t.Fatalf("BackfillMentions = (%d, %v), want (1, nil)", updated, err)
 	}
 
-	// Verify FTS5 messages_au trigger indexed "@Andi"
 	hits, err := st.Search(ctx, SearchOptions{Query: "Andi", Limit: 10})
 	if err != nil || len(hits) != 1 {
 		t.Fatalf("Search('Andi') after BackfillMentions = (%+v, %v), want 1 hit", hits, err)
@@ -529,7 +509,6 @@ func TestMentionReplacementBackfillAndFTS(t *testing.T) {
 		t.Fatalf("expected backfilled mention text, got %q", hits[0].Text)
 	}
 
-	// Verify LookupNameByUserID checks directory
 	if err := st.UpsertDirectoryChat(ctx, DirectoryEntry{
 		JID:    "6281200000001@s.whatsapp.net",
 		Name:   "Andi",

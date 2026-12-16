@@ -8,27 +8,24 @@ import (
 	"go.mau.fi/whatsmeow/types"
 )
 
-// LIDResolver resolves between WhatsApp LID (@lid) and phone-number JIDs (@s.whatsapp.net).
 type LIDResolver interface {
 	GetPNForLID(ctx context.Context, lid types.JID) (types.JID, error)
 	GetLIDForPN(ctx context.Context, pn types.JID) (types.JID, error)
 }
 
-// ChatEntry represents a configured chat JID and its display label.
 type ChatEntry struct {
 	JID   string
 	Label string
 }
 
-// Filter enforces Lapis 1 (ingestion-time) privacy rules.
 type Filter struct {
 	mu               sync.RWMutex
-	Mode             string // "allowlist" | "denylist"
+	Mode             string
 	AllowGroups      bool
 	AllowStatus      bool
 	AllowNewsletters bool
 
-	chats    map[string]string // normalized JID string -> label
+	chats    map[string]string
 	resolver LIDResolver
 }
 
@@ -45,7 +42,6 @@ func buildChatsMap(entries []ChatEntry) map[string]string {
 	return chats
 }
 
-// NewFilter builds a Filter from config values and an optional LIDResolver.
 func NewFilter(mode string, allowGroups, allowStatus, allowNewsletters bool, entries []ChatEntry, resolver LIDResolver) *Filter {
 	if mode == "" {
 		mode = "allowlist"
@@ -60,7 +56,6 @@ func NewFilter(mode string, allowGroups, allowStatus, allowNewsletters bool, ent
 	}
 }
 
-// UpdateChats hot-reloads the allowed/denied chat list without restarting the service.
 func (f *Filter) UpdateChats(entries []ChatEntry) {
 	if f == nil {
 		return
@@ -71,14 +66,11 @@ func (f *Filter) UpdateChats(entries []ChatEntry) {
 	f.mu.Unlock()
 }
 
-// Allowed reports whether messages from chat should be ingested.
 func (f *Filter) Allowed(ctx context.Context, chat types.JID) bool {
 	_, ok := f.ResolveAllowed(ctx, chat)
 	return ok
 }
 
-// ResolveAllowed checks whether chat is allowed and returns the canonical JID string
-// to use for storage (so @lid messages map back to the configured @s.whatsapp.net JID).
 func (f *Filter) ResolveAllowed(ctx context.Context, chat types.JID) (string, bool) {
 	if chat.IsEmpty() {
 		return "", false
@@ -111,7 +103,7 @@ func (f *Filter) ResolveAllowed(ctx context.Context, chat types.JID) (string, bo
 	if mode == "allowlist" {
 		return canonical, listed
 	}
-	// denylist
+
 	if listed {
 		return "", false
 	}

@@ -105,6 +105,7 @@ export interface AdminMessage {
   media_mimetype?: string
   media_size?: number
   has_media: boolean
+  media_storage?: "crate" | "local"
   urls?: string[]
 }
 
@@ -170,6 +171,38 @@ export interface LogEntry {
   level: string
   msg: string
   attrs?: Record<string, string>
+}
+
+export interface CrateConnectorConfig {
+  enabled: boolean
+  base_url: string
+  bucket: string
+  token?: string
+  has_token?: boolean
+  token_hint?: string
+  prefix: string
+  fallback_local: boolean
+  media_types: string[]
+  clear_token?: boolean
+}
+
+export interface ConnectorsResponse {
+  active_backend: "crate" | "local"
+  media_dir: string
+  download_media_global: boolean
+  media_max_mb: number
+  media_enabled_chats: number
+  crate: CrateConnectorConfig
+}
+
+export interface ConnectorTestResult {
+  ok: boolean
+  latency_ms: number
+  s3_connected: boolean
+  buckets?: string[]
+  bucket_accessible: boolean
+  message: string
+  error?: string
 }
 
 async function reqJSON<T>(url: string, init?: RequestInit): Promise<T> {
@@ -312,6 +345,23 @@ export const api = {
     reqJSON<AppSettings>("/api/admin/settings", {
       method: "PUT",
       body: JSON.stringify(settings),
+    }),
+
+  getConnectors: () => reqJSON<ConnectorsResponse>("/api/admin/connectors"),
+
+  updateCrateConnector: (cfg: Partial<CrateConnectorConfig>) =>
+    reqJSON<{ active_backend: "crate" | "local"; crate: CrateConnectorConfig }>(
+      "/api/admin/connectors/crate",
+      {
+        method: "PUT",
+        body: JSON.stringify(cfg),
+      }
+    ),
+
+  testCrateConnector: (cfg: Partial<CrateConnectorConfig>) =>
+    reqJSON<ConnectorTestResult>("/api/admin/connectors/crate/test", {
+      method: "POST",
+      body: JSON.stringify(cfg),
     }),
 
   pause: () => reqJSON<{ paused: boolean }>("/api/admin/pause", { method: "POST" }),

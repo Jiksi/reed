@@ -90,30 +90,25 @@ func TestQueriesAndScope(t *testing.T) {
 		}
 	}
 
-	// ListChats with full scope
 	chats, err := st.ListChats(ctx, "", 20, Scope{})
 	if err != nil || len(chats) != 2 {
 		t.Fatalf("ListChats = %+v, err=%v", chats, err)
 	}
 
-	// Narrow scope only allows Klien A
 	narrow := Scope{AllowedChats: []string{"Klien A"}, MaxAgeDays: 30}
 	narrowChats, err := st.ListChats(ctx, "", 20, narrow)
 	if err != nil || len(narrowChats) != 1 || narrowChats[0].Label != "Klien A" {
 		t.Fatalf("narrow ListChats = %+v, err=%v", narrowChats, err)
 	}
 
-	// Accessing Klien B with narrow scope -> ErrNotFound
 	if _, err := st.GetMessages(ctx, GetMessagesOptions{Chat: "Klien B", Scope: narrow}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected ErrNotFound for out-of-scope chat, got %v", err)
 	}
 
-	// Search with weird FTS characters should not error
 	if _, err := st.Search(ctx, SearchOptions{Query: `alamat "OR" * (sudirman) : -`, Scope: narrow}); err != nil {
 		t.Fatalf("Search with weird FTS chars failed: %v", err)
 	}
 
-	// Search for "alamat" with narrow scope only finds Klien A's message
 	hits, err := st.Search(ctx, SearchOptions{Query: "alamat", Scope: narrow})
 	if err != nil {
 		t.Fatalf("Search failed: %v", err)
@@ -122,7 +117,6 @@ func TestQueriesAndScope(t *testing.T) {
 		t.Fatalf("Search hits = %+v, want [a2 in Klien A]", hits)
 	}
 
-	// GetContext around a2 (before=1, after=1) -> a1, a2, a3
 	ctxMsgs, err := st.GetContext(ctx, GetContextOptions{Chat: "Klien A", MessageID: "a2", Before: 1, After: 1, Scope: narrow})
 	if err != nil {
 		t.Fatalf("GetContext failed: %v", err)

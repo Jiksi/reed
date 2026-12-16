@@ -21,6 +21,7 @@ import (
 	"github.com/Jiksi/reed/internal/api"
 	"github.com/Jiksi/reed/internal/config"
 	"github.com/Jiksi/reed/internal/mcp"
+	"github.com/Jiksi/reed/internal/mediastore"
 	"github.com/Jiksi/reed/internal/privacy"
 	"github.com/Jiksi/reed/internal/store"
 	"github.com/Jiksi/reed/internal/wa"
@@ -119,7 +120,6 @@ func runCmd(args []string, logger *slog.Logger, logBuf *wa.LogBuffer) error {
 		chatEntries = append(chatEntries, privacy.ChatEntry{JID: c.JID, Label: c.Label})
 	}
 
-	// Run retention at startup and then every 24h using live settings.
 	if err := st.RunRetention(ctx, appSettings.MaxAgeDays, appSettings.AuditRetentionDays); err != nil {
 		logger.Warn("initial retention run failed", "err", err)
 	}
@@ -146,10 +146,18 @@ func runCmd(args []string, logger *slog.Logger, logBuf *wa.LogBuffer) error {
 
 	syncMgr := wa.NewSyncManager(waSvc, st, hub, logger)
 	mediaDir := filepath.Join(filepath.Dir(cfg.Storage.MessagesDB), "media")
+	crateCfg, err := st.GetCrateConnector(ctx)
+	if err != nil {
+		logger.Warn("failed to load crate connector settings; using defaults", "err", err)
+		crateCfg = store.DefaultCrateConnectorConfig()
+	}
+	mediaStore := mediastore.NewManager(mediaDir, crateCfg)
+
 	wa.RegisterIngestionHandler(ctx, waSvc, filter, st, logger, wa.HandlerOptions{
-		Hub:      hub,
-		SyncMgr:  syncMgr,
-		MediaDir: mediaDir,
+		Hub:        hub,
+		SyncMgr:    syncMgr,
+		MediaDir:   mediaDir,
+		MediaStore: mediaStore,
 	})
 
 	redactor := privacy.NewRedactor(
@@ -166,7 +174,7 @@ func runCmd(args []string, logger *slog.Logger, logBuf *wa.LogBuffer) error {
 
 	mcpHandler := mcp.NewStreamableHTTPHandler(st, redactor, true, func(rCtx context.Context) (string, store.Scope) {
 		return api.TokenNameFromContext(rCtx), api.ScopeFromContext(rCtx)
-	})
+	}, mcp.WithMediaStore(mediaStore))
 
 	webFS, err := web.DistFS()
 	if err != nil {
@@ -174,20 +182,21 @@ func runCmd(args []string, logger *slog.Logger, logBuf *wa.LogBuffer) error {
 	}
 
 	apiSrv, err := api.NewServer(api.ServerConfig{
-		Listen:      cfg.Server.Listen,
-		Store:       st,
-		Filter:      filter,
-		Redactor:    redactor,
-		WAStatus:    waSvc,
-		WAControl:   waSvc,
-		SyncManager: syncMgr,
-		EventHub:    hub,
-		LogBuffer:   logBuf,
-		Logger:      logger,
-		DynamicAuth: dynAuth,
-		MCPHandler:  mcpHandler,
-		WebFS:       webFS,
-		MediaDir:    mediaDir,
+		Listen:       cfg.Server.Listen,
+		Store:        st,
+		Filter:       filter,
+		Redactor:     redactor,
+		WAStatus:     waSvc,
+		WAControl:    waSvc,
+		SyncManager:  syncMgr,
+		EventHub:     hub,
+		LogBuffer:    logBuf,
+		Logger:       logger,
+		DynamicAuth:  dynAuth,
+		MCPHandler:   mcpHandler,
+		WebFS:        webFS,
+		MediaDir:     mediaDir,
+		MediaStore:   mediaStore,
 		AuditEnabled: appSettings.AuditEnabled,
 		AuditChecker: func() bool {
 			s, err := st.GetAppSettings(ctx)
@@ -219,7 +228,6 @@ func runCmd(args []string, logger *slog.Logger, logBuf *wa.LogBuffer) error {
 		}
 	}()
 
-	// Start WhatsApp asynchronously so Web UI is immediately reachable for QR pairing.
 	if err := waSvc.Start(ctx); err != nil {
 		return err
 	}

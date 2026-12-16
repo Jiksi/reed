@@ -7,6 +7,7 @@ export type ReedEventType =
   | "directory_updated"
   | "whitelist_updated"
   | "settings_updated"
+  | "connectors_updated"
   | "paused_changed"
 
 export function useReedEvents(onEvent: (type: ReedEventType, payload: any) => void) {
@@ -22,6 +23,7 @@ export function useReedEvents(onEvent: (type: ReedEventType, payload: any) => vo
       "directory_updated",
       "whitelist_updated",
       "settings_updated",
+      "connectors_updated",
       "paused_changed",
     ]
 

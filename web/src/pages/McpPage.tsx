@@ -28,6 +28,7 @@ const mcpTools: { name: string; descKey: TranslationKey }[] = [
   { name: "get_message_context", descKey: "mcp.toolGetMessageContext" },
   { name: "get_chat_stats", descKey: "mcp.toolGetChatStats" },
   { name: "list_shared_links", descKey: "mcp.toolListSharedLinks" },
+  { name: "get_message_media", descKey: "mcp.toolGetMessageMedia" },
 ]
 
 export function McpPage() {
@@ -36,7 +37,6 @@ export function McpPage() {
   const [whitelisted, setWhitelisted] = useState<DirectoryEntry[]>([])
   const [loading, setLoading] = useState(true)
 
-  // Create modal
   const [createOpen, setCreateOpen] = useState(false)
   const [newName, setNewName] = useState("")
   const [allChats, setAllChats] = useState(true)
@@ -44,7 +44,6 @@ export function McpPage() {
   const [maxAgeDays, setMaxAgeDays] = useState("90")
   const [creating, setCreating] = useState(false)
 
-  // Created raw token dialog
   const [revealedToken, setRevealedToken] = useState<string | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
 
@@ -158,15 +157,14 @@ export function McpPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">{t("mcp.title")}</h1>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">{t("mcp.title")}</h1>
           <p className="text-sm text-muted-foreground">{t("mcp.subtitle")}</p>
         </div>
-        <Button size="sm" onClick={() => setCreateOpen(true)}>
+        <Button size="sm" className="w-full sm:w-auto" onClick={() => setCreateOpen(true)}>
           <Plus className="h-4 w-4" /> {t("mcp.createTokenBtn")}
         </Button>
       </div>
 
-      {/* Tokens Table */}
       <Card>
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
@@ -175,7 +173,58 @@ export function McpPage() {
           <CardDescription>{t("mcp.tokensCardDesc")}</CardDescription>
         </CardHeader>
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
+          <div className="md:hidden divide-y border-t">
+            {loading ? (
+              <div className="p-6 text-center text-sm text-muted-foreground">
+                {t("mcp.loadingTokens")}
+              </div>
+            ) : tokens.length === 0 ? (
+              <div className="p-6 text-center text-sm text-muted-foreground">
+                {t("mcp.noTokensBefore")}
+                <strong>{t("mcp.noTokensStrong")}</strong>
+                {t("mcp.noTokensAfter")}
+              </div>
+            ) : (
+              tokens.map((tok) => (
+                <div key={tok.name} className="p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-sm truncate">{tok.name}</span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 px-2 text-destructive hover:text-destructive shrink-0"
+                      onClick={() => handleRevoke(tok.name)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> {t("mcp.revokeBtn")}
+                    </Button>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {tok.chats.map((c) => (
+                      <Badge key={c} variant="secondary" className="text-xs">
+                        {c === "*" ? t("mcp.allChatsScope") : c}
+                      </Badge>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    <span>
+                      {t("mcp.colMaxAge")}: {t("mcp.daysUnit", { days: tok.max_age_days })}
+                    </span>
+                    <span>
+                      {t("mcp.colCreated")}: {formatUnixDate(tok.created_at, language)}
+                    </span>
+                    <span>
+                      {t("mcp.colLastUsed")}:{" "}
+                      {tok.last_used_at
+                        ? formatRelativeTime(tok.last_used_at, language)
+                        : t("mcp.neverUsed")}
+                    </span>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-y bg-muted/40 text-left text-xs font-medium text-muted-foreground">
@@ -245,19 +294,18 @@ export function McpPage() {
         </CardContent>
       </Card>
 
-      {/* MCP Config Snippets */}
       <Card>
         <CardHeader>
           <CardTitle className="text-base">{t("mcp.integrationTitle")}</CardTitle>
           <CardDescription>
             {t("mcp.integrationDescPrefix")}
             <code>stdio</code> (<code>reed mcp</code>){t("mcp.integrationDescMid")}
-            <code>Streamable HTTP</code> (<code>{originUrl}/mcp</code>).
+            <code>Streamable HTTP</code> (<code className="break-all">{originUrl}/mcp</code>).
           </CardDescription>
         </CardHeader>
         <CardContent>
           <Tabs defaultValue="http">
-            <TabsList>
+            <TabsList className="grid grid-cols-2 w-full sm:inline-flex sm:w-auto">
               <TabsTrigger value="http" className="gap-1.5">
                 <Webhook className="h-3.5 w-3.5" /> {t("mcp.httpTab")}
               </TabsTrigger>
@@ -268,7 +316,7 @@ export function McpPage() {
 
             <TabsContent value="http" className="mt-3">
               <div className="relative">
-                <pre className="rounded-lg border bg-muted/50 p-4 text-xs overflow-x-auto font-mono">
+                <pre className="rounded-lg border bg-muted/50 p-4 pt-12 sm:pt-4 sm:pr-24 text-xs overflow-x-auto font-mono">
                   {httpConfigJSON}
                 </pre>
                 <Button
@@ -289,7 +337,7 @@ export function McpPage() {
 
             <TabsContent value="stdio" className="mt-3">
               <div className="relative">
-                <pre className="rounded-lg border bg-muted/50 p-4 text-xs overflow-x-auto font-mono">
+                <pre className="rounded-lg border bg-muted/50 p-4 pt-12 sm:pt-4 sm:pr-24 text-xs overflow-x-auto font-mono">
                   {stdioConfigJSON}
                 </pre>
                 <Button
@@ -311,7 +359,6 @@ export function McpPage() {
         </CardContent>
       </Card>
 
-      {/* MCP Tools Catalog */}
       <Card>
         <CardHeader>
           <CardTitle className="text-base">{t("mcp.catalogTitle")}</CardTitle>
@@ -326,7 +373,6 @@ export function McpPage() {
         </CardContent>
       </Card>
 
-      {/* Create Token Dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent>
           <DialogHeader>
@@ -405,7 +451,6 @@ export function McpPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Reveal Token Dialog */}
       <Dialog open={revealedToken !== null} onOpenChange={(open) => !open && setRevealedToken(null)}>
         <DialogContent>
           <DialogHeader>

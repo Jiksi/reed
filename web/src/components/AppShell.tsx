@@ -12,6 +12,7 @@ import {
   Moon,
   Pause,
   Play,
+  Plug,
   RefreshCw,
   ShieldCheck,
   Sun,
@@ -79,6 +80,7 @@ const workspaceNavItems: NavItem[] = [
 
 const securityNavItems: NavItem[] = [
   { to: "/ui/mcp", labelKey: "nav.mcp", icon: KeyRound },
+  { to: "/ui/connectors", labelKey: "nav.connectors", icon: Plug },
   { to: "/ui/privacy", labelKey: "nav.privacy", icon: ShieldCheck },
   { to: "/ui/audit", labelKey: "nav.audit", icon: Activity },
 ]
@@ -208,19 +210,20 @@ export function AppShell({
   }
 
   const waBadge = () => {
+    const cls = "whitespace-nowrap shrink-0 text-[11px] sm:text-xs"
     switch (waStatus.state) {
       case "connected":
-        return <Badge variant="success">{t("header.waConnected")}</Badge>
+        return <Badge variant="success" className={cls}>{t("header.waConnected")}</Badge>
       case "qr_pending":
-        return <Badge variant="warning">{t("header.waQrPending")}</Badge>
+        return <Badge variant="warning" className={cls}>{t("header.waQrPending")}</Badge>
       case "connecting":
-        return <Badge variant="secondary">{t("header.waConnecting")}</Badge>
+        return <Badge variant="secondary" className={cls}>{t("header.waConnecting")}</Badge>
       case "logged_out":
-        return <Badge variant="destructive">{t("header.waLoggedOut")}</Badge>
+        return <Badge variant="destructive" className={cls}>{t("header.waLoggedOut")}</Badge>
       case "error":
-        return <Badge variant="destructive">{t("header.waError")}</Badge>
+        return <Badge variant="destructive" className={cls}>{t("header.waError")}</Badge>
       default:
-        return <Badge variant="outline">{t("header.waDisconnected")}</Badge>
+        return <Badge variant="outline" className={cls}>{t("header.waDisconnected")}</Badge>
     }
   }
 
@@ -229,42 +232,48 @@ export function AppShell({
       <ReedSidebar activeJobsCount={activeJobs.length} />
 
       <SidebarInset>
-        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b bg-background/95 px-4 backdrop-blur md:px-6">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <SidebarTrigger className="-ml-1" />
-            <Separator orientation="vertical" className="h-4" />
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b bg-background/95 px-3 backdrop-blur sm:gap-3 sm:px-4 md:px-6">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+            <SidebarTrigger className="-ml-1 shrink-0" />
+            <Separator orientation="vertical" className="h-4 shrink-0" />
             {waBadge()}
             {waStatus.phone && (
-              <span className="hidden text-xs text-muted-foreground sm:inline truncate">
+              <span className="hidden text-xs text-muted-foreground md:inline truncate">
                 +{waStatus.phone} {waStatus.push_name ? `(${waStatus.push_name})` : ""}
               </span>
             )}
             {activeJobs.length > 0 && (
-              <Badge variant="secondary" className="gap-1">
+              <Badge variant="secondary" className="gap-1 shrink-0 text-[11px] sm:text-xs">
                 <RefreshCw className="h-3 w-3 animate-spin" />
-                {t("header.syncing", { count: activeJobs.length })}
+                <span className="hidden sm:inline">{t("header.syncing", { count: activeJobs.length })}</span>
+                <span className="sm:hidden">{activeJobs.length}</span>
               </Badge>
             )}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <Button
               variant={paused ? "default" : "outline"}
               size="sm"
               disabled={togglingPause}
               onClick={handleTogglePause}
+              title={paused ? t("header.resumeService") : t("header.pauseKillSwitch")}
+              aria-label={paused ? t("header.resumeService") : t("header.pauseKillSwitch")}
               className={cn(
+                "px-2 sm:px-3",
                 !paused &&
                   "border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
               )}
             >
               {paused ? (
                 <>
-                  <Play className="h-3.5 w-3.5" /> {t("header.resumeService")}
+                  <Play className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">{t("header.resumeService")}</span>
                 </>
               ) : (
                 <>
-                  <Pause className="h-3.5 w-3.5" /> {t("header.pauseKillSwitch")}
+                  <Pause className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">{t("header.pauseKillSwitch")}</span>
                 </>
               )}
             </Button>
@@ -321,7 +330,7 @@ export function AppShell({
           </div>
         )}
 
-        <div className="flex-1 p-4 md:p-6 max-w-7xl w-full mx-auto">{children}</div>
+        <div className="flex-1 p-3 sm:p-4 md:p-6 max-w-7xl w-full mx-auto min-w-0">{children}</div>
       </SidebarInset>
     </SidebarProvider>
   )

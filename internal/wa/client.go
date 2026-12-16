@@ -21,9 +21,8 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// StatusSnapshot describes the live WhatsApp connection state for the Web UI.
 type StatusSnapshot struct {
-	State       string `json:"state"` // disconnected | connecting | qr_pending | connected | logged_out | error
+	State       string `json:"state"`
 	QRCode      string `json:"qr_code,omitempty"`
 	Phone       string `json:"phone,omitempty"`
 	PushName    string `json:"push_name,omitempty"`
@@ -31,7 +30,6 @@ type StatusSnapshot struct {
 	ConnectedAt int64  `json:"connected_at,omitempty"`
 }
 
-// Service manages the read-only WhatsApp client lifecycle and session store.
 type Service struct {
 	Client        *whatsmeow.Client
 	Container     *sqlstore.Container
@@ -73,8 +71,6 @@ func openSessionContainer(ctx context.Context, sessionDBPath string) (*sqlstore.
 	return container, deviceStore, nil
 }
 
-// NewService initializes the SQLite session store and creates a whatsmeow client.
-// It never logs message contents and never calls any send or mutation methods.
 func NewService(ctx context.Context, sessionDBPath string, logger *slog.Logger) (*Service, error) {
 	if logger == nil {
 		logger = slog.Default()
@@ -117,7 +113,6 @@ func NewService(ctx context.Context, sessionDBPath string, logger *slog.Logger) 
 	return svc, nil
 }
 
-// AddEventHandler registers an event handler that persists across device resets.
 func (s *Service) AddEventHandler(h whatsmeow.EventHandler) {
 	if h == nil {
 		return
@@ -131,7 +126,6 @@ func (s *Service) AddEventHandler(h whatsmeow.EventHandler) {
 	}
 }
 
-// GetPNForLID resolves a WhatsApp LID to a phone-number JID via the active device store.
 func (s *Service) GetPNForLID(ctx context.Context, lid types.JID) (types.JID, error) {
 	client := s.activeClient()
 	if client == nil || client.Store == nil || client.Store.LIDs == nil {
@@ -140,7 +134,6 @@ func (s *Service) GetPNForLID(ctx context.Context, lid types.JID) (types.JID, er
 	return client.Store.LIDs.GetPNForLID(ctx, lid)
 }
 
-// GetLIDForPN resolves a phone-number JID to a WhatsApp LID via the active device store.
 func (s *Service) GetLIDForPN(ctx context.Context, pn types.JID) (types.JID, error) {
 	client := s.activeClient()
 	if client == nil || client.Store == nil || client.Store.LIDs == nil {
@@ -189,21 +182,18 @@ func (s *Service) resetClient(ctx context.Context) error {
 	return nil
 }
 
-// SetEventHub attaches an SSE EventHub for live status broadcasts.
 func (s *Service) SetEventHub(hub *EventHub) {
 	s.mu.Lock()
 	s.hub = hub
 	s.mu.Unlock()
 }
 
-// SetStore attaches the messages store for automatic directory discovery.
 func (s *Service) SetStore(st *store.Store) {
 	s.mu.Lock()
 	s.store = st
 	s.mu.Unlock()
 }
 
-// Status returns a thread-safe snapshot of the current WhatsApp connection state.
 func (s *Service) Status() StatusSnapshot {
 	s.mu.RLock()
 	snap := s.status
@@ -246,7 +236,6 @@ func (s *Service) updateStatus(fn func(*StatusSnapshot)) {
 	}
 }
 
-// Start begins WhatsApp connection / QR pairing asynchronously so the Web UI is immediately accessible.
 func (s *Service) Start(ctx context.Context) error {
 	s.mu.Lock()
 	if s.connectLoop {
@@ -275,7 +264,6 @@ func (s *Service) Start(ctx context.Context) error {
 	return nil
 }
 
-// Connect establishes the WhatsApp connection synchronously, showing a terminal QR code if not yet paired.
 func (s *Service) Connect(ctx context.Context) error {
 	return s.connectWithBackoff(ctx, true)
 }
@@ -413,7 +401,6 @@ func (s *Service) connectInternalWithRetry(ctx context.Context, printTerminal, a
 	return nil
 }
 
-// Reconnect restarts the connection (generating a new QR if unpaired).
 func (s *Service) Reconnect(ctx context.Context) error {
 	s.mu.Lock()
 	if s.connCancel != nil {
@@ -430,7 +417,6 @@ func (s *Service) Reconnect(ctx context.Context) error {
 	return s.Start(ctx)
 }
 
-// Logout unlinks the WhatsApp device, clears local device keys, and prepares a fresh client for future QR pairing.
 func (s *Service) Logout(ctx context.Context) error {
 	s.mu.Lock()
 	if s.connCancel != nil {
@@ -477,7 +463,6 @@ func (s *Service) Logout(ctx context.Context) error {
 	return nil
 }
 
-// ResetSession completely deletes session.db, recreates a clean session store, and starts QR login.
 func (s *Service) ResetSession(ctx context.Context) error {
 	s.mu.Lock()
 	if s.connCancel != nil {
@@ -542,7 +527,6 @@ func (s *Service) ResetSession(ctx context.Context) error {
 	return s.Start(context.Background())
 }
 
-// IsConnected reports whether the WhatsApp client is currently connected and logged in.
 func (s *Service) IsConnected() bool {
 	if s == nil {
 		return false
@@ -551,7 +535,6 @@ func (s *Service) IsConnected() bool {
 	return client != nil && client.IsConnected() && client.IsLoggedIn()
 }
 
-// Disconnect cleanly closes the WhatsApp connection and session database.
 func (s *Service) Disconnect() {
 	s.mu.Lock()
 	if s.connCancel != nil {
@@ -572,7 +555,6 @@ func (s *Service) Disconnect() {
 	}
 }
 
-// ResolveContactName looks up a saved contact name, business name, or push name from whatsmeow's ContactStore.
 func (s *Service) ResolveContactName(ctx context.Context, jid types.JID) string {
 	client := s.activeClient()
 	if client == nil || client.Store == nil || client.Store.Contacts == nil || jid.IsEmpty() {
@@ -597,7 +579,6 @@ func (s *Service) ResolveContactName(ctx context.Context, jid types.JID) string 
 	return ""
 }
 
-// ResolveMentionName resolves a human display name for a mentioned WhatsApp JID (PN, LID, or self).
 func (s *Service) ResolveMentionName(ctx context.Context, jid types.JID) string {
 	if s == nil || jid.IsEmpty() {
 		return ""
@@ -645,7 +626,6 @@ func pickContactName(info types.ContactInfo, jidStr, phone string) string {
 	return ""
 }
 
-// GroupMemberInfo represents a resolved WhatsApp group participant.
 type GroupMemberInfo struct {
 	JID   string `json:"jid"`
 	Phone string `json:"phone,omitempty"`
@@ -701,8 +681,6 @@ func (s *Service) extractGroupMembers(ctx context.Context, client *whatsmeow.Cli
 	return out
 }
 
-// GetGroupMembers fetches the live participant list for groupJID, resolves phone JIDs and names,
-// and caches the member list into SQLite group_members.
 func (s *Service) GetGroupMembers(ctx context.Context, groupJID string) ([]GroupMemberInfo, error) {
 	client := s.activeClient()
 	if s == nil || client == nil || !client.IsConnected() || !client.IsLoggedIn() {
@@ -731,9 +709,6 @@ func (s *Service) GetGroupMembers(ctx context.Context, groupJID string) ([]Group
 	return members, nil
 }
 
-// RefreshDirectory fetches joined groups and synced contacts from WhatsApp (including AppState phonebook)
-// and enriches chat_directory without adding unchatted phonebook contacts.
-// Only chat metadata (JID, name, participant count) is stored — never message text.
 func (s *Service) RefreshDirectory(ctx context.Context, st *store.Store) (int, error) {
 	client := s.activeClient()
 	if s == nil || client == nil || !client.IsConnected() || !client.IsLoggedIn() {
@@ -743,7 +718,6 @@ func (s *Service) RefreshDirectory(ctx context.Context, st *store.Store) (int, e
 		return 0, fmt.Errorf("store unavailable")
 	}
 
-	// Best-effort sync of phonebook contacts from WhatsApp AppState (critical_unblock_low).
 	appCtx, cancelApp := context.WithTimeout(ctx, 15*time.Second)
 	if err := client.FetchAppState(appCtx, appstate.WAPatchCriticalUnblockLow, false, false); err != nil {
 		s.log.Warn("fetch app state contacts failed; continuing with local cache", "err", err)
@@ -851,7 +825,7 @@ func (s *Service) RefreshDirectory(ctx context.Context, st *store.Store) (int, e
 				if strings.TrimSpace(info.FullName) != "" || strings.TrimSpace(info.FirstName) != "" || strings.TrimSpace(info.BusinessName) != "" {
 					source = "contacts"
 				}
-				// Enrich existing directory entries only — do not insert unchatted phonebook contacts.
+
 				if err := st.UpdateDirectoryContactName(ctx, canon.String(), name, phone, source); err == nil && name != "" {
 					count++
 				}
@@ -882,12 +856,10 @@ func (s *Service) RefreshDirectory(ctx context.Context, st *store.Store) (int, e
 		}
 	}
 
-	// Remove any previously inserted unchatted phonebook-only rows.
 	if pruned, err := st.PruneUnchattedContacts(ctx); err == nil && pruned > 0 {
 		s.log.Info("pruned unchatted phonebook entries", "count", pruned)
 	}
 
-	// Sweep existing DM entries in chat_directory to resolve any remaining missing names.
 	if existingDMs, err := st.ListDirectory(ctx, "", "dm", ""); err == nil {
 		for _, dm := range existingDMs {
 			if !store.IsPlaceholderName(dm.Name, dm.JID, dm.Phone) {
@@ -971,7 +943,7 @@ func (s *Service) enrichContactAndBackfill(rawJID types.JID, rawName, source str
 	ctx := context.Background()
 	_ = st.UpdateDirectoryContactName(ctx, canon.String(), name, phone, source)
 	_, _ = st.BackfillSenderNames(ctx, map[string]string{
-		canon.String():           name,
+		canon.String():            name,
 		rawJID.ToNonAD().String(): name,
 	})
 	mentionMap := map[string]string{

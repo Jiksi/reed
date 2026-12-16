@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Jiksi/reed/internal/mediastore"
 	"github.com/Jiksi/reed/internal/privacy"
 	"github.com/Jiksi/reed/internal/store"
 	"github.com/Jiksi/reed/internal/wa"
@@ -21,12 +22,10 @@ import (
 
 type scopeContextKey struct{}
 
-// WithScope attaches a store.Scope to the request context.
 func WithScope(ctx context.Context, s store.Scope) context.Context {
 	return context.WithValue(ctx, scopeContextKey{}, s)
 }
 
-// ScopeFromContext extracts store.Scope from the request context (defaults to unrestricted).
 func ScopeFromContext(ctx context.Context) store.Scope {
 	if s, ok := ctx.Value(scopeContextKey{}).(store.Scope); ok {
 		return s
@@ -34,12 +33,10 @@ func ScopeFromContext(ctx context.Context) store.Scope {
 	return store.Scope{}
 }
 
-// WAStatusProvider reports whether the WhatsApp client is currently connected.
 type WAStatusProvider interface {
 	IsConnected() bool
 }
 
-// WAController provides full WhatsApp lifecycle and directory operations for Admin APIs.
 type WAController interface {
 	WAStatusProvider
 	Status() wa.StatusSnapshot
@@ -50,14 +47,12 @@ type WAController interface {
 	GetGroupMembers(ctx context.Context, groupJID string) ([]wa.GroupMemberInfo, error)
 }
 
-// SyncController manages on-demand history backfill jobs.
 type SyncController interface {
 	StartChatSync(ctx context.Context, chatJID string, maxChunks int) (store.SyncJob, error)
 	StartSyncAll(ctx context.Context, maxChunksPerChat int, onlyGaps bool) ([]store.SyncJob, error)
 	CancelJob(ctx context.Context, jobID int64) bool
 }
 
-// ServerConfig configures the HTTP API, MCP HTTP, Admin API, and Web UI server.
 type ServerConfig struct {
 	Listen         string
 	Store          *store.Store
@@ -75,6 +70,7 @@ type ServerConfig struct {
 	MCPHandler     http.Handler
 	WebFS          fs.FS
 	MediaDir       string
+	MediaStore     *mediastore.Manager
 	PauseChecker   func() bool
 	AuditEnabled   bool
 	AuditChecker   func() bool
@@ -92,14 +88,12 @@ func setAuditCount(ctx context.Context, n int) {
 	}
 }
 
-// Server wraps the chi router and HTTP server.
 type Server struct {
 	cfg     ServerConfig
 	router  chi.Router
 	limiter *rateLimiter
 }
 
-// ValidateListenAddr ensures the server only binds to loopback addresses (NFR-2).
 func ValidateListenAddr(addr string) error {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -118,8 +112,6 @@ func ValidateListenAddr(addr string) error {
 	return nil
 }
 
-// NewServer constructs a Server with strict GET-only AI endpoints, Streamable HTTP MCP,
-// loopback-protected Admin APIs, and optional embedded Web UI.
 func NewServer(cfg ServerConfig) (*Server, error) {
 	if err := ValidateListenAddr(cfg.Listen); err != nil {
 		return nil, err
@@ -134,6 +126,9 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 		if wc, ok := cfg.WAStatus.(WAController); ok {
 			cfg.WAControl = wc
 		}
+	}
+	if cfg.MediaStore == nil && strings.TrimSpace(cfg.MediaDir) != "" {
+		cfg.MediaStore = mediastore.NewManager(cfg.MediaDir, store.CrateConnectorConfig{})
 	}
 
 	s := &Server{
@@ -150,7 +145,6 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	r.Use(middleware.Recoverer)
 	r.Use(s.safeLogger)
 
-	// 1. AI Read-Only API (strictly GET-only + rate-limited)
 	aiGroup := func(gr chi.Router) {
 		gr.Use(s.methodGuard)
 		gr.Use(s.rateLimitMiddleware)
@@ -166,6 +160,7 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 			pr.Use(s.pauseGuard)
 			pr.Get("/chats", s.handleListChats)
 			pr.Get("/chats/{chat}/messages", s.handleGetMessages)
+			pr.Get("/chats/{chat}/messages/{id}/media", s.handleGetMessageMedia)
 			pr.Get("/chats/{chat}/stats", s.handleGetChatStats)
 			pr.Get("/search", s.handleSearch)
 			pr.Get("/messages/{id}/context", s.handleGetContext)
@@ -174,8 +169,7 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	}
 	r.Group(aiGroup)
 
-	// Ensure non-GET on AI read routes returns 405 consistently.
-	for _, p := range []string{"/health", "/chats", "/chats/{chat}/messages", "/chats/{chat}/stats", "/search", "/messages/{id}/context", "/links"} {
+	for _, p := range []string{"/health", "/chats", "/chats/{chat}/messages", "/chats/{chat}/messages/{id}/media", "/chats/{chat}/stats", "/search", "/messages/{id}/context", "/links"} {
 		path := p
 		r.MethodNotAllowed(func(w http.ResponseWriter, req *http.Request) {
 			_ = path
@@ -183,7 +177,6 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 		})
 	}
 
-	// 2. Streamable HTTP MCP Endpoint (/mcp)
 	if cfg.MCPHandler != nil {
 		r.Route("/mcp", func(mr chi.Router) {
 			if authMW != nil {
@@ -195,7 +188,6 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 		})
 	}
 
-	// 3. Local Admin API for the shadcn/ui Web App (/api/admin/...)
 	r.Route("/api/admin", func(ar chi.Router) {
 		ar.Use(s.adminOriginGuard)
 
@@ -231,6 +223,9 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 
 		ar.Get("/settings", s.handleAdminGetSettings)
 		ar.Put("/settings", s.handleAdminUpdateSettings)
+		ar.Get("/connectors", s.handleAdminGetConnectors)
+		ar.Put("/connectors/crate", s.handleAdminUpdateCrateConnector)
+		ar.Post("/connectors/crate/test", s.handleAdminTestCrateConnector)
 		ar.Post("/pause", s.handleAdminSetPaused(true))
 		ar.Post("/resume", s.handleAdminSetPaused(false))
 		ar.Post("/redaction/test", s.handleAdminTestRedaction)
@@ -242,7 +237,6 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 		ar.Post("/reset/all", s.handleAdminResetAll)
 	})
 
-	// 4. Embedded SPA Web App (served on /, /ui/*, /assets/*)
 	if cfg.WebFS != nil {
 		spaHandler := s.handleEmbeddedSPA(cfg.WebFS)
 		r.NotFound(spaHandler)
@@ -252,7 +246,6 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	return s, nil
 }
 
-// Handler returns the http.Handler for serving or httptest.
 func (s *Server) Handler() http.Handler {
 	return s.router
 }
