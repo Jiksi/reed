@@ -10,25 +10,29 @@ const SCREENSHOTS = [
   {
     id: "dashboard",
     label: "Dashboard",
-    src: "/screenshots/dashboard.png",
+    lightSrc: "/screenshots/dashboard-light.png",
+    darkSrc: "/screenshots/dashboard-dark.png",
     caption: "Live WhatsApp linked-device status, indexed stats, audit activity, and backfill sync progress.",
   },
   {
     id: "chats",
     label: "Chat Explorer",
-    src: "/screenshots/chats.png",
+    lightSrc: "/screenshots/chats-light.png",
+    darkSrc: "/screenshots/chats-dark.png",
     caption: "Full-text FTS5 timeline with AI Redacted vs Raw view, reactions, pins, and Crate media previews.",
   },
   {
     id: "whitelist",
     label: "Whitelist & Sync",
-    src: "/screenshots/whitelist.png",
+    lightSrc: "/screenshots/whitelist-light.png",
+    darkSrc: "/screenshots/whitelist-dark.png",
     caption: "Default-deny allowlist with per-chat retention, gap-first history sync, and .txt/.zip archive import.",
   },
   {
     id: "mcp",
     label: "MCP & Tokens",
-    src: "/screenshots/mcp.png",
+    lightSrc: "/screenshots/mcp-light.png",
+    darkSrc: "/screenshots/mcp-dark.png",
     caption: "Scoped SHA-256 bearer tokens and ready-to-copy Streamable HTTP (/mcp) & stdio configs.",
   },
 ] as const
@@ -180,11 +184,16 @@ export function HeroSection() {
               </Link>
             </div>
 
-            <div className="bg-[#0B1E1A]">
+            <div className="bg-background">
               <img
-                src={currentShot.src}
+                src={currentShot.lightSrc}
                 alt={`reed Web App — ${currentShot.label}`}
-                className="block w-full object-cover"
+                className="block w-full object-cover dark:hidden"
+              />
+              <img
+                src={currentShot.darkSrc}
+                alt={`reed Web App — ${currentShot.label}`}
+                className="hidden w-full object-cover dark:block"
               />
             </div>
 

@@ -21,7 +21,8 @@ export function WebUiPage() {
         the top-bar <strong className="text-foreground">Pause Kill-Switch</strong>.
       </p>
       <ScreenshotFigure
-        src={shotUrl("dashboard.png")}
+        lightSrc={shotUrl("dashboard-light.png")}
+        darkSrc={shotUrl("dashboard-dark.png")}
         alt="reed Dashboard"
         caption="Dashboard showing live WhatsApp connection status, indexed counters, audit activity, and backfill sync history."
       />
@@ -34,7 +35,8 @@ export function WebUiPage() {
         <code className="rounded bg-secondary px-1 py-0.5 text-xs">.zip</code> archive imports.
       </p>
       <ScreenshotFigure
-        src={shotUrl("whitelist.png")}
+        lightSrc={shotUrl("whitelist-light.png")}
+        darkSrc={shotUrl("whitelist-dark.png")}
         alt="reed Whitelist and Sync"
         caption="Whitelist & Sync table with per-chat retention, gap detection badges, media toggles, and batch sync actions."
       />
@@ -51,7 +53,8 @@ export function WebUiPage() {
         <code className="rounded bg-secondary px-1 py-0.5 text-xs">TXT</code>.
       </p>
       <ScreenshotFigure
-        src={shotUrl("chats.png")}
+        lightSrc={shotUrl("chats-light.png")}
+        darkSrc={shotUrl("chats-dark.png")}
         alt="reed Chat Explorer"
         caption="Chat Explorer displaying AI-redacted tokens ([REDACTED-OTP], [REDACTED-CARD]), Crate attachments, pins, and reactions."
       />
@@ -63,7 +66,8 @@ export function WebUiPage() {
         and <code className="rounded bg-secondary px-1 py-0.5 text-xs">stdio</code>.
       </p>
       <ScreenshotFigure
-        src={shotUrl("mcp.png")}
+        lightSrc={shotUrl("mcp-light.png")}
+        darkSrc={shotUrl("mcp-dark.png")}
         alt="reed MCP and Tokens"
         caption="MCP & Tokens page with scoped bearer tokens, copyable JSON client config, and the 7 read-only MCP tools catalog."
       />

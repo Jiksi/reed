@@ -163,16 +163,29 @@ export function DocTable({
 
 export function ScreenshotFigure({
   src,
+  lightSrc,
+  darkSrc,
   alt,
   caption,
 }: {
-  src: string
+  src?: string
+  lightSrc?: string
+  darkSrc?: string
   alt: string
   caption: string
 }) {
+  const hasThemeVariants = Boolean(lightSrc && darkSrc && lightSrc !== darkSrc)
+
   return (
     <figure className="my-6 overflow-hidden rounded-2xl border border-border bg-card shadow-md">
-      <img src={src} alt={alt} className="block w-full bg-[#0B1E1A]" />
+      {hasThemeVariants ? (
+        <>
+          <img src={lightSrc} alt={alt} className="block w-full bg-background dark:hidden" />
+          <img src={darkSrc} alt={alt} className="hidden w-full bg-background dark:block" />
+        </>
+      ) : (
+        <img src={lightSrc ?? src ?? ""} alt={alt} className="block w-full bg-background" />
+      )}
       <figcaption className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
         {caption}
       </figcaption>

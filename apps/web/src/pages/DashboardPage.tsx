@@ -30,6 +30,7 @@ import { toast } from "sonner"
 import { api, type LogEntry, type OverviewResponse, type SyncJob, type WAStatus } from "@/lib/api"
 import { formatNumber, formatRelativeTime, formatUnixDate } from "@/lib/utils"
 import { useLanguage } from "@/components/LanguageProvider"
+import { useTheme } from "@/components/ThemeProvider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -56,6 +57,10 @@ export function DashboardPage({
   onWAStatusUpdated,
 }: DashboardPageProps) {
   const { language, t } = useLanguage()
+  const { theme } = useTheme()
+  const isDark = theme === "dark"
+  const qrBg = isDark ? "#EFF7F2" : "#FFFFFF"
+  const qrFg = isDark ? "#0B1E1A" : "#103D33"
   const [overview, setOverview] = useState<OverviewResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [busyAction, setBusyAction] = useState<string | null>(null)
@@ -298,9 +303,17 @@ export function DashboardPage({
           <CardContent className="space-y-4">
             {waStatus.state === "qr_pending" && waStatus.qr_code ? (
               <div className="space-y-3">
-                <div className="flex flex-col items-center gap-3 rounded-lg border bg-white p-4 sm:p-5 text-zinc-900 [&>svg]:max-w-full [&>svg]:h-auto">
-                  <QRCodeSVG value={waStatus.qr_code} size={210} includeMargin />
-                  <div className="text-center text-xs text-zinc-600">
+                <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-muted/40 p-4 sm:p-5 dark:border-[#8CF5BE]/15 dark:bg-[#0B1E1A]/75">
+                  <div className="rounded-xl border border-border/80 bg-white p-2.5 shadow-xs dark:border-[#8CF5BE]/25 dark:bg-[#EFF7F2] dark:shadow-lg dark:shadow-black/30 [&>svg]:block [&>svg]:max-w-full [&>svg]:h-auto">
+                    <QRCodeSVG
+                      value={waStatus.qr_code}
+                      size={210}
+                      bgColor={qrBg}
+                      fgColor={qrFg}
+                      marginSize={1}
+                    />
+                  </div>
+                  <div className="text-center text-xs text-muted-foreground">
                     {t("dashboard.qrInstructions")}
                   </div>
                 </div>

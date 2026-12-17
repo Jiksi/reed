@@ -67,13 +67,21 @@ The unified React + TanStack Start web app (`apps/web`) serves the landing page 
   <tr>
     <td width="50%">
       <a href="https://reed.jiksi.xyz/docs/web-ui#dashboard">
-        <img src="apps/web/public/screenshots/dashboard.png" alt="reed Dashboard" />
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="apps/web/public/screenshots/dashboard-dark.png" />
+          <source media="(prefers-color-scheme: light)" srcset="apps/web/public/screenshots/dashboard-light.png" />
+          <img src="apps/web/public/screenshots/dashboard-dark.png" alt="reed Dashboard" />
+        </picture>
       </a>
       <p align="center"><sub><strong>Dashboard</strong> — Live WA status, indexed stats, audit activity, and backfill sync history</sub></p>
     </td>
     <td width="50%">
       <a href="https://reed.jiksi.xyz/docs/web-ui#chat-explorer">
-        <img src="apps/web/public/screenshots/chats.png" alt="reed Chat Explorer" />
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="apps/web/public/screenshots/chats-dark.png" />
+          <source media="(prefers-color-scheme: light)" srcset="apps/web/public/screenshots/chats-light.png" />
+          <img src="apps/web/public/screenshots/chats-dark.png" alt="reed Chat Explorer" />
+        </picture>
       </a>
       <p align="center"><sub><strong>Chat Explorer</strong> — AI Redacted vs Raw view, FTS5 search, pins, reactions, and Crate media</sub></p>
     </td>
@@ -81,13 +89,21 @@ The unified React + TanStack Start web app (`apps/web`) serves the landing page 
   <tr>
     <td width="50%">
       <a href="https://reed.jiksi.xyz/docs/web-ui#whitelist-sync">
-        <img src="apps/web/public/screenshots/whitelist.png" alt="reed Whitelist & Sync" />
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="apps/web/public/screenshots/whitelist-dark.png" />
+          <source media="(prefers-color-scheme: light)" srcset="apps/web/public/screenshots/whitelist-light.png" />
+          <img src="apps/web/public/screenshots/whitelist-dark.png" alt="reed Whitelist & Sync" />
+        </picture>
       </a>
       <p align="center"><sub><strong>Whitelist &amp; Sync</strong> — Default-deny allowlist, per-chat retention, gap-first sync, and archive import</sub></p>
     </td>
     <td width="50%">
       <a href="https://reed.jiksi.xyz/docs/web-ui#mcp-tokens">
-        <img src="apps/web/public/screenshots/mcp.png" alt="reed MCP & Tokens" />
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="apps/web/public/screenshots/mcp-dark.png" />
+          <source media="(prefers-color-scheme: light)" srcset="apps/web/public/screenshots/mcp-light.png" />
+          <img src="apps/web/public/screenshots/mcp-dark.png" alt="reed MCP & Tokens" />
+        </picture>
       </a>
       <p align="center"><sub><strong>MCP &amp; Tokens</strong> — Scoped SHA-256 bearer tokens and copy-ready HTTP/stdio configs</sub></p>
     </td>
