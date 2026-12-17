@@ -1,9 +1,12 @@
 # Data & secret
 data/
+backups/
 *.db
 *.db-wal
 *.db-shm
 .env
+.env.*
+!.env.example
 config.local.yaml
 
 # Build
@@ -11,12 +14,21 @@ config.local.yaml
 /bin/
 *.exe
 *.tsbuildinfo
-apps/*/node_modules/
+*.log
+coverage.out
+node_modules/
 apps/landing/dist/
 apps/docs/dist/
+apps/app/dist/
+apps/site/dist/
+apps/web/dist/*
+!apps/web/dist/.gitkeep
+apps/server/internal/webui/dist/*
+!apps/server/internal/webui/dist/.gitkeep
 dist-site/
 
 # OS/Editor
 .DS_Store
+Thumbs.db
 .idea/
 .vscode/
