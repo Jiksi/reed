@@ -1,6 +1,6 @@
 <div align="center">
   <a href="https://reed.jiksi.xyz">
-    <img src="assets/reed-logo.svg" alt="reed logo" width="88" height="88" />
+    <img src="apps/web/public/reed-logo.svg" alt="reed logo" width="88" height="88" />
   </a>
 
   <h1>reed</h1>
@@ -67,13 +67,13 @@ The unified React + TanStack Start web app (`apps/web`) serves the landing page 
   <tr>
     <td width="50%">
       <a href="https://reed.jiksi.xyz/docs/web-ui#dashboard">
-        <img src="assets/screenshots/dashboard.png" alt="reed Dashboard" />
+        <img src="apps/web/public/screenshots/dashboard.png" alt="reed Dashboard" />
       </a>
       <p align="center"><sub><strong>Dashboard</strong> — Live WA status, indexed stats, audit activity, and backfill sync history</sub></p>
     </td>
     <td width="50%">
       <a href="https://reed.jiksi.xyz/docs/web-ui#chat-explorer">
-        <img src="assets/screenshots/chats.png" alt="reed Chat Explorer" />
+        <img src="apps/web/public/screenshots/chats.png" alt="reed Chat Explorer" />
       </a>
       <p align="center"><sub><strong>Chat Explorer</strong> — AI Redacted vs Raw view, FTS5 search, pins, reactions, and Crate media</sub></p>
     </td>
@@ -81,13 +81,13 @@ The unified React + TanStack Start web app (`apps/web`) serves the landing page 
   <tr>
     <td width="50%">
       <a href="https://reed.jiksi.xyz/docs/web-ui#whitelist-sync">
-        <img src="assets/screenshots/whitelist.png" alt="reed Whitelist & Sync" />
+        <img src="apps/web/public/screenshots/whitelist.png" alt="reed Whitelist & Sync" />
       </a>
       <p align="center"><sub><strong>Whitelist &amp; Sync</strong> — Default-deny allowlist, per-chat retention, gap-first sync, and archive import</sub></p>
     </td>
     <td width="50%">
       <a href="https://reed.jiksi.xyz/docs/web-ui#mcp-tokens">
-        <img src="assets/screenshots/mcp.png" alt="reed MCP & Tokens" />
+        <img src="apps/web/public/screenshots/mcp.png" alt="reed MCP & Tokens" />
       </a>
       <p align="center"><sub><strong>MCP &amp; Tokens</strong> — Scoped SHA-256 bearer tokens and copy-ready HTTP/stdio configs</sub></p>
     </td>
@@ -286,8 +286,6 @@ reed/
 │   │   ├── internal/     # API, MCP, privacy, store, importer, mediastore, and WA packages
 │   │   └── migrations/   # Embedded SQLite migrations
 │   └── web/              # Unified TanStack Start frontend (Landing /, Docs /docs/*, Admin /app/*)
-├── assets/               # Brand SVG logo and Web App screenshots
-├── deploy/               # systemd unit, Windows backup script & homeserver site configs (Caddy/Nginx/Docker)
 ├── config.yaml           # Initial one-time SQLite seed configuration
 ├── CODE_OF_CONDUCT.md    # Contributor Covenant v2.1
 ├── CONTRIBUTING.md       # Contribution guidelines & read-only invariant

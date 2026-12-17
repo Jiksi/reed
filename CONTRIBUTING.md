@@ -36,8 +36,6 @@ All AI REST endpoints must remain strictly `GET`-only and read exclusively from 
 | `apps/server/internal/mediastore/` | Local disk media store and optional Crate S3 connector |
 | `apps/server/migrations/` | Embedded SQLite schema migrations |
 | `apps/web/` | Unified TanStack Start frontend: Landing (`/`), Docs (`/docs/*`), Admin Dashboard (`/app/*`), and `/api`/`/mcp` proxy |
-| `assets/` | Brand logo and Web App screenshots |
-| `deploy/` | Systemd unit and Windows backup script |
 
 ---
 

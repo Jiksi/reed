@@ -307,12 +307,12 @@ export function DeploymentPage() {
     <>
       <SectionHeading id="systemd">Linux systemd Service</SectionHeading>
       <p>
-        A ready-to-use systemd unit file is provided at{" "}
-        <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">deploy/reed.service</code>:
+        Create an inline unit file at{" "}
+        <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">/etc/systemd/system/reed.service</code>:
       </p>
       <CodeBlock
         language="ini"
-        filename="deploy/reed.service"
+        filename="/etc/systemd/system/reed.service"
         code={`[Unit]
 Description=reed (read-only WhatsApp local API)
 After=network-online.target
@@ -330,16 +330,14 @@ UMask=0077
 WantedBy=multi-user.target`}
       />
 
-      <SectionHeading id="windows-backup">Windows SQLite Backup</SectionHeading>
+      <SectionHeading id="windows-backup">SQLite Live Backup</SectionHeading>
       <p>
-        Use <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">deploy/backup.ps1</code>{" "}
-        with <code className="rounded bg-secondary px-1 py-0.5 text-xs">sqlite3 .backup</code> for
-        consistent live snapshots and automatic pruning (14-day default retention):
+        Use <code className="rounded bg-secondary px-1 py-0.5 text-xs">sqlite3 .backup</code> for
+        consistent live snapshots while the server is running:
       </p>
       <CodeBlock
         language="powershell"
-        filename="deploy/backup.ps1"
-        code={`powershell -ExecutionPolicy Bypass -File D:\\reed\\deploy\\backup.ps1`}
+        code={`sqlite3 data\\messages.db ".backup 'backups\\messages-backup.db'"`}
       />
 
       <SectionHeading id="tailscale">Tailscale Access &amp; Origin Guard</SectionHeading>
@@ -364,35 +362,57 @@ WantedBy=multi-user.target`}
 
       <SectionHeading id="hosting-site">Hosting Site, Dashboard (/app) &amp; MCP (/mcp)</SectionHeading>
       <p>
-        Ready-to-use homeserver configs for serving{" "}
-        <code className="rounded bg-secondary px-1 py-0.5 text-xs">reed.jiksi.xyz</code> (landing at{" "}
-        <code className="rounded bg-secondary px-1 py-0.5 text-xs">/</code>, docs at{" "}
-        <code className="rounded bg-secondary px-1 py-0.5 text-xs">/docs</code>, Passkey-protected dashboard at{" "}
-        <code className="rounded bg-secondary px-1 py-0.5 text-xs">/app</code>, and Bearer-protected MCP at{" "}
-        <code className="rounded bg-secondary px-1 py-0.5 text-xs">/mcp</code>) live in{" "}
-        <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">deploy/site/</code>:
+        Build the Go backend (<code className="rounded bg-secondary px-1 py-0.5 text-xs">apps/server</code>)
+        and unified TanStack Start frontend (<code className="rounded bg-secondary px-1 py-0.5 text-xs">apps/web</code>)
+        so <code className="rounded bg-secondary px-1 py-0.5 text-xs">/</code>,{" "}
+        <code className="rounded bg-secondary px-1 py-0.5 text-xs">/docs</code>,{" "}
+        <code className="rounded bg-secondary px-1 py-0.5 text-xs">/app</code>, and{" "}
+        <code className="rounded bg-secondary px-1 py-0.5 text-xs">/mcp</code> run seamlessly behind a reverse proxy:
       </p>
       <CodeBlock
         language="bash"
-        code={`# Build unified site bundle into apps/site/dist/
-make build-site
+        code={`# Build Go backend (./bin/reed) and TanStack Start frontend (apps/web/dist)
+make build
 
-# Generate a one-time Passkey enrollment URL for https://reed.jiksi.xyz
-./bin/reed owner invite --url https://reed.jiksi.xyz
+# Start Go backend on 127.0.0.1:8787
+./bin/reed run
 
-# Or build static site Docker image
-docker build -f deploy/site/Dockerfile -t reed-site .
-docker run -d -p 8080:80 --name reed-site reed-site`}
+# Start unified TanStack Start frontend on port 3000
+cd apps/web && pnpm build && pnpm start
+
+# Set server.public_url: "https://reed.jiksi.xyz" in config.yaml, then
+# generate a one-time Passkey enrollment URL:
+./bin/reed owner invite --url https://reed.jiksi.xyz`}
       />
       <p>
-        For bare-metal reverse proxies, copy{" "}
-        <code className="rounded bg-secondary px-1 py-0.5 text-xs">apps/site/dist/*</code> to{" "}
-        <code className="rounded bg-secondary px-1 py-0.5 text-xs">/var/www/reed-site</code>, set{" "}
-        <code className="rounded bg-secondary px-1 py-0.5 text-xs">server.public_url: &quot;https://reed.jiksi.xyz&quot;</code>{" "}
-        in <code className="rounded bg-secondary px-1 py-0.5 text-xs">config.yaml</code>, and use{" "}
-        <code className="rounded bg-secondary px-1 py-0.5 text-xs">deploy/site/Caddyfile</code> or{" "}
-        <code className="rounded bg-secondary px-1 py-0.5 text-xs">deploy/site/nginx.conf</code>.
+        Example <code className="rounded bg-secondary px-1 py-0.5 text-xs">Caddyfile</code> reverse-proxy
+        configuration routing admin API &amp; MCP directly to the Go backend and all UI routes to{" "}
+        <code className="rounded bg-secondary px-1 py-0.5 text-xs">apps/web</code>:
       </p>
+      <CodeBlock
+        language="caddyfile"
+        filename="Caddyfile"
+        code={`reed.jiksi.xyz {
+	encode zstd gzip
+
+	handle /api/admin/* {
+		reverse_proxy 127.0.0.1:8787 {
+			flush_interval -1
+		}
+	}
+
+	handle /mcp {
+		reverse_proxy 127.0.0.1:8787
+	}
+	handle /mcp/* {
+		reverse_proxy 127.0.0.1:8787
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
+}`}
+      />
     </>
   )
 }
