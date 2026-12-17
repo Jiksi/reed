@@ -1,4 +1,4 @@
-import { l as generateCategoricalChart, B as Bar, X as XAxis, Y as YAxis, n as formatAxisMap } from './generateCategoricalChart-aQcVMlIH.js';
+import { l as generateCategoricalChart, B as Bar, X as XAxis, Y as YAxis, n as formatAxisMap } from './generateCategoricalChart-HIfd9R6A.js';
 
 /**
  * @fileOverview Bar Chart

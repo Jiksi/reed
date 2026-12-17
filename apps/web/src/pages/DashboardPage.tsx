@@ -11,6 +11,7 @@ import {
   YAxis,
 } from "recharts"
 import {
+  AlertCircle,
   CheckSquare,
   Download,
   KeyRound,
@@ -179,6 +180,8 @@ export function DashboardPage({
   const jobs = syncJobs.length > 0 ? syncJobs : overview?.recent_jobs ?? []
   const dailyData = overview?.audit_summary?.daily ?? []
   const waStateLabel = t(`waState.${waStatus.state}` as any)
+  const isErrorState = waStatus.state === "error" || waStatus.state === "logged_out"
+  const isConnecting = waStatus.state === "connecting"
 
   return (
     <div className="space-y-4">
@@ -199,7 +202,7 @@ export function DashboardPage({
 
       <div className="grid gap-3 sm:gap-4 grid-cols-2 lg:grid-cols-4">
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between p-3.5 sm:p-5 pb-1.5 sm:pb-2 gap-2">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3.5 sm:p-5 pb-1.5 sm:pb-2 gap-2">
             <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
               {t("dashboard.kpiWhitelisted")}
             </CardTitle>
@@ -218,7 +221,7 @@ export function DashboardPage({
         </Card>
 
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between p-3.5 sm:p-5 pb-1.5 sm:pb-2 gap-2">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3.5 sm:p-5 pb-1.5 sm:pb-2 gap-2">
             <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
               {t("dashboard.kpiIndexedMessages")}
             </CardTitle>
@@ -237,7 +240,7 @@ export function DashboardPage({
         </Card>
 
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between p-3.5 sm:p-5 pb-1.5 sm:pb-2 gap-2">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3.5 sm:p-5 pb-1.5 sm:pb-2 gap-2">
             <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
               {t("dashboard.kpiMcpCalls24h")}
             </CardTitle>
@@ -256,7 +259,7 @@ export function DashboardPage({
         </Card>
 
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between p-3.5 sm:p-5 pb-1.5 sm:pb-2 gap-2">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3.5 sm:p-5 pb-1.5 sm:pb-2 gap-2">
             <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
               {t("dashboard.kpiActiveTokens")}
             </CardTitle>
@@ -276,19 +279,19 @@ export function DashboardPage({
       </div>
 
       <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="lg:col-span-5 min-w-0">
-          <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <Card className="lg:col-span-5 min-w-0 overflow-hidden">
+          <CardHeader className="flex flex-col gap-2 space-y-0 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
             <div className="min-w-0">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Smartphone className="h-4 w-4 text-primary shrink-0" />
-                {t("dashboard.waCardTitle")}
+              <CardTitle className="flex items-start gap-2 text-base leading-snug">
+                <Smartphone className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+                <span>{t("dashboard.waCardTitle")}</span>
               </CardTitle>
-              <CardDescription className="mt-1">
+              <CardDescription className="mt-1 leading-relaxed">
                 {language === "en" ? "Local session " : "Sesi lokal "}
                 <code>data/session.db</code> · strictly read-only.
               </CardDescription>
             </div>
-            <Button variant="ghost" size="sm" className="h-8 text-xs shrink-0 self-start" onClick={openLogs}>
+            <Button variant="ghost" size="sm" className="h-7 px-2.5 text-xs shrink-0 self-start" onClick={openLogs}>
               <ScrollText className="h-3.5 w-3.5" /> {t("dashboard.viewLogs")}
             </Button>
           </CardHeader>
@@ -363,32 +366,68 @@ export function DashboardPage({
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="flex items-start gap-3 rounded-lg border border-dashed p-4">
-                  <QrCode className="h-8 w-8 text-muted-foreground shrink-0 mt-0.5" />
-                  <div className="space-y-1 text-sm min-w-0">
-                    <div className="font-medium">
+                <div
+                  className={
+                    isErrorState
+                      ? "flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3.5 sm:p-4"
+                      : "flex items-start gap-3 rounded-lg border border-dashed p-3.5 sm:p-4"
+                  }
+                >
+                  {isErrorState ? (
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+                      <AlertCircle className="h-4 w-4" />
+                    </div>
+                  ) : isConnecting ? (
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400">
+                      <RefreshCw className="h-4 w-4 animate-spin" />
+                    </div>
+                  ) : (
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                      <QrCode className="h-4 w-4" />
+                    </div>
+                  )}
+                  <div className="space-y-1 text-sm min-w-0 flex-1">
+                    <div className={isErrorState ? "font-medium text-destructive" : "font-medium"}>
                       {t("dashboard.statusLabel", { state: waStateLabel })}
                     </div>
-                    <p className="text-xs text-muted-foreground break-words">
+                    <p
+                      className={
+                        waStatus.last_error
+                          ? "text-xs text-muted-foreground leading-relaxed [overflow-wrap:anywhere] max-h-28 overflow-y-auto pr-1"
+                          : "text-xs text-muted-foreground leading-relaxed break-words"
+                      }
+                    >
                       {waStatus.last_error || t("dashboard.connectPrompt")}
                     </p>
                   </div>
                 </div>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <Button onClick={handleConnect} disabled={busyAction !== null} className="sm:flex-1">
-                    <QrCode className="h-4 w-4" />
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    onClick={handleConnect}
+                    disabled={busyAction !== null}
+                    className="flex-auto max-w-full"
+                  >
+                    <QrCode className="h-4 w-4 shrink-0" />
                     {busyAction === "connect"
                       ? t("dashboard.connecting")
                       : t("dashboard.connectShowQr")}
                   </Button>
-                  <Button variant="outline" onClick={handleResetSession} disabled={busyAction !== null}>
-                    <RotateCcw className="h-4 w-4" />
+                  <Button
+                    variant="outline"
+                    onClick={handleResetSession}
+                    disabled={busyAction !== null}
+                    className="flex-auto max-w-full"
+                  >
+                    <RotateCcw className="h-4 w-4 shrink-0" />
                     {t("dashboard.resetWaSession")}
                   </Button>
                 </div>
                 <div className="text-xs text-muted-foreground text-left sm:text-right">
                   {t("dashboard.switchNumberHint")}{" "}
-                  <Link to="/ui/privacy#danger-zone" className="text-primary hover:underline">
+                  <Link
+                    to="/ui/privacy#danger-zone"
+                    className="text-primary hover:underline whitespace-nowrap"
+                  >
                     {t("dashboard.openResetMenu")}
                   </Link>
                 </div>
@@ -441,7 +480,7 @@ export function DashboardPage({
       </div>
 
       <Card>
-        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <CardHeader className="flex flex-col gap-2 space-y-0 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="text-base">{t("dashboard.syncHistoryTitle")}</CardTitle>
             <CardDescription>{t("dashboard.syncHistoryDesc")}</CardDescription>

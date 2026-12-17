@@ -1,4 +1,4 @@
-import { r as reactExports, j as jsxRuntimeExports, M as cn } from './index-BLrtCf5t.js';
+import { r as reactExports, j as jsxRuntimeExports, M as cn } from './index-Buloq2FD.js';
 
 const Card = reactExports.forwardRef(({ className, ...props }, ref) => (jsxRuntimeExports.jsx("div", { ref: ref, className: cn("rounded-xl border bg-card text-card-foreground shadow-sm", className), ...props })));
 Card.displayName = "Card";

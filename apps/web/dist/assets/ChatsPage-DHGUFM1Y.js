@@ -1,10 +1,10 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/ChatStatsDialog-BNsHiEg5.js","assets/index-BLrtCf5t.js","assets/index-Cph5P2TQ.css","assets/dialog-CoOyG1fD.js","assets/generateCategoricalChart-aQcVMlIH.js","assets/BarChart-DqG3u0bp.js"])))=>i.map(i=>d[i]);
-import { c as createLucideIcon, r as reactExports, v as reactDomExports, j as jsxRuntimeExports, h as formatUnixDate, M as cn, g as Badge, a2 as formatBytes, R as React, u as useLanguage, a3 as useSearchParams, a4 as getDirectoryWhitelistedCache, a5 as getMessagesCache, i as api, a6 as setCached, t as toast, a7 as setMessagesCache, B as Button, d as ShieldCheck, Y as Input, Z as DropdownMenu, _ as DropdownMenuTrigger, $ as DropdownMenuContent, a1 as DropdownMenuSeparator, a0 as DropdownMenuItem, e as formatRelativeTime, f as formatNumber, a8 as X, a9 as MessageSquareText, aa as __vitePreload } from './index-BLrtCf5t.js';
-import { E as ExternalLink, H as History, U as Users } from './users-D45nzPDP.js';
-import { C as Card, c as CardContent } from './card-CaO9bg5q.js';
-import { S as Switch } from './switch-BEVyHYf2.js';
-import { S as Search } from './search-BzaYmL2g.js';
-import { D as Download } from './download-Dbgu304X.js';
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/ChatStatsDialog-C6K7eibF.js","assets/index-Buloq2FD.js","assets/index-2vK4G3Pu.css","assets/dialog-BAatb1SB.js","assets/generateCategoricalChart-HIfd9R6A.js","assets/BarChart-CQ1FTOb9.js"])))=>i.map(i=>d[i]);
+import { c as createLucideIcon, r as reactExports, v as reactDomExports, j as jsxRuntimeExports, h as formatUnixDate, M as cn, g as Badge, a2 as formatBytes, R as React, u as useLanguage, a3 as useSearchParams, a4 as getDirectoryWhitelistedCache, a5 as getMessagesCache, i as api, a6 as setCached, t as toast, a7 as setMessagesCache, B as Button, d as ShieldCheck, Y as Input, Z as DropdownMenu, _ as DropdownMenuTrigger, $ as DropdownMenuContent, a1 as DropdownMenuSeparator, a0 as DropdownMenuItem, e as formatRelativeTime, f as formatNumber, a8 as X, a9 as MessageSquareText, aa as __vitePreload } from './index-Buloq2FD.js';
+import { E as ExternalLink, H as History, U as Users } from './users-9iSaNzww.js';
+import { C as Card, c as CardContent } from './card-DQ1A9Z8J.js';
+import { S as Switch } from './switch-7oC30AMs.js';
+import { S as Search } from './search-SyjHeo7K.js';
+import { D as Download } from './download-C8tjTkLe.js';
 
 /**
  * @license lucide-react v0.475.0 - ISC
@@ -2863,7 +2863,7 @@ const ChatMessageBubble = reactExports.memo(function ChatMessageBubble({ message
                                                 : t("chats.storageLocal") })), jsxRuntimeExports.jsxs("a", { href: mediaUrl, target: "_blank", rel: "noreferrer", className: "inline-flex items-center gap-0.5 font-medium text-primary hover:underline", children: [t("chats.openMedia"), " ", jsxRuntimeExports.jsx(ExternalLink, { className: "h-3 w-3" })] })] }))] })), displayText && (jsxRuntimeExports.jsxs("div", { className: "whitespace-pre-wrap [overflow-wrap:anywhere] leading-[1.42]", children: [renderFormattedText(displayText), inlineTimestamp && (jsxRuntimeExports.jsxs(jsxRuntimeExports.Fragment, { children: [jsxRuntimeExports.jsx("span", { className: "float-right ml-3 mt-1.5 inline-flex items-center", children: timestampMeta }), jsxRuntimeExports.jsx("span", { className: "block clear-both h-0", "aria-hidden": "true" })] }))] })), !inlineTimestamp && (jsxRuntimeExports.jsx("div", { className: "mt-1 flex justify-end", children: timestampMeta }))] }), groupedReactions.length > 0 && (jsxRuntimeExports.jsx("div", { className: cn("relative z-10 -mt-2 flex flex-wrap gap-1", m.from_me ? "mr-2 justify-end" : "ml-2 justify-start"), children: groupedReactions.map((gr) => (jsxRuntimeExports.jsxs("span", { title: gr.senders, className: "inline-flex items-center gap-1 rounded-full border border-border/80 bg-card px-1.5 py-0.5 text-[11px] shadow-sm", children: [jsxRuntimeExports.jsx("span", { children: gr.emoji }), gr.count > 1 && (jsxRuntimeExports.jsx("span", { className: "text-[10px] font-medium text-muted-foreground", children: gr.count }))] }, gr.emoji))) }))] }) }));
 });
 
-const ChatStatsDialog = reactExports.lazy(() => __vitePreload(() => import('./ChatStatsDialog-BNsHiEg5.js'),true              ?__vite__mapDeps([0,1,2,3,4,5]):void 0).then((m) => ({ default: m.ChatStatsDialog })));
+const ChatStatsDialog = reactExports.lazy(() => __vitePreload(() => import('./ChatStatsDialog-C6K7eibF.js'),true              ?__vite__mapDeps([0,1,2,3,4,5]):void 0).then((m) => ({ default: m.ChatStatsDialog })));
 function getInitials(label) {
     const clean = label.trim();
     if (!clean)

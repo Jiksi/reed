@@ -1,5 +1,5 @@
-import { R as React } from './index-BLrtCf5t.js';
-import { o as useChartWidth, p as useChartHeight, q as useOffset, i as isNumber, r as useArbitraryXAxis, s as useYAxisWithFiniteDomainOrRandom, g as isFunction, w as warn, t as getCoordinatesOfGrid, v as getTicks, x as getTicksOfAxis, y as CartesianAxis, f as filterProps } from './generateCategoricalChart-aQcVMlIH.js';
+import { R as React } from './index-Buloq2FD.js';
+import { o as useChartWidth, p as useChartHeight, q as useOffset, i as isNumber, r as useArbitraryXAxis, s as useYAxisWithFiniteDomainOrRandom, g as isFunction, w as warn, t as getCoordinatesOfGrid, v as getTicks, x as getTicksOfAxis, y as CartesianAxis, f as filterProps } from './generateCategoricalChart-HIfd9R6A.js';
 
 var _excluded = ["x1", "y1", "x2", "y2", "key"],
   _excluded2 = ["offset"];
