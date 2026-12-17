@@ -1,4 +1,5 @@
-import { createFileRoute, Navigate, Outlet, useLocation } from "@tanstack/react-router"
+import { useEffect, useRef } from "react"
+import { createFileRoute, Outlet, useLocation, useNavigate } from "@tanstack/react-router"
 import { AppShell } from "@/components/AppShell"
 import {
   ReedWorkspaceProvider,
@@ -13,23 +14,34 @@ export const Route = createFileRoute("/app/_authed")({
 function AppAuthedLayoutRoute() {
   const { authStatus, signOut } = useReedAuth()
   const location = useLocation()
+  const navigate = useNavigate()
+  const redirectedToRef = useRef<string | null>(null)
 
-  if (!authStatus) {
+  const isAuthed = Boolean(authStatus && (!authStatus.auth_required || authStatus.authenticated))
+  const currentTarget = `${location.pathname}${location.searchStr || ""}`
+  const nextTarget =
+    currentTarget && currentTarget.startsWith("/app") && !currentTarget.startsWith("/app/login")
+      ? currentTarget
+      : "/app"
+
+  useEffect(() => {
+    if (!authStatus || isAuthed) {
+      redirectedToRef.current = null
+      return
+    }
+    if (redirectedToRef.current === nextTarget) {
+      return
+    }
+    redirectedToRef.current = nextTarget
+    void navigate({ to: "/app/login", search: { next: nextTarget }, replace: true })
+  }, [authStatus, isAuthed, navigate, nextTarget])
+
+  if (!authStatus || !isAuthed) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center text-sm text-muted-foreground">
         …
       </div>
     )
-  }
-
-  const isAuthed = !authStatus.auth_required || authStatus.authenticated
-  if (!isAuthed) {
-    const currentTarget = `${location.pathname}${location.searchStr || ""}`
-    const nextTarget =
-      currentTarget && currentTarget.startsWith("/app") && !currentTarget.startsWith("/app/login")
-        ? currentTarget
-        : "/app"
-    return <Navigate to="/app/login" search={{ next: nextTarget }} replace />
   }
 
   return (
