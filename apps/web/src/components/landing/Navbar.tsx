@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Link } from "@tanstack/react-router"
-import { BookOpen, FlaskConical, LayoutDashboard, Menu, Moon, Sun, X } from "lucide-react"
+import { FlaskConical, Menu, Moon, Sun, X } from "lucide-react"
 import { GithubIcon, ReedLogo } from "@/components/ReedLogo"
 import { LINKS } from "@/lib/links"
 
@@ -46,20 +46,6 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
               {item.label}
             </a>
           ))}
-          <Link
-            to={LINKS.docs}
-            className="inline-flex items-center gap-1.5 text-foreground transition-colors hover:text-primary"
-          >
-            <BookOpen className="h-3.5 w-3.5" />
-            Docs
-          </Link>
-          <Link
-            to={LINKS.app}
-            className="inline-flex items-center gap-1.5 text-foreground transition-colors hover:text-primary"
-          >
-            <LayoutDashboard className="h-3.5 w-3.5" />
-            App
-          </Link>
         </nav>
 
         <div className="hidden md:flex items-center gap-2">
@@ -124,20 +110,6 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
                 {item.label}
               </a>
             ))}
-            <Link
-              to={LINKS.docs}
-              onClick={() => setMobileOpen(false)}
-              className="py-1 text-foreground hover:text-primary"
-            >
-              Documentation
-            </Link>
-            <Link
-              to={LINKS.app}
-              onClick={() => setMobileOpen(false)}
-              className="py-1 text-foreground hover:text-primary"
-            >
-              Open Web App
-            </Link>
             <a
               href={LINKS.github}
               target="_blank"

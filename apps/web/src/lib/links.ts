@@ -14,6 +14,7 @@ export const LINKS = {
   docsConnectors: "/docs/connectors",
   docsDeployment: "/docs/deployment",
   app: "/app",
+  jiksi: "https://jiksi.xyz",
   github: "https://github.com/Jiksi/reed",
   githubIssues: "https://github.com/Jiksi/reed/issues",
   githubContributing: "https://github.com/Jiksi/reed/blob/main/CONTRIBUTING.md",
