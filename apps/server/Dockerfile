@@ -5,12 +5,13 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/reed ./cmd/reed
+RUN CGO_ENABLED=0 go build -tags timetzdata -trimpath -ldflags="-s -w" -o /out/reed ./cmd/reed
 
 FROM alpine:latest
-RUN apk add --no-cache ca-certificates tzdata && mkdir -p /app/data
+RUN mkdir -p /app/data
 
 WORKDIR /app
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=builder /out/reed /usr/local/bin/reed
 
 ENV TZ=UTC
