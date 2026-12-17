@@ -304,10 +304,11 @@ func (s *Server) methodGuard(next http.Handler) http.Handler {
 
 func (s *Server) adminOriginGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reqHost := effectiveRequestHost(r)
 		if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" &&
 			!isLoopbackOrigin(origin) &&
-			!isSameOriginTailscale(origin, r.Host) &&
-			!s.isSameOriginPublicURL(origin, r.Host) {
+			!isSameOriginTailscale(origin, reqHost) &&
+			!s.isSameOriginPublicURL(origin, reqHost) {
 			writeError(w, http.StatusForbidden, "forbidden_origin", "cross-origin admin requests are not allowed")
 			return
 		}

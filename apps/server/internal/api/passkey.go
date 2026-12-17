@@ -217,9 +217,11 @@ func (s *Server) webAuthnForRequest(r *http.Request) (*webauthn.WebAuthn, error)
 		}
 	}
 
+	effectiveHost := effectiveRequestHost(r)
+
 	if pub := strings.TrimSpace(s.cfg.PublicURL); pub != "" {
 		if u, err := url.Parse(pub); err == nil && u.Hostname() != "" {
-			reqHost, _ := splitHostPortDefault(r.Host, u.Scheme)
+			reqHost, _ := splitHostPortDefault(effectiveHost, u.Scheme)
 			if strings.EqualFold(reqHost, u.Hostname()) {
 				rpID = u.Hostname()
 				addOrigin(u.Scheme + "://" + u.Host)
@@ -236,11 +238,11 @@ func (s *Server) webAuthnForRequest(r *http.Request) (*webauthn.WebAuthn, error)
 		}
 	}
 
-	if host, _ := splitHostPortDefault(r.Host, scheme); host != "" {
+	if host, _ := splitHostPortDefault(effectiveHost, scheme); host != "" {
 		if rpID == "" {
 			rpID = host
 		}
-		addOrigin(scheme + "://" + strings.TrimSpace(r.Host))
+		addOrigin(scheme + "://" + effectiveHost)
 	}
 
 	if rpID == "" {
@@ -286,7 +288,7 @@ func (s *Server) isAdminAuthRequired(r *http.Request) bool {
 		}
 	}
 	if s.cfg.PublicURL != "" && r != nil {
-		host, _ := splitHostPortDefault(r.Host, "https")
+		host, _ := splitHostPortDefault(effectiveRequestHost(r), "https")
 		if host != "" && !isLoopbackHost(host) {
 			return true
 		}
@@ -815,6 +817,24 @@ func clientIP(r *http.Request) string {
 		}
 	}
 	return remoteHost
+}
+
+func effectiveRequestHost(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	remoteHost, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
+	if err != nil {
+		remoteHost = strings.TrimSpace(r.RemoteAddr)
+	}
+	if isLoopbackHost(remoteHost) {
+		if xfh := strings.TrimSpace(r.Header.Get("X-Forwarded-Host")); xfh != "" {
+			if first := strings.TrimSpace(strings.Split(xfh, ",")[0]); first != "" {
+				return first
+			}
+		}
+	}
+	return strings.TrimSpace(r.Host)
 }
 
 func isLoopbackHost(host string) bool {

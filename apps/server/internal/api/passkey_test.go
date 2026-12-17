@@ -124,6 +124,32 @@ func TestAdminPasskeyAuthSessionAndOriginGuard(t *testing.T) {
 		t.Fatalf("authenticated GET /api/admin/overview with PublicURL = %d, want 200 (%s)", rec.Code, rec.Body.String())
 	}
 
+	// Proxied from loopback with X-Forwarded-Host: reed.jiksi.xyz -> allowed
+	req = httptest.NewRequest(http.MethodGet, "/api/admin/overview", nil)
+	req.RemoteAddr = "127.0.0.1:54321"
+	req.Host = "127.0.0.1:8787"
+	req.Header.Set("X-Forwarded-Host", "reed.jiksi.xyz")
+	req.Header.Set("Origin", "https://reed.jiksi.xyz")
+	req.AddCookie(sessCookie)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("proxied loopback GET /api/admin/overview with X-Forwarded-Host = %d, want 200 (%s)", rec.Code, rec.Body.String())
+	}
+
+	// Untrusted non-loopback X-Forwarded-Host -> rejected
+	req = httptest.NewRequest(http.MethodGet, "/api/admin/overview", nil)
+	req.RemoteAddr = "198.51.100.10:54321"
+	req.Host = "127.0.0.1:8787"
+	req.Header.Set("X-Forwarded-Host", "reed.jiksi.xyz")
+	req.Header.Set("Origin", "https://reed.jiksi.xyz")
+	req.AddCookie(sessCookie)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("untrusted non-loopback X-Forwarded-Host = %d, want 403 (%s)", rec.Code, rec.Body.String())
+	}
+
 	// Evil origin rejected even with valid cookie
 	req = httptest.NewRequest(http.MethodGet, "/api/admin/overview", nil)
 	req.Host = "reed.jiksi.xyz"
