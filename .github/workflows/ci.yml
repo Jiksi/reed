@@ -15,7 +15,12 @@ jobs:
         with:
           go-version-file: apps/server/go.mod
       - name: Check read-only invariant
-        run: make check-readonly
+        run: |
+          if grep -rnE 'SendMessage|SendChatPresence|SendPresence|MarkRead|SetStatusMessage|RevokeMessage|BuildReaction|UpdateGroup|SendFBMessage' --include='*.go' ./apps/server/internal ./apps/server/cmd; then
+            echo "FAIL: send/mutation function found"
+            exit 1
+          fi
+          echo "OK: read-only"
       - name: Vet
         working-directory: apps/server
         run: go vet ./...

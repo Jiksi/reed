@@ -35,7 +35,7 @@ Please include:
 
 `reed` is built around defense-in-depth for local AI access to personal WhatsApp conversations:
 
-1. **Strictly Read-Only by Construction:** Zero `whatsmeow` message-sending, reaction, revocation, read-receipt, or group-modification code paths exist in `apps/server/internal` or `apps/server/cmd`. Enforced in CI via `make check-readonly`.
+1. **Strictly Read-Only by Construction:** Zero `whatsmeow` message-sending, reaction, revocation, read-receipt, or group-modification code paths exist in `apps/server/internal` or `apps/server/cmd`. Enforced automatically in GitHub Actions CI (`.github/workflows/ci.yml`).
 2. **Default-Deny Ingestion Allowlist:** Only explicitly whitelisted JIDs store message payloads. Non-whitelisted chats only store minimal directory metadata (`JID`, display name, timestamp) for the Web UI selector.
 3. **Database View Enforcement (`readable_messages`):** All AI REST and MCP handlers query only the `readable_messages` SQLite view, enforcing `allowed_chats` membership and per-chat or global `max_age_days` retention.
 4. **Automatic Output Redaction:** Credit card numbers, OTP codes, configurable sensitive keywords, and URL secret query parameters are masked before leaving the API or MCP server, while preserving WhatsApp numeric `@mentions`.

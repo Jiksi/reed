@@ -124,6 +124,7 @@ export const DOC_PAGES: DocPageMeta[] = [
       { id: "windows-backup", title: "Windows SQLite Backup" },
       { id: "tailscale", title: "Tailscale Access & Origin Guard" },
       { id: "hosting-site", title: "Hosting the Landing Page & Docs" },
+      { id: "docker", title: "Docker & Docker Compose" },
     ],
   },
   {

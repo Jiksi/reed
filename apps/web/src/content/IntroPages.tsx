@@ -253,12 +253,12 @@ export function ArchitecturePage() {
       <p>
         <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">reed</code> contains zero code
         paths to send messages, reply, react, delete messages, modify groups, or send read
-        receipts. This invariant is enforced in CI by{" "}
-        <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">make check-readonly</code>:
+        receipts. This invariant is enforced automatically in{" "}
+        <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">.github/workflows/ci.yml</code>:
       </p>
       <CodeBlock
         language="bash"
-        filename="Makefile"
+        filename=".github/workflows/ci.yml"
         code={`grep -rnE 'SendMessage|SendChatPresence|SendPresence|MarkRead|SetStatusMessage|RevokeMessage|BuildReaction|UpdateGroup|SendFBMessage' --include=*.go ./apps/server/internal ./apps/server/cmd`}
       />
 

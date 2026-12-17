@@ -16,7 +16,7 @@ Please read our [Code of Conduct](CODE_OF_CONDUCT.md) before participating in di
 
 `reed` is **strictly read-only by construction**.
 
-Pull requests that introduce any WhatsApp write, send, reply, react, delete, read-receipt, presence, or group-mutation functionality will not be accepted. Every PR is automatically checked in CI via `make check-readonly`, which fails if any forbidden `whatsmeow` mutation symbols (`SendMessage`, `SendChatPresence`, `SendPresence`, `MarkRead`, `SetStatusMessage`, `RevokeMessage`, `BuildReaction`, `UpdateGroup`, `SendFBMessage`) appear anywhere in `apps/server/internal` or `apps/server/cmd`.
+Pull requests that introduce any WhatsApp write, send, reply, react, delete, read-receipt, presence, or group-mutation functionality will not be accepted. Every PR is automatically checked in [GitHub Actions CI](.github/workflows/ci.yml), which fails if any forbidden `whatsmeow` mutation symbols (`SendMessage`, `SendChatPresence`, `SendPresence`, `MarkRead`, `SetStatusMessage`, `RevokeMessage`, `BuildReaction`, `UpdateGroup`, `SendFBMessage`) appear anywhere in `apps/server/internal` or `apps/server/cmd`.
 
 All AI REST endpoints must remain strictly `GET`-only and read exclusively from the `readable_messages` SQLite view through the redaction layer.
 
@@ -87,7 +87,7 @@ Before submitting a pull request, run all checks from the repository root:
 
 ```bash
 # 1. Verify strictly read-only invariant
-make check-readonly
+! grep -rnE 'SendMessage|SendChatPresence|SendPresence|MarkRead|SetStatusMessage|RevokeMessage|BuildReaction|UpdateGroup|SendFBMessage' --include='*.go' ./apps/server/internal ./apps/server/cmd
 
 # 2. Go static checks, tests, and build
 cd apps/server && go vet ./... && go test -race ./... && go build ./... && cd ../..

@@ -391,7 +391,7 @@ export function FaqPage() {
 cd apps/server && go test -count=1 ./...
 
 # Verify strictly read-only invariant (from repo root):
-make check-readonly`}
+! grep -rnE 'SendMessage|SendChatPresence|SendPresence|MarkRead|SetStatusMessage|RevokeMessage|BuildReaction|UpdateGroup|SendFBMessage' --include='*.go' ./apps/server/internal ./apps/server/cmd`}
       />
     </>
   )

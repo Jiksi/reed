@@ -114,7 +114,7 @@ The unified React + TanStack Start web app (`apps/web`) serves the landing page 
 
 ## Key Features
 
-- **Strictly Read-Only by Construction:** Zero code paths to send messages, reply, react, delete messages, modify groups, or send read receipts. Enforced automatically by `make check-readonly` and [GitHub Actions CI](.github/workflows/ci.yml) across `apps/server/internal` and `apps/server/cmd`.
+- **Strictly Read-Only by Construction:** Zero code paths to send messages, reply, react, delete messages, modify groups, or send read receipts. Enforced automatically in [GitHub Actions CI](.github/workflows/ci.yml) across `apps/server/internal` and `apps/server/cmd`.
 - **5-Layer Privacy & Security Model** ([Architecture Docs](https://reed.jiksi.xyz/docs/architecture)):
   1. **Default-Deny Ingestion Allowlist:** Only whitelisted groups and DMs store message content (`@s.whatsapp.net` ↔ `@lid` resolved transparently). Non-whitelisted chats only record metadata (`JID`, display name, timestamp) in `chat_directory` for the Web UI checklist.
   2. **SQLite View Enforcement (`readable_messages`):** Every AI REST and MCP query reads exclusively from the `readable_messages` SQLite view, enforcing `allowed_chats` and per-chat or global retention (`max_age_days`).
@@ -183,6 +183,15 @@ go build -o ..\..\bin\reed.exe .\cmd\reed
 *Build & start the unified Web App (`apps/web`):*
 ```bash
 cd apps/web && pnpm install && pnpm run build && pnpm start
+```
+
+### Docker Compose (Alternative)
+
+`reed` includes a `docker-compose.yml` (`network_mode: host` so the Go backend remains strictly bound to `127.0.0.1:8787` while `reed-web` proxies `/api/*`, `/mcp`, and `/health` to it):
+
+```bash
+# Optional: create .env from .env.example to override TZ or REED_WEB_PORT (e.g. REED_WEB_PORT=8081)
+docker-compose up -d --build
 ```
 
 ### 2. Run & Initial Setup
@@ -297,11 +306,13 @@ All AI REST endpoints accept **only `GET`** requests and require `Authorization:
 ```text
 reed/
 ├── apps/
-│   ├── server/           # Go backend, CLI (cmd/reed), internal packages, migrations, go.mod
+│   ├── server/           # Go backend, CLI (cmd/reed), internal packages, migrations, Dockerfile
 │   │   ├── cmd/reed/     # Go CLI entrypoint
 │   │   ├── internal/     # API, MCP, privacy, store, importer, mediastore, and WA packages
-│   │   └── migrations/   # Embedded SQLite migrations
-│   └── web/              # Unified TanStack Start frontend (Landing /, Docs /docs/*, Admin /app/*)
+│   │   ├── migrations/   # Embedded SQLite migrations
+│   │   └── Dockerfile    # Multi-stage Go -> Alpine image
+│   └── web/              # Unified TanStack Start frontend + Dockerfile
+├── docker-compose.yml    # Host-networked Compose stack (v1 & v2 compatible)
 ├── config.yaml           # Initial one-time SQLite seed configuration
 ├── CODE_OF_CONDUCT.md    # Contributor Covenant v2.1
 ├── CONTRIBUTING.md       # Contribution guidelines & read-only invariant
@@ -315,7 +326,7 @@ reed/
 
 ```bash
 # Verify strictly read-only invariant (0 WhatsApp send/mutation calls)
-make check-readonly
+! grep -rnE 'SendMessage|SendChatPresence|SendPresence|MarkRead|SetStatusMessage|RevokeMessage|BuildReaction|UpdateGroup|SendFBMessage' --include='*.go' ./apps/server/internal ./apps/server/cmd
 
 # Run vet, unit tests, and build
 cd apps/server
@@ -324,8 +335,8 @@ go test -race ./...       # On Windows without gcc/CGO: go test -count=1 ./...
 go build ./...
 
 # Build unified TanStack Start frontend (apps/web/dist/)
-cd ../..
-make build-web
+cd ../web
+pnpm install && pnpm run typecheck && pnpm run build
 ```
 
 ---

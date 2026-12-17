@@ -90,7 +90,7 @@ export function SecurityLayersSection() {
         <div className="mt-8 flex flex-col justify-between gap-4 rounded-2xl border border-primary/25 bg-primary/5 p-5 sm:flex-row sm:items-center">
           <div>
             <div className="font-mono text-xs font-semibold text-primary">
-              make check-readonly · CI Enforced
+              Read-Only Invariant · CI Enforced
             </div>
             <p className="mt-1 text-sm text-muted-foreground">
               Zero <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">SendMessage</code>,{" "}

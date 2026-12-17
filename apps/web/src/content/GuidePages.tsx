@@ -376,13 +376,11 @@ WantedBy=multi-user.target`}
       <CodeBlock
         language="bash"
         code={`# Build Go backend (./bin/reed) and TanStack Start frontend (apps/web/dist)
-make build
+cd apps/server && go build -o ../../bin/reed ./cmd/reed
+cd ../web && pnpm install && pnpm run build && pnpm start
 
-# Start Go backend on 127.0.0.1:8787
+# In a separate terminal, start Go backend on 127.0.0.1:8787
 ./bin/reed run
-
-# Start unified TanStack Start frontend on port 3000
-cd apps/web && pnpm build && pnpm start
 
 # Set server.public_url: "https://reed.jiksi.xyz" in config.yaml, then
 # generate a one-time Passkey enrollment URL:
@@ -417,6 +415,37 @@ cd apps/web && pnpm build && pnpm start
 	}
 }`}
       />
+
+      <SectionHeading id="docker">Docker &amp; Docker Compose</SectionHeading>
+      <p>
+        Run both <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">reed</code> and{" "}
+        <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">reed-web</code> using the root{" "}
+        <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">docker-compose.yml</code>{" "}
+        (compatible with both <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">docker-compose</code>{" "}
+        v1 and <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">docker compose</code> v2). Both
+        services use{" "}
+        <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">network_mode: host</code> so the
+        Go backend keeps its strict loopback-only bind (
+        <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">127.0.0.1:8787</code>) while{" "}
+        <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">reed-web</code> proxies{" "}
+        <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">/api/*</code>,{" "}
+        <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">/mcp</code>, and{" "}
+        <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">/health</code> directly over
+        localhost.
+      </p>
+      <CodeBlock
+        language="bash"
+        code={`# Optional: copy .env.example to .env to customize REED_WEB_PORT or TZ
+docker-compose up -d --build`}
+      />
+      <Callout type="tip" title="Low-RAM Hosts">
+        On memory-constrained servers, build one container at a time to avoid concurrent Go and
+        Vite/Node builds competing for RAM:{" "}
+        <code className="rounded bg-secondary px-1 py-0.5 text-xs">
+          docker-compose up -d --build reed &amp;&amp; docker-compose up -d --build reed-web
+        </code>
+        .
+      </Callout>
     </>
   )
 }
