@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Link } from "react-router-dom"
+import { Link } from "@tanstack/react-router"
 import { QRCodeSVG } from "qrcode.react"
 import {
   Area,
@@ -27,7 +27,7 @@ import {
   XCircle,
 } from "lucide-react"
 import { toast } from "sonner"
-import { api, LogEntry, OverviewResponse, SyncJob, WAStatus } from "@/lib/api"
+import { api, type LogEntry, type OverviewResponse, type SyncJob, type WAStatus } from "@/lib/api"
 import { formatNumber, formatRelativeTime, formatUnixDate } from "@/lib/utils"
 import { useLanguage } from "@/components/LanguageProvider"
 import { Badge } from "@/components/ui/badge"
@@ -270,7 +270,7 @@ export function DashboardPage({
               {formatNumber(stats?.active_tokens ?? 0, language)}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
-              <Link to="/ui/mcp" className="text-primary hover:underline">
+              <Link to="/app/ui/mcp" className="text-primary hover:underline">
                 {t("dashboard.kpiManageTokens")}
               </Link>
             </p>
@@ -348,10 +348,10 @@ export function DashboardPage({
                     {t("dashboard.refreshGroupsContacts")}
                   </Button>
                   <Button variant="outline" size="sm" asChild>
-                    <Link to="/ui/whitelist">{t("dashboard.chooseWhitelist")}</Link>
+                    <Link to="/app/ui/whitelist">{t("dashboard.chooseWhitelist")}</Link>
                   </Button>
                   <Button variant="outline" size="sm" asChild>
-                    <Link to="/ui/privacy#danger-zone">{t("dashboard.switchAccountReset")}</Link>
+                    <Link to="/app/ui/privacy" hash="danger-zone">{t("dashboard.switchAccountReset")}</Link>
                   </Button>
                   <Button
                     variant="destructive"
@@ -425,7 +425,8 @@ export function DashboardPage({
                 <div className="text-xs text-muted-foreground text-left sm:text-right">
                   {t("dashboard.switchNumberHint")}{" "}
                   <Link
-                    to="/ui/privacy#danger-zone"
+                    to="/app/ui/privacy"
+                    hash="danger-zone"
                     className="text-primary hover:underline whitespace-nowrap"
                   >
                     {t("dashboard.openResetMenu")}
@@ -486,14 +487,14 @@ export function DashboardPage({
             <CardDescription>{t("dashboard.syncHistoryDesc")}</CardDescription>
           </div>
           <Button variant="ghost" size="sm" className="self-start sm:self-auto" asChild>
-            <Link to="/ui/whitelist">{t("dashboard.manageInWhitelist")}</Link>
+            <Link to="/app/ui/whitelist">{t("dashboard.manageInWhitelist")}</Link>
           </Button>
         </CardHeader>
         <CardContent>
           {jobs.length === 0 ? (
             <div className="py-6 text-center text-sm text-muted-foreground">
               {t("dashboard.syncHistoryEmptyBefore")}
-              <Link to="/ui/whitelist" className="text-primary underline">
+              <Link to="/app/ui/whitelist" className="text-primary underline">
                 {t("dashboard.syncHistoryEmptyLink")}
               </Link>
               {t("dashboard.syncHistoryEmptyAfter")}

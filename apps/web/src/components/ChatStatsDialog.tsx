@@ -6,7 +6,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts"
-import { ChatStats } from "@/lib/api"
+import type { ChatStats } from "@/lib/api"
 import { formatNumber, formatUnixDate } from "@/lib/utils"
 import { useLanguage } from "@/components/LanguageProvider"
 import { Badge } from "@/components/ui/badge"

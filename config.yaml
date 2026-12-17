@@ -1,5 +1,10 @@
 server:
   listen: "127.0.0.1:8787"
+  # public_url: "https://reed.jiksi.xyz"
+
+# auth:
+#   require_passkey: true      # lock /app and /api/admin/* with Passkey (WebAuthn) login
+#   session_ttl_hours: 168     # 7 days session cookie lifetime
 
 storage:
   messages_db: "data/messages.db"

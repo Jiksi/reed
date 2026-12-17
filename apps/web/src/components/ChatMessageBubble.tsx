@@ -18,8 +18,8 @@ import {
   UserPlus,
   Video,
 } from "lucide-react"
-import { AdminMessage, MessageReaction } from "@/lib/api"
-import { Language, TranslationKey } from "@/lib/i18n"
+import type { AdminMessage, MessageReaction } from "@/lib/api"
+import type { Language, TranslationKey } from "@/lib/i18n"
 import { cn, formatBytes, formatUnixDate } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 

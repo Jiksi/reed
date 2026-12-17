@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Link } from "react-router-dom"
+import { Link } from "@tanstack/react-router"
 import {
   ChevronLeft,
   ChevronRight,
@@ -19,7 +19,7 @@ import {
   XCircle,
 } from "lucide-react"
 import { toast } from "sonner"
-import { AppSettings, api, DirectoryCounts, DirectoryEntry, SyncJob, WAStatus } from "@/lib/api"
+import { type AppSettings, api, type DirectoryCounts, type DirectoryEntry, type SyncJob, type WAStatus } from "@/lib/api"
 import {
   getDirectoryPageCache,
   getSettingsCache,
@@ -27,7 +27,7 @@ import {
   setDirectoryPageCache,
   setSettingsCache,
 } from "@/lib/cache"
-import { Language, TranslationKey } from "@/lib/i18n"
+import type { Language, TranslationKey } from "@/lib/i18n"
 import { formatNumber, formatRelativeTime, formatUnixDate } from "@/lib/utils"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useLanguage } from "@/components/LanguageProvider"
@@ -135,7 +135,7 @@ function RowActionsMenu({
         {entry.whitelisted && (
           <>
             <DropdownMenuItem asChild>
-              <Link to={`/ui/chats?chat=${encodeURIComponent(entry.label || entry.jid)}`}>
+              <Link to="/app/ui/chats" search={{ chat: entry.label || entry.jid }}>
                 <ExternalLink className="h-3.5 w-3.5" /> {t("whitelist.menuOpenInExplorer")}
               </Link>
             </DropdownMenuItem>

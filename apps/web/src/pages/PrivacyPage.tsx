@@ -1,8 +1,29 @@
-import React, { useEffect, useState } from "react"
-import { AlertTriangle, FlaskConical, Plus, RefreshCw, RotateCcw, Save, ShieldCheck, Trash2, X } from "lucide-react"
+import React, { useCallback, useEffect, useState } from "react"
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  Fingerprint,
+  FlaskConical,
+  Link2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  ShieldCheck,
+  Trash2,
+  X,
+} from "lucide-react"
 import { toast } from "sonner"
-import { api, AppSettings } from "@/lib/api"
+import { api, type AppSettings, type PasskeyRecord } from "@/lib/api"
 import { translate } from "@/lib/i18n"
+import { formatUnixDate } from "@/lib/utils"
+import {
+  isWebAuthnSupported,
+  runPasskeyRegistration,
+  suggestDeviceLabel,
+} from "@/lib/webauthn"
 import { useLanguage } from "@/components/LanguageProvider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -28,6 +49,13 @@ export function PrivacyPage() {
   const [factoryDialogOpen, setFactoryDialogOpen] = useState(false)
   const [confirmText, setConfirmText] = useState("")
 
+  const [passkeys, setPasskeys] = useState<PasskeyRecord[]>([])
+  const [passkeyLabel, setPasskeyLabel] = useState(() => suggestDeviceLabel())
+  const [addingPasskey, setAddingPasskey] = useState(false)
+  const [creatingInvite, setCreatingInvite] = useState(false)
+  const [inviteUrl, setInviteUrl] = useState<string | null>(null)
+  const [copiedInvite, setCopiedInvite] = useState(false)
+
   const [sampleText, setSampleText] = useState(() =>
     translate(language, "privacy.defaultSampleText")
   )
@@ -49,12 +77,20 @@ export function PrivacyPage() {
     })
   }, [language])
 
+  const loadPasskeys = useCallback(() => {
+    api
+      .listPasskeys()
+      .then((res) => setPasskeys(res.passkeys || []))
+      .catch(() => {})
+  }, [])
+
   useEffect(() => {
     api
       .getSettings()
       .then(setSettings)
       .catch((err: any) => toast.error(err.message))
-  }, [])
+    loadPasskeys()
+  }, [loadPasskeys])
 
   const runTester = async (cfg?: AppSettings) => {
     const s = cfg || settings
@@ -157,6 +193,76 @@ export function PrivacyPage() {
       toast.error(err.message)
     } finally {
       setResetBusy(null)
+    }
+  }
+
+  const handleAddPasskey = async () => {
+    if (!isWebAuthnSupported()) {
+      toast.error(t("auth.webauthnUnsupported"))
+      return
+    }
+    setAddingPasskey(true)
+    try {
+      const { challenge_id, options } = await api.registerPasskeyBegin()
+      const response = await runPasskeyRegistration(options)
+      await api.registerPasskeyFinish(
+        challenge_id,
+        passkeyLabel.trim() || suggestDeviceLabel(),
+        response
+      )
+      toast.success(t("passkeys.addedToast"))
+      loadPasskeys()
+    } catch (err: any) {
+      toast.error(err?.message || t("auth.registerFailed"))
+    } finally {
+      setAddingPasskey(false)
+    }
+  }
+
+  const handleCreateInvite = async () => {
+    setCreatingInvite(true)
+    try {
+      const res = await api.createPasskeyInvite()
+      setInviteUrl(res.invite_url)
+    } catch (err: any) {
+      toast.error(err?.message)
+    } finally {
+      setCreatingInvite(false)
+    }
+  }
+
+  const handleCopyInvite = async () => {
+    if (!inviteUrl) return
+    try {
+      await navigator.clipboard.writeText(inviteUrl)
+      setCopiedInvite(true)
+      toast.success(t("common.copied"))
+      setTimeout(() => setCopiedInvite(false), 2000)
+    } catch {
+      toast.error(t("common.copyError"))
+    }
+  }
+
+  const handleRenamePasskey = async (pk: PasskeyRecord) => {
+    const nextLabel = prompt(t("passkeys.renamePrompt"), pk.label)
+    if (!nextLabel || !nextLabel.trim() || nextLabel.trim() === pk.label) return
+    try {
+      await api.renamePasskey(pk.id, nextLabel.trim())
+      toast.success(t("passkeys.renamedToast"))
+      loadPasskeys()
+    } catch (err: any) {
+      toast.error(err?.message)
+    }
+  }
+
+  const handleDeletePasskey = async (pk: PasskeyRecord) => {
+    if (!confirm(t("passkeys.deleteConfirm", { name: pk.label }))) return
+    try {
+      await api.deletePasskey(pk.id)
+      toast.success(t("passkeys.deletedToast"))
+      loadPasskeys()
+    } catch (err: any) {
+      toast.error(err?.message)
     }
   }
 
@@ -371,6 +477,113 @@ export function PrivacyPage() {
               {testResult?.redacted ?? "…"}
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card id="passkeys">
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <Fingerprint className="h-4 w-4 text-primary" /> {t("passkeys.cardTitle")}
+          </CardTitle>
+          <CardDescription>{t("passkeys.cardDesc")}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-col sm:flex-row gap-2">
+            <Input
+              value={passkeyLabel}
+              onChange={(e) => setPasskeyLabel(e.target.value)}
+              placeholder={t("passkeys.labelPlaceholder")}
+              className="sm:max-w-xs"
+            />
+            <Button
+              type="button"
+              size="sm"
+              disabled={addingPasskey}
+              onClick={handleAddPasskey}
+            >
+              <Plus className="h-4 w-4" /> {t("passkeys.addThisDevice")}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={creatingInvite}
+              onClick={handleCreateInvite}
+            >
+              <Link2 className="h-4 w-4" /> {t("passkeys.createInvite")}
+            </Button>
+          </div>
+
+          {inviteUrl && (
+            <div className="rounded-lg border border-primary/30 bg-primary/5 p-3.5 space-y-2">
+              <div className="text-xs font-semibold text-foreground">
+                {t("passkeys.inviteCreatedTitle")}
+              </div>
+              <p className="text-xs text-muted-foreground">{t("passkeys.inviteCreatedDesc")}</p>
+              <div className="flex items-center gap-2">
+                <Input readOnly value={inviteUrl} className="font-mono text-xs" />
+                <Button type="button" variant="outline" size="sm" onClick={handleCopyInvite}>
+                  {copiedInvite ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                  {t("common.copy")}
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {passkeys.length === 0 ? (
+            <div className="rounded-lg border border-dashed p-4 text-xs text-muted-foreground">
+              {t("passkeys.empty")}
+            </div>
+          ) : (
+            <div className="divide-y rounded-lg border">
+              {passkeys.map((pk) => (
+                <div
+                  key={pk.id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-sm truncate">{pk.label}</span>
+                      {pk.is_current && (
+                        <Badge variant="success" className="text-[11px]">
+                          {t("passkeys.currentBadge")}
+                        </Badge>
+                      )}
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                      <span>{t("passkeys.createdLabel", { time: formatUnixDate(pk.created_at, language) })}</span>
+                      <span>
+                        {pk.last_used_at
+                          ? t("passkeys.lastUsed", { time: formatUnixDate(pk.last_used_at, language) })
+                          : t("passkeys.neverUsed")}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 px-2 text-xs"
+                      onClick={() => handleRenamePasskey(pk)}
+                    >
+                      <Pencil className="h-3.5 w-3.5" /> {t("passkeys.renameBtn")}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={passkeys.length <= 1}
+                      className="h-8 px-2 text-xs text-destructive hover:text-destructive"
+                      onClick={() => handleDeletePasskey(pk)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> {t("common.delete")}
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
 

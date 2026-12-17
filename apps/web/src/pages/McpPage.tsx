@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react"
 import { Check, Copy, KeyRound, Plus, Terminal, Trash2, Webhook } from "lucide-react"
 import { toast } from "sonner"
-import { api, DirectoryEntry, TokenRecord } from "@/lib/api"
-import { TranslationKey } from "@/lib/i18n"
+import { api, type DirectoryEntry, type TokenRecord } from "@/lib/api"
+import type { TranslationKey } from "@/lib/i18n"
 import { formatRelativeTime, formatUnixDate } from "@/lib/utils"
 import { useLanguage } from "@/components/LanguageProvider"
 import { Badge } from "@/components/ui/badge"
@@ -119,7 +119,8 @@ export function McpPage() {
   }
 
   const tokenPlaceholder = revealedToken || "<PASTE_YOUR_TOKEN_HERE>"
-  const originUrl = window.location.origin
+  const originUrl =
+    typeof window !== "undefined" ? window.location.origin : "http://127.0.0.1:8787"
 
   const stdioConfigJSON = JSON.stringify(
     {

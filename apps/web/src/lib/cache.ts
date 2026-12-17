@@ -1,4 +1,4 @@
-import { AdminMessage, AppSettings, DirectoryCounts, DirectoryEntry } from "@/lib/api"
+import type { AdminMessage, AppSettings, DirectoryCounts, DirectoryEntry } from "@/lib/api"
 
 const cache = new Map<string, unknown>()
 

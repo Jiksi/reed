@@ -13,26 +13,29 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version-file: apps/server/go.mod
       - name: Check read-only invariant
         run: make check-readonly
       - name: Vet
+        working-directory: apps/server
         run: go vet ./...
       - name: Test
+        working-directory: apps/server
         run: go test -race ./...
       - name: Build
+        working-directory: apps/server
         run: go build ./...
 
-  sites:
+  web:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Build landing page
-        working-directory: apps/landing
-        run: npm install && npm run build
-      - name: Build docs site
-        working-directory: apps/docs
-        run: npm install && npm run build
+          cache: "pnpm"
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+      - name: Typecheck & build web
+        working-directory: apps/web
+        run: pnpm install --frozen-lockfile && pnpm run typecheck && pnpm run build

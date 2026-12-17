@@ -1,21 +1,20 @@
 FROM node:22-alpine AS builder
 WORKDIR /src
 
-COPY apps/landing/package*.json ./apps/landing/
-RUN cd apps/landing && npm install
-COPY apps/landing ./apps/landing
-RUN cd apps/landing && npm run build
+RUN corepack enable
+COPY apps/web/package.json apps/web/pnpm-lock.yaml apps/web/pnpm-workspace.yaml ./apps/web/
+RUN cd apps/web && pnpm install --frozen-lockfile
+COPY apps/web ./apps/web
+RUN cd apps/web && pnpm run build
 
-COPY apps/docs/package*.json ./apps/docs/
-RUN cd apps/docs && npm install
-COPY apps/docs ./apps/docs
-RUN cd apps/docs && npm run build
+FROM node:22-alpine
+WORKDIR /app
+COPY --from=builder /src/apps/web/package.json ./package.json
+COPY --from=builder /src/apps/web/server.mjs ./server.mjs
+COPY --from=builder /src/apps/web/dist ./dist
+COPY --from=builder /src/apps/web/node_modules ./node_modules
 
-RUN mkdir -p /srv/site/docs \
- && cp -R apps/landing/dist/* /srv/site/ \
- && cp -R apps/docs/dist/* /srv/site/docs/
-
-FROM caddy:2-alpine
-COPY --from=builder /srv/site /srv/site
-RUN printf ':80 {\n\troot * /srv/site\n\tencode zstd gzip\n\tredir /docs /docs/ permanent\n\thandle /docs/* {\n\t\ttry_files {path} /docs/index.html\n\t\tfile_server\n\t}\n\thandle {\n\t\ttry_files {path} /index.html\n\t\tfile_server\n\t}\n}\n' > /etc/caddy/Caddyfile
-EXPOSE 80
+ENV HOST=0.0.0.0
+ENV PORT=3000
+EXPOSE 3000
+CMD ["node", "server.mjs"]

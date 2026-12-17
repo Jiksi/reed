@@ -61,7 +61,7 @@
 
 ## Web App Preview
 
-The embedded React + shadcn/ui dashboard is compiled directly into the `reed` binary via `go:embed` and served at `http://127.0.0.1:8787`:
+The unified React + TanStack Start web app (`apps/web`) serves the landing page (`/`), documentation (`/docs`), and Admin Dashboard (`/app/`) on `http://127.0.0.1:3000` (or `https://reed.jiksi.xyz/app/` behind a reverse proxy with Passkey login), proxying `/api/*`, `/mcp`, and `/health` to the Go backend (`127.0.0.1:8787`):
 
 <table>
   <tr>
@@ -98,7 +98,7 @@ The embedded React + shadcn/ui dashboard is compiled directly into the `reed` bi
 
 ## Key Features
 
-- **Strictly Read-Only by Construction:** Zero code paths to send messages, reply, react, delete messages, modify groups, or send read receipts. Enforced automatically by `make check-readonly` and [GitHub Actions CI](.github/workflows/ci.yml) across `./internal` and `./cmd`.
+- **Strictly Read-Only by Construction:** Zero code paths to send messages, reply, react, delete messages, modify groups, or send read receipts. Enforced automatically by `make check-readonly` and [GitHub Actions CI](.github/workflows/ci.yml) across `apps/server/internal` and `apps/server/cmd`.
 - **5-Layer Privacy & Security Model** ([Architecture Docs](https://reed.jiksi.xyz/docs/architecture)):
   1. **Default-Deny Ingestion Allowlist:** Only whitelisted groups and DMs store message content (`@s.whatsapp.net` ↔ `@lid` resolved transparently). Non-whitelisted chats only record metadata (`JID`, display name, timestamp) in `chat_directory` for the Web UI checklist.
   2. **SQLite View Enforcement (`readable_messages`):** Every AI REST and MCP query reads exclusively from the `readable_messages` SQLite view, enforcing `allowed_chats` and per-chat or global retention (`max_age_days`).
@@ -134,7 +134,7 @@ WhatsApp Servers (Read-Only Linked Device via whatsmeow)
   /mcp (Bearer)       `reed mcp`        127.0.0.1:8787
                                               ▲
                                               │
-                              Embedded Web App (React + shadcn/ui)
+                        Unified Web App (TanStack Start, :3000)
 ```
 
 ---
@@ -146,39 +146,47 @@ WhatsApp Servers (Read-Only Linked Device via whatsmeow)
 ### Prerequisites
 
 - **Go 1.26+** (`CGO_ENABLED=0` works out of the box — `modernc.org/sqlite` is pure Go).
-- **Node.js 20+** *(optional)* — prebuilt frontend assets in `apps/web/dist/` are already included in the repo, so `go build` works without Node unless you modify files under `apps/web/`.
+- **Node.js 22+ & pnpm** — required for running and building the unified `apps/web` frontend (`http://127.0.0.1:3000`).
 
 ### 1. Clone & Build
 
 **Linux / macOS:**
 ```bash
 git clone https://github.com/Jiksi/reed.git
-cd reed
-go build -o bin/reed ./cmd/reed
+cd reed/apps/server
+go build -o ../../bin/reed ./cmd/reed
 ```
 
 **Windows (PowerShell):**
 ```powershell
 git clone https://github.com/Jiksi/reed.git
-cd reed
-go build -o bin\reed.exe .\cmd\reed
+cd reed\apps\server
+go build -o ..\..\bin\reed.exe .\cmd\reed
 ```
 
-*(Optional) Rebuild the embedded Web App:*
+*Build & start the unified Web App (`apps/web`):*
 ```bash
-cd apps/web && npm install && npm run build && cd ../..
+cd apps/web && pnpm install && pnpm run build && pnpm start
 ```
 
 ### 2. Run & Initial Setup
 
-1. Start the server (bound strictly to `127.0.0.1:8787` by default):
+1. Start the Go backend (bound strictly to `127.0.0.1:8787` by default):
    ```bash
    ./bin/reed run        # or .\bin\reed.exe run on Windows
    ```
-2. Open **`http://127.0.0.1:8787`** in your browser.
-3. On **Dashboard**, scan the QR code in WhatsApp (**Linked Devices → Link a Device**).
-4. Go to **Whitelist & Sync**, select the groups/DMs you want AI to read, click **Refresh WA** if names are still syncing, and run **Sync All Recent** (or **Sync All**).
-5. Go to **MCP & Tokens**, create a scoped token, and paste the generated config into your AI client.
+2. Start the unified frontend (`http://127.0.0.1:3000`):
+   ```bash
+   cd apps/web && pnpm dev   # or pnpm start after pnpm build
+   ```
+3. Generate a one-time owner enrollment link and register your first Passkey:
+   ```bash
+   ./bin/reed owner invite
+   ```
+4. Open the printed `/app/invite/<token>` link in your browser (or visit **`http://127.0.0.1:3000/app/`** after registering).
+5. On **Dashboard**, scan the QR code in WhatsApp (**Linked Devices → Link a Device**).
+6. Go to **Whitelist & Sync**, select the groups/DMs you want AI to read, click **Refresh WA** if names are still syncing, and run **Sync All Recent** (or **Sync All**).
+7. Go to **MCP & Tokens**, create a scoped token, and paste the generated config into your AI client.
 
 ---
 
@@ -255,8 +263,10 @@ All AI REST endpoints accept **only `GET`** requests and require `Authorization:
 
 | CLI Command | Description |
 |---|---|
-| `reed run [-config config.yaml]` | Start WhatsApp reader, Web UI, REST API, and MCP HTTP server (`127.0.0.1:8787`) |
+| `reed run [-config config.yaml]` | Start WhatsApp reader, Admin REST API, and MCP HTTP server (`127.0.0.1:8787`) |
 | `reed mcp` | Start MCP stdio server (uses `REED_URL` and `REED_TOKEN` env vars) |
+| `reed owner invite [--url <public_url>]` | Create a one-time Passkey enrollment / recovery link (`/app/invite/<token>`) |
+| `reed owner passkeys / revoke / logout-all` | List/revoke registered owner passkeys or clear active dashboard sessions |
 | `reed tokens new --name <name> [--chats "*"] [--max-age 90]` | Create a new bearer token (prints raw token once) |
 | `reed tokens list` / `revoke --name <name>` | List or revoke configured tokens |
 | `reed groups` | List joined WhatsApp groups and their JIDs |
@@ -271,14 +281,13 @@ All AI REST endpoints accept **only `GET`** requests and require `Authorization:
 ```text
 reed/
 ├── apps/
-│   ├── web/              # Embedded React + shadcn/ui admin Web App (go:embed all:dist)
-│   ├── landing/          # Project landing page (https://reed.jiksi.xyz)
-│   └── docs/             # Documentation site (https://reed.jiksi.xyz/docs)
+│   ├── server/           # Go backend, CLI (cmd/reed), internal packages, migrations, go.mod
+│   │   ├── cmd/reed/     # Go CLI entrypoint
+│   │   ├── internal/     # API, MCP, privacy, store, importer, mediastore, and WA packages
+│   │   └── migrations/   # Embedded SQLite migrations
+│   └── web/              # Unified TanStack Start frontend (Landing /, Docs /docs/*, Admin /app/*)
 ├── assets/               # Brand SVG logo and Web App screenshots
-├── cmd/reed/             # Go CLI entrypoint
 ├── deploy/               # systemd unit, Windows backup script & homeserver site configs (Caddy/Nginx/Docker)
-├── internal/             # API, MCP, privacy, store, importer, mediastore, and WA packages
-├── migrations/           # Embedded SQLite migrations
 ├── config.yaml           # Initial one-time SQLite seed configuration
 ├── CODE_OF_CONDUCT.md    # Contributor Covenant v2.1
 ├── CONTRIBUTING.md       # Contribution guidelines & read-only invariant
@@ -295,12 +304,14 @@ reed/
 make check-readonly
 
 # Run vet, unit tests, and build
+cd apps/server
 go vet ./...
 go test -race ./...       # On Windows without gcc/CGO: go test -count=1 ./...
 go build ./...
 
-# Build landing page & docs combined site (dist-site/)
-make build-site
+# Build unified TanStack Start frontend (apps/web/dist/)
+cd ../..
+make build-web
 ```
 
 ---

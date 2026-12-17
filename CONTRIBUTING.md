@@ -16,7 +16,7 @@ Please read our [Code of Conduct](CODE_OF_CONDUCT.md) before participating in di
 
 `reed` is **strictly read-only by construction**.
 
-Pull requests that introduce any WhatsApp write, send, reply, react, delete, read-receipt, presence, or group-mutation functionality will not be accepted. Every PR is automatically checked in CI via `make check-readonly`, which fails if any forbidden `whatsmeow` mutation symbols (`SendMessage`, `SendChatPresence`, `SendPresence`, `MarkRead`, `SetStatusMessage`, `RevokeMessage`, `BuildReaction`, `UpdateGroup`, `SendFBMessage`) appear anywhere in `./internal` or `./cmd`.
+Pull requests that introduce any WhatsApp write, send, reply, react, delete, read-receipt, presence, or group-mutation functionality will not be accepted. Every PR is automatically checked in CI via `make check-readonly`, which fails if any forbidden `whatsmeow` mutation symbols (`SendMessage`, `SendChatPresence`, `SendPresence`, `MarkRead`, `SetStatusMessage`, `RevokeMessage`, `BuildReaction`, `UpdateGroup`, `SendFBMessage`) appear anywhere in `apps/server/internal` or `apps/server/cmd`.
 
 All AI REST endpoints must remain strictly `GET`-only and read exclusively from the `readable_messages` SQLite view through the redaction layer.
 
@@ -26,18 +26,16 @@ All AI REST endpoints must remain strictly `GET`-only and read exclusively from 
 
 | Path | Purpose |
 |---|---|
-| `cmd/reed/` | Go CLI entrypoint (`run`, `mcp`, `tokens`, `groups`, `purge`, `pause`, `resume`, `status`) |
-| `internal/api/` | Localhost-bound REST API, admin handlers, SSE events, Bearer auth, and SPA server |
-| `internal/mcp/` | Streamable HTTP (`/mcp`) and `stdio` MCP server exposing 7 read-only tools |
-| `internal/privacy/` | Default-deny allowlist filter, `@lid` ↔ PN resolution, and automatic redactor |
-| `internal/store/` | Pure-Go SQLite + FTS5 store, audit logs, token hashes, and retention logic |
-| `internal/wa/` | Read-only `whatsmeow` client, history sync manager, and event hub |
-| `internal/importer/` | WhatsApp `.txt` / `.zip` export archive parser (Android & iOS) |
-| `internal/mediastore/` | Local disk media store and optional Crate S3 connector |
-| `migrations/` | Embedded SQLite schema migrations |
-| `apps/web/` | Embedded React + TypeScript + shadcn/ui admin dashboard (`go:embed all:dist`) |
-| `apps/landing/` | Project landing page deployed to `https://reed.jiksi.xyz` |
-| `apps/docs/` | Documentation site deployed to `https://reed.jiksi.xyz/docs` |
+| `apps/server/cmd/reed/` | Go CLI entrypoint (`run`, `mcp`, `tokens`, `groups`, `purge`, `pause`, `resume`, `status`) |
+| `apps/server/internal/api/` | Localhost-bound REST API, admin handlers, SSE events, and Bearer auth |
+| `apps/server/internal/mcp/` | Streamable HTTP (`/mcp`) and `stdio` MCP server exposing 7 read-only tools |
+| `apps/server/internal/privacy/` | Default-deny allowlist filter, `@lid` ↔ PN resolution, and automatic redactor |
+| `apps/server/internal/store/` | Pure-Go SQLite + FTS5 store, audit logs, token hashes, and retention logic |
+| `apps/server/internal/wa/` | Read-only `whatsmeow` client, history sync manager, and event hub |
+| `apps/server/internal/importer/` | WhatsApp `.txt` / `.zip` export archive parser (Android & iOS) |
+| `apps/server/internal/mediastore/` | Local disk media store and optional Crate S3 connector |
+| `apps/server/migrations/` | Embedded SQLite schema migrations |
+| `apps/web/` | Unified TanStack Start frontend: Landing (`/`), Docs (`/docs/*`), Admin Dashboard (`/app/*`), and `/api`/`/mcp` proxy |
 | `assets/` | Brand logo and Web App screenshots |
 | `deploy/` | Systemd unit and Windows backup script |
 
@@ -46,7 +44,7 @@ All AI REST endpoints must remain strictly `GET`-only and read exclusively from 
 ## Development Prerequisites
 
 - **Go 1.26+** (`CGO_ENABLED=0` works out of the box thanks to `modernc.org/sqlite`)
-- **Node.js 20+** (required if modifying `apps/web`, `apps/landing`, or `apps/docs`)
+- **Node.js 22+ & pnpm** (required if modifying `apps/web`)
 - **Git**
 
 ---
@@ -64,33 +62,23 @@ cd reed
 
 ```bash
 # Run tests and build
+cd apps/server
 go vet ./...
 go test -race ./...      # On Windows without CGO/gcc: go test -count=1 ./...
-go build -o bin/reed ./cmd/reed
+go build -o ../../bin/reed ./cmd/reed
+cd ../..
 
 # Start the local server (http://127.0.0.1:8787)
 ./bin/reed run
 ```
 
-### 3. Embedded Web App (`apps/web`)
-
-Because `apps/web/dist/` is embedded into the Go binary via `go:embed`, remember to rebuild `apps/web` whenever you edit files under `apps/web/src/`:
+### 3. Unified Web App (`apps/web`)
 
 ```bash
 cd apps/web
-npm install
-npm run dev     # Vite dev server with /api and /mcp proxied to 127.0.0.1:8787
-npm run build   # Updates apps/web/dist/ for go build
-```
-
-### 4. Landing Page & Docs (`apps/landing`, `apps/docs`)
-
-```bash
-# Landing page (https://reed.jiksi.xyz)
-cd apps/landing && npm install && npm run dev
-
-# Documentation site (https://reed.jiksi.xyz/docs)
-cd apps/docs && npm install && npm run dev
+pnpm install
+pnpm dev        # TanStack Start dev server on http://127.0.0.1:3000 (proxies /api, /mcp, /health to 127.0.0.1:8787)
+pnpm build      # Production SSR/CSR build
 ```
 
 ---
@@ -104,14 +92,10 @@ Before submitting a pull request, run all checks from the repository root:
 make check-readonly
 
 # 2. Go static checks, tests, and build
-go vet ./...
-go test -race ./...
-go build ./...
+cd apps/server && go vet ./... && go test -race ./... && go build ./... && cd ../..
 
-# 3. Rebuild any modified frontend apps
-cd apps/web && npm run build && cd ../..
-cd apps/landing && npm run build && cd ../..
-cd apps/docs && npm run build && cd ../..
+# 3. Typecheck and build the unified frontend
+cd apps/web && pnpm run typecheck && pnpm run build && cd ../..
 ```
 
 ---

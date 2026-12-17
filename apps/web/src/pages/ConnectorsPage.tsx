@@ -13,10 +13,10 @@ import {
 import { toast } from "sonner"
 import {
   api,
-  AppSettings,
-  ConnectorTestResult,
-  ConnectorsResponse,
-  CrateConnectorConfig,
+  type AppSettings,
+  type ConnectorTestResult,
+  type ConnectorsResponse,
+  type CrateConnectorConfig,
 } from "@/lib/api"
 import { useLanguage } from "@/components/LanguageProvider"
 import { Badge } from "@/components/ui/badge"

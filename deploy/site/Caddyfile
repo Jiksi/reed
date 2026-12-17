@@ -1,21 +1,23 @@
 reed.jiksi.xyz {
-	root * /var/www/reed-site
 	encode zstd gzip
 
-	@immutableAssets {
-		path /assets/* /docs/assets/*
-	}
-	header @immutableAssets Cache-Control "public, max-age=31536000, immutable"
-
-	redir /docs /docs/ permanent
-
-	handle /docs/* {
-		try_files {path} /docs/index.html
-		file_server
+	# Admin API (/api/admin/*) — protected by Passkey (WebAuthn) session cookie + Origin guard
+	handle /api/admin/* {
+		reverse_proxy 127.0.0.1:8787 {
+			flush_interval -1
+		}
 	}
 
+	# Remote Streamable HTTP MCP (/mcp) — protected by Scoped SHA-256 Bearer Token + IP rate limit
+	handle /mcp {
+		reverse_proxy 127.0.0.1:8787
+	}
+	handle /mcp/* {
+		reverse_proxy 127.0.0.1:8787
+	}
+
+	# Unified TanStack Start Frontend (/, /docs/*, /app/*, /assets/*)
 	handle {
-		try_files {path} /index.html
-		file_server
+		reverse_proxy 127.0.0.1:3000
 	}
 }

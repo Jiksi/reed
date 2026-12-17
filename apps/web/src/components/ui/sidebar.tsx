@@ -75,16 +75,17 @@ const SidebarProvider = React.forwardRef<
     const isMobile = useIsMobile()
     const [openMobile, setOpenMobile] = React.useState(false)
 
-    const [_open, _setOpen] = React.useState(() => {
+    const [_open, _setOpen] = React.useState(defaultOpen)
+
+    React.useEffect(() => {
       try {
         const stored = localStorage.getItem(SIDEBAR_STORAGE_KEY)
-        if (stored === "true") return true
-        if (stored === "false") return false
+        if (stored === "true") _setOpen(true)
+        else if (stored === "false") _setOpen(false)
       } catch {
         // ignore storage access errors
       }
-      return defaultOpen
-    })
+    }, [])
 
     const open = openProp ?? _open
     const setOpen = React.useCallback(
@@ -101,7 +102,9 @@ const SidebarProvider = React.forwardRef<
         } catch {
           // ignore storage access errors
         }
-        document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`
+        if (typeof document !== "undefined") {
+          document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`
+        }
       },
       [setOpenProp, open]
     )

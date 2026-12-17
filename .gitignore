@@ -17,15 +17,7 @@ config.local.yaml
 *.log
 coverage.out
 node_modules/
-apps/landing/dist/
-apps/docs/dist/
-apps/app/dist/
-apps/site/dist/
-apps/web/dist/*
-!apps/web/dist/.gitkeep
-apps/server/internal/webui/dist/*
-!apps/server/internal/webui/dist/.gitkeep
-dist-site/
+apps/web/dist/
 
 # OS/Editor
 .DS_Store

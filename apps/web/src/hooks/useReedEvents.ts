@@ -10,11 +10,15 @@ export type ReedEventType =
   | "connectors_updated"
   | "paused_changed"
 
-export function useReedEvents(onEvent: (type: ReedEventType, payload: any) => void) {
+export function useReedEvents(
+  onEvent: (type: ReedEventType, payload: any) => void,
+  enabled = true
+) {
   const handlerRef = useRef(onEvent)
   handlerRef.current = onEvent
 
   useEffect(() => {
+    if (!enabled) return
     const es = new EventSource("/api/admin/events")
     const types: ReedEventType[] = [
       "wa_status",
@@ -46,5 +50,5 @@ export function useReedEvents(onEvent: (type: ReedEventType, payload: any) => vo
       }
       es.close()
     }
-  }, [])
+  }, [enabled])
 }

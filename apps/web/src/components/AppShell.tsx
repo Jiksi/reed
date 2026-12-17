@@ -1,12 +1,14 @@
 import React, { useState } from "react"
-import { Link, useLocation } from "react-router-dom"
+import { Link, useLocation } from "@tanstack/react-router"
 import {
   Activity,
+  BookOpen,
   Check,
   CheckSquare,
   Globe,
   KeyRound,
   LayoutDashboard,
+  LogOut,
   MessageSquareText,
   Moon,
   Pause,
@@ -17,8 +19,8 @@ import {
   Sun,
 } from "lucide-react"
 import { toast } from "sonner"
-import { api, SyncJob, WAStatus } from "@/lib/api"
-import { TranslationKey } from "@/lib/i18n"
+import { api, type SyncJob, type WAStatus } from "@/lib/api"
+import type { TranslationKey } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { useLanguage } from "@/components/LanguageProvider"
 import { ReedLogo } from "@/components/ReedLogo"
@@ -56,11 +58,20 @@ interface AppShellProps {
   paused: boolean
   activeJobs: SyncJob[]
   onPausedChange: (paused: boolean) => void
+  authRequired?: boolean
+  onSignedOut?: () => void
   children: React.ReactNode
 }
 
 interface NavItem {
-  to: string
+  to:
+    | "/app"
+    | "/app/ui/whitelist"
+    | "/app/ui/chats"
+    | "/app/ui/mcp"
+    | "/app/ui/connectors"
+    | "/app/ui/privacy"
+    | "/app/ui/audit"
   labelKey: TranslationKey
   icon: React.ComponentType<{ className?: string }>
   end?: boolean
@@ -68,26 +79,29 @@ interface NavItem {
 }
 
 const workspaceNavItems: NavItem[] = [
-  { to: "/", labelKey: "nav.dashboard", icon: LayoutDashboard, end: true },
+  { to: "/app", labelKey: "nav.dashboard", icon: LayoutDashboard, end: true },
   {
-    to: "/ui/whitelist",
+    to: "/app/ui/whitelist",
     labelKey: "nav.whitelist",
     icon: CheckSquare,
     showSyncBadge: true,
   },
-  { to: "/ui/chats", labelKey: "nav.chats", icon: MessageSquareText },
+  { to: "/app/ui/chats", labelKey: "nav.chats", icon: MessageSquareText },
 ]
 
 const securityNavItems: NavItem[] = [
-  { to: "/ui/mcp", labelKey: "nav.mcp", icon: KeyRound },
-  { to: "/ui/connectors", labelKey: "nav.connectors", icon: Plug },
-  { to: "/ui/privacy", labelKey: "nav.privacy", icon: ShieldCheck },
-  { to: "/ui/audit", labelKey: "nav.audit", icon: Activity },
+  { to: "/app/ui/mcp", labelKey: "nav.mcp", icon: KeyRound },
+  { to: "/app/ui/connectors", labelKey: "nav.connectors", icon: Plug },
+  { to: "/app/ui/privacy", labelKey: "nav.privacy", icon: ShieldCheck },
+  { to: "/app/ui/audit", labelKey: "nav.audit", icon: Activity },
 ]
 
 const allNavItems: NavItem[] = [...workspaceNavItems, ...securityNavItems]
 
-function getWAStatusMeta(waStatus: WAStatus, t: (key: TranslationKey, vars?: Record<string, string | number>) => string) {
+function getWAStatusMeta(
+  waStatus: WAStatus,
+  t: (key: TranslationKey, vars?: Record<string, string | number>) => string
+) {
   switch (waStatus.state) {
     case "connected":
       return {
@@ -134,7 +148,7 @@ function ReedSidebar({
   const { t } = useLanguage()
 
   const isRouteActive = (item: NavItem) =>
-    item.end ? pathname === item.to : pathname.startsWith(item.to)
+    item.end ? pathname === "/app" || pathname === "/app/" : pathname.startsWith(item.to)
 
   const statusMeta = getWAStatusMeta(waStatus, t)
   const statusDetail = waStatus.phone
@@ -176,7 +190,7 @@ function ReedSidebar({
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild tooltip="reed">
-              <Link to="/" onClick={() => setOpenMobile(false)}>
+              <Link to="/app" onClick={() => setOpenMobile(false)}>
                 <div className="flex size-8 shrink-0 items-center justify-center">
                   <ReedLogo className="size-8" />
                 </div>
@@ -208,13 +222,21 @@ function ReedSidebar({
       <SidebarFooter className="border-t border-sidebar-border">
         <SidebarMenu>
           <SidebarMenuItem>
+            <SidebarMenuButton size="sm" asChild tooltip="Documentation">
+              <Link to="/docs" onClick={() => setOpenMobile(false)}>
+                <BookOpen />
+                <span>Docs</span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
             <SidebarMenuButton
               size="lg"
               asChild
               tooltip={statusTooltip}
               className="h-auto py-2"
             >
-              <Link to="/" onClick={() => setOpenMobile(false)}>
+              <Link to="/app" onClick={() => setOpenMobile(false)}>
                 <div className="flex size-8 items-center justify-center shrink-0">
                   <span className={cn("size-2.5 rounded-full", statusMeta.dotClass)} />
                 </div>
@@ -242,6 +264,8 @@ export function AppShell({
   paused,
   activeJobs,
   onPausedChange,
+  authRequired = false,
+  onSignedOut,
   children,
 }: AppShellProps) {
   const { pathname } = useLocation()
@@ -263,10 +287,10 @@ export function AppShell({
   }
 
   const currentNav = allNavItems.find((item) =>
-    item.end ? pathname === item.to : pathname.startsWith(item.to)
+    item.end ? pathname === "/app" || pathname === "/app/" : pathname.startsWith(item.to)
   )
   const pageTitle = currentNav ? t(currentNav.labelKey) : "reed"
-  const isChatsRoute = pathname.startsWith("/ui/chats")
+  const isChatsRoute = pathname.startsWith("/app/ui/chats")
 
   return (
     <SidebarProvider>
@@ -284,7 +308,7 @@ export function AppShell({
 
           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             {activeJobs.length > 0 && (
-              <Link to="/ui/whitelist" className="shrink-0">
+              <Link to="/app/ui/whitelist" className="shrink-0">
                 <Badge
                   variant="secondary"
                   className="gap-1 text-[11px] sm:text-xs hover:bg-secondary/80"
@@ -367,6 +391,20 @@ export function AppShell({
                 <Moon className="h-4 w-4" />
               )}
             </Button>
+
+            {authRequired && onSignedOut && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
+                onClick={onSignedOut}
+                title={t("header.signOut")}
+                aria-label={t("header.signOut")}
+              >
+                <LogOut className="h-4 w-4" />
+                <span className="hidden md:inline">{t("header.signOut")}</span>
+              </Button>
+            )}
           </div>
         </header>
 

@@ -9,7 +9,6 @@ import React, {
   useRef,
   useState,
 } from "react"
-import { useSearchParams } from "react-router-dom"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import {
   ArrowLeft,
@@ -29,12 +28,12 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import {
-  AdminMessage,
-  AdminSearchResult,
+  type AdminMessage,
+  type AdminSearchResult,
   api,
-  ChatStats,
-  DirectoryEntry,
-  WAStatus,
+  type ChatStats,
+  type DirectoryEntry,
+  type WAStatus,
 } from "@/lib/api"
 import {
   getDirectoryWhitelistedCache,
@@ -65,6 +64,8 @@ const ChatStatsDialog = lazy(() =>
 interface ChatsPageProps {
   waStatus: WAStatus
   eventTick?: number
+  urlChat?: string
+  onUrlChatChange?: (chat?: string) => void
 }
 
 function getInitials(label: string) {
@@ -111,10 +112,13 @@ function mergeChronologicalMessages(existing: AdminMessage[], latestBatch: Admin
   return Array.from(byId.values()).sort((a, b) => a.ts - b.ts)
 }
 
-export function ChatsPage({ waStatus, eventTick = 0 }: ChatsPageProps) {
+export function ChatsPage({
+  waStatus,
+  eventTick = 0,
+  urlChat = "",
+  onUrlChatChange,
+}: ChatsPageProps) {
   const { language, t } = useLanguage()
-  const [searchParams, setSearchParams] = useSearchParams()
-  const urlChat = searchParams.get("chat") || ""
 
   const [isDesktop, setIsDesktop] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth >= 1024 : true
@@ -463,15 +467,15 @@ export function ChatsPage({ waStatus, eventTick = 0 }: ChatsPageProps) {
 
   const handleSelectChat = (labelOrJID: string) => {
     setSelectedChat(labelOrJID)
-    setSearchParams({ chat: labelOrJID })
+    onUrlChatChange?.(labelOrJID)
     setMobileShowChat(true)
     setMode("viewer")
   }
 
   const handleMobileBack = () => {
     setMobileShowChat(false)
-    if (searchParams.has("chat")) {
-      setSearchParams({})
+    if (urlChat) {
+      onUrlChatChange?.(undefined)
     }
   }
 

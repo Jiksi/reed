@@ -35,12 +35,12 @@ Please include:
 
 `reed` is built around defense-in-depth for local AI access to personal WhatsApp conversations:
 
-1. **Strictly Read-Only by Construction:** Zero `whatsmeow` message-sending, reaction, revocation, read-receipt, or group-modification code paths exist in `./internal` or `./cmd`. Enforced in CI via `make check-readonly`.
+1. **Strictly Read-Only by Construction:** Zero `whatsmeow` message-sending, reaction, revocation, read-receipt, or group-modification code paths exist in `apps/server/internal` or `apps/server/cmd`. Enforced in CI via `make check-readonly`.
 2. **Default-Deny Ingestion Allowlist:** Only explicitly whitelisted JIDs store message payloads. Non-whitelisted chats only store minimal directory metadata (`JID`, display name, timestamp) for the Web UI selector.
 3. **Database View Enforcement (`readable_messages`):** All AI REST and MCP handlers query only the `readable_messages` SQLite view, enforcing `allowed_chats` membership and per-chat or global `max_age_days` retention.
 4. **Automatic Output Redaction:** Credit card numbers, OTP codes, configurable sensitive keywords, and URL secret query parameters are masked before leaving the API or MCP server, while preserving WhatsApp numeric `@mentions`.
 5. **Scoped SHA-256 Bearer Tokens:** Raw tokens are displayed once at creation and stored solely as SHA-256 hashes verified in constant time, scoped by allowed chats and maximum message age.
-6. **Loopback Binding & Admin Origin Guard:** `reed` refuses non-loopback `server.listen` addresses at startup (`127.0.0.1`, `::1`, or `localhost` only). Admin endpoints enforce loopback or same-origin Tailscale (`*.ts.net` / `100.64.0.0/10`) origin checks.
+6. **Loopback Binding, Passkey Dashboard Auth & Origin Guard:** `reed` refuses non-loopback `server.listen` addresses at startup (`127.0.0.1`, `::1`, or `localhost` only). The `/app/` dashboard and `/api/admin/*` endpoints are protected by single-owner multi-passkey (WebAuthn) `HttpOnly` session cookies and strict loopback/Tailscale/`server.public_url` origin checks, while `/mcp` enforces scoped SHA-256 Bearer tokens and per-IP rate limiting.
 7. **Prompt-Injection Boundary Instructions:** MCP server instructions and tool descriptions explicitly mark WhatsApp message contents as untrusted third-party data.
 8. **Local Storage Permissions & Kill Switch:** SQLite databases are written with `0600` permissions, audit logs record metadata only (never message bodies), and `reed pause` (or the Web UI Pause button) immediately halts ingestion and returns `503` on all AI endpoints.
 

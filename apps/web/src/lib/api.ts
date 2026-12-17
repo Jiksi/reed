@@ -225,6 +225,22 @@ export interface ConnectorsResponse {
   crate: CrateConnectorConfig
 }
 
+export interface AuthStatus {
+  auth_required: boolean
+  authenticated: boolean
+  passkey_count: number
+  public_url?: string
+  invite_command?: string
+}
+
+export interface PasskeyRecord {
+  id: string
+  label: string
+  created_at: number
+  last_used_at?: number
+  is_current?: boolean
+}
+
 export interface ConnectorTestResult {
   ok: boolean
   latency_ms: number
@@ -237,6 +253,7 @@ export interface ConnectorTestResult {
 
 async function reqJSON<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
+    credentials: "same-origin",
     headers: {
       ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
       ...init?.headers,
@@ -251,12 +268,75 @@ async function reqJSON<T>(url: string, init?: RequestInit): Promise<T> {
     throw new Error(text || `HTTP ${res.status}`)
   }
   if (!res.ok) {
-    throw new Error(parsed?.error?.message || `HTTP ${res.status}`)
+    if (res.status === 401 && !url.startsWith("/api/admin/auth/") && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("reed:unauthorized"))
+    }
+    const err = new Error(parsed?.error?.message || `HTTP ${res.status}`) as Error & { code?: string; status?: number }
+    err.code = parsed?.error?.code
+    err.status = res.status
+    throw err
   }
   return parsed as T
 }
 
 export const api = {
+  authStatus: () => reqJSON<AuthStatus>("/api/admin/auth/status"),
+  authLoginBegin: () =>
+    reqJSON<{ challenge_id: string; options: any }>("/api/admin/auth/login/begin", {
+      method: "POST",
+    }),
+  authLoginFinish: (challenge_id: string, response: any) =>
+    reqJSON<{ ok: boolean; passkey_id: string }>("/api/admin/auth/login/finish", {
+      method: "POST",
+      body: JSON.stringify({ challenge_id, response }),
+    }),
+  authLogout: () => reqJSON<{ ok: boolean }>("/api/admin/auth/logout", { method: "POST" }),
+  authInviteCheck: (token: string) =>
+    reqJSON<{ valid: boolean; note?: string; expires_at: number }>(
+      `/api/admin/auth/invite/${encodeURIComponent(token)}`
+    ),
+  authInviteBegin: (token: string) =>
+    reqJSON<{ challenge_id: string; options: any }>(
+      `/api/admin/auth/invite/${encodeURIComponent(token)}/begin`,
+      { method: "POST" }
+    ),
+  authInviteFinish: (token: string, challenge_id: string, label: string, response: any) =>
+    reqJSON<{ ok: boolean; passkey: PasskeyRecord }>(
+      `/api/admin/auth/invite/${encodeURIComponent(token)}/finish`,
+      {
+        method: "POST",
+        body: JSON.stringify({ challenge_id, label, response }),
+      }
+    ),
+
+  listPasskeys: () => reqJSON<{ count: number; passkeys: PasskeyRecord[] }>("/api/admin/passkeys"),
+  registerPasskeyBegin: () =>
+    reqJSON<{ challenge_id: string; options: any }>("/api/admin/passkeys/register/begin", {
+      method: "POST",
+    }),
+  registerPasskeyFinish: (challenge_id: string, label: string, response: any) =>
+    reqJSON<{ ok: boolean; passkey: PasskeyRecord }>("/api/admin/passkeys/register/finish", {
+      method: "POST",
+      body: JSON.stringify({ challenge_id, label, response }),
+    }),
+  renamePasskey: (id: string, label: string) =>
+    reqJSON<{ ok: boolean }>(`/api/admin/passkeys/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ label }),
+    }),
+  deletePasskey: (id: string) =>
+    reqJSON<{ deleted: boolean }>(`/api/admin/passkeys/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  createPasskeyInvite: (note?: string) =>
+    reqJSON<{ token: string; invite_url: string; expires_at: number }>(
+      "/api/admin/passkeys/invite",
+      {
+        method: "POST",
+        body: JSON.stringify({ note: note || "" }),
+      }
+    ),
+
   overview: () => reqJSON<OverviewResponse>("/api/admin/overview"),
   waStatus: () => reqJSON<WAStatus>("/api/admin/wa/status"),
   waConnect: () => reqJSON<WAStatus>("/api/admin/wa/connect", { method: "POST" }),

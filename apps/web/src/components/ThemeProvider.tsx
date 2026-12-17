@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react"
 
-type Theme = "light" | "dark"
+export type Theme = "light" | "dark"
 
 interface ThemeContextValue {
   theme: Theme
@@ -12,33 +12,59 @@ const ThemeContext = createContext<ThemeContextValue>({
   toggleTheme: () => {},
 })
 
+function applyThemeClass(theme: Theme) {
+  if (typeof document === "undefined") return
+  const root = document.documentElement
+  root.classList.remove("light", "dark")
+  root.classList.add(theme)
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = useState<Theme>(() => {
-    const saved = localStorage.getItem("reed-theme")
-    return saved === "light" || saved === "dark" ? saved : "dark"
-  })
+  const [theme, setTheme] = useState<Theme>("dark")
+  const [hydrated, setHydrated] = useState(false)
 
   useEffect(() => {
-    const root = document.documentElement
-    root.classList.remove("light", "dark")
-    root.classList.add(theme)
-    localStorage.setItem("reed-theme", theme)
-  }, [theme])
+    try {
+      const saved =
+        localStorage.getItem("reed-theme") || localStorage.getItem("reed-site-theme")
+      const resolved: Theme = saved === "light" || saved === "dark" ? saved : "dark"
+      setTheme(resolved)
+      applyThemeClass(resolved)
+    } catch {
+      applyThemeClass("dark")
+    } finally {
+      setHydrated(true)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!hydrated) return
+    applyThemeClass(theme)
+    try {
+      localStorage.setItem("reed-theme", theme)
+      localStorage.setItem("reed-site-theme", theme)
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme, hydrated])
 
   const toggleTheme = useCallback(() => {
-    const next: Theme = theme === "dark" ? "light" : "dark"
-    const root = document.documentElement
-    root.classList.add("disable-theme-transitions")
-    root.classList.remove("light", "dark")
-    root.classList.add(next)
-    void window.getComputedStyle(root).opacity
-    setTheme(next)
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        root.classList.remove("disable-theme-transitions")
-      })
+    setTheme((prev) => {
+      const next: Theme = prev === "dark" ? "light" : "dark"
+      if (typeof document !== "undefined") {
+        const root = document.documentElement
+        root.classList.add("disable-theme-transitions")
+        applyThemeClass(next)
+        void window.getComputedStyle(root).opacity
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            root.classList.remove("disable-theme-transitions")
+          })
+        })
+      }
+      return next
     })
-  }, [theme])
+  }, [])
 
   return (
     <ThemeContext.Provider

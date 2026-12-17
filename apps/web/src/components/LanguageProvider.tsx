@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react"
-import { Language, translate, TranslationKey } from "@/lib/i18n"
+import { type Language, translate, type TranslationKey } from "@/lib/i18n"
 
 const LANG_STORAGE_KEY = "reed-lang"
 
@@ -20,23 +20,33 @@ const LanguageContext = createContext<LanguageContextValue>({
 })
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [language, setLanguageState] = useState<Language>(() => {
-    try {
-      const saved = localStorage.getItem(LANG_STORAGE_KEY)
-      return saved === "en" || saved === "id" ? saved : "id"
-    } catch {
-      return "id"
-    }
-  })
+  const [language, setLanguageState] = useState<Language>("id")
+  const [hydrated, setHydrated] = useState(false)
 
   useEffect(() => {
-    document.documentElement.lang = language
+    try {
+      const saved = localStorage.getItem(LANG_STORAGE_KEY)
+      if (saved === "en" || saved === "id") {
+        setLanguageState(saved)
+      }
+    } catch {
+      // ignore storage errors
+    } finally {
+      setHydrated(true)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!hydrated) return
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = language
+    }
     try {
       localStorage.setItem(LANG_STORAGE_KEY, language)
     } catch {
       // ignore storage errors
     }
-  }, [language])
+  }, [language, hydrated])
 
   const setLanguage = useCallback((lang: Language) => {
     setLanguageState(lang)

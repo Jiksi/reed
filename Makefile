@@ -1,26 +1,16 @@
-.PHONY: build build-web build-landing build-docs build-site test check-readonly
+.PHONY: build build-server build-web test check-readonly
+
+build-server:
+	cd apps/server && go build -o ../../bin/reed ./cmd/reed
 
 build-web:
-	cd apps/web && npm install && npm run build
+	cd apps/web && pnpm install && pnpm run build
 
-build-landing:
-	cd apps/landing && npm install && npm run build
-
-build-docs:
-	cd apps/docs && npm install && npm run build
-
-build-site: build-landing build-docs
-	rm -rf dist-site
-	mkdir -p dist-site/docs
-	cp -R apps/landing/dist/* dist-site/
-	cp -R apps/docs/dist/* dist-site/docs/
-
-build: build-web
-	go build -o bin/reed ./cmd/reed
+build: build-server build-web
 
 test:
-	go test ./...
+	cd apps/server && go test ./...
 
 check-readonly:
-	@! grep -rnE 'SendMessage|SendChatPresence|SendPresence|MarkRead|SetStatusMessage|RevokeMessage|BuildReaction|UpdateGroup|SendFBMessage' --include=*.go ./internal ./cmd \
+	@! grep -rnE 'SendMessage|SendChatPresence|SendPresence|MarkRead|SetStatusMessage|RevokeMessage|BuildReaction|UpdateGroup|SendFBMessage' --include=*.go ./apps/server/internal ./apps/server/cmd \
 	 && echo "OK: read-only" || (echo "FAIL: send/mutation function found" && exit 1)
