@@ -81,6 +81,16 @@ func TestAPIEndpoints(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /health = %d, want 200", rec.Code)
 	}
+	var healthBody struct {
+		Status  string `json:"status"`
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &healthBody); err != nil {
+		t.Fatalf("decode /health: %v", err)
+	}
+	if healthBody.Status != "ok" || healthBody.Version == "" {
+		t.Fatalf("unexpected /health payload: %+v", healthBody)
+	}
 
 	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
 		rec = httptest.NewRecorder()

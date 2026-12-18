@@ -1,0 +1,37 @@
+# Changelog
+
+What changed in each reed release, newest first. Download a release from [GitHub Releases](https://github.com/Jiksi/reed/releases): every release ships the source code as a zip and tarball. Back up `data/` before you upgrade, and read any **Breaking** notes first.
+
+## Unreleased
+
+Nothing yet.
+
+## 0.1.0 (2026-12-18)
+
+### Sync
+
+- Added: Link WhatsApp as a linked device by QR and index only the chats you whitelist, with gap-first on-demand history sync.
+- Added: Import WhatsApp `.txt` and `.zip` chat exports into whitelisted chats.
+
+### MCP & API
+
+- Added: Strictly read-only MCP server over Streamable HTTP (`/mcp`) and stdio (`reed mcp`), plus a GET-only REST API.
+- Added: Scoped SHA-256 bearer tokens limit each MCP or API client to the chats you choose.
+
+### Dashboard
+
+- Added: Admin dashboard at `/app` for status, whitelist and sync, chat explorer, MCP tokens, connectors, privacy and audit.
+- Added: Passkey sign-in for the dashboard, with recovery invites from `reed owner invite`.
+
+### Privacy & Security
+
+- Added: Automatic redaction of card numbers, OTPs and custom keywords, an audit log, and the `reed pause` kill switch.
+
+### Self-hosting
+
+- Added: `docker compose up -d --build` runs the server and dashboard from a release source zip.
+- Added: `GET /health` and `reed version` report the running version.
+
+### Site
+
+- Changed: The landing page and docs moved to their own project, `apps/site`, separate from the dashboard in `apps/app`.

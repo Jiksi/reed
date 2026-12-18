@@ -31,7 +31,7 @@ jobs:
         working-directory: apps/server
         run: go build ./...
 
-  web:
+  app:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,7 +40,23 @@ jobs:
         with:
           node-version: "22"
           cache: "pnpm"
-          cache-dependency-path: apps/web/pnpm-lock.yaml
-      - name: Typecheck & build web
-        working-directory: apps/web
+          cache-dependency-path: apps/app/pnpm-lock.yaml
+      - name: Typecheck & build app
+        working-directory: apps/app
         run: pnpm install --frozen-lockfile && pnpm run typecheck && pnpm run build
+
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "pnpm"
+          cache-dependency-path: apps/site/pnpm-lock.yaml
+      - name: Typecheck, test & build site
+        working-directory: apps/site
+        run: pnpm install --frozen-lockfile && pnpm run typecheck && pnpm test && pnpm run build
+      - name: Verify release metadata
+        run: node scripts/release.ts check

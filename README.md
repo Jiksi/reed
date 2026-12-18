@@ -1,12 +1,12 @@
 <div align="center">
   <a href="https://reed.jiksi.xyz">
-    <img src="apps/web/public/reed-logo.svg" alt="reed logo" width="88" height="88" />
+    <img src="apps/site/public/reed-logo.svg" alt="reed logo" width="88" height="88" />
   </a>
 
   <h1>reed</h1>
 
   <p>
-    <strong>A local, strictly read-only WhatsApp MCP server and GET-only REST API written in Go, bundled with an embedded React + shadcn/ui Web App in a single binary.</strong>
+    <strong>A local, strictly read-only WhatsApp MCP server and GET-only REST API written in Go, paired with a React + shadcn/ui Admin Dashboard.</strong>
   </p>
 
   <p>
@@ -39,6 +39,10 @@
     &nbsp;·&nbsp;
     <a href="https://reed.jiksi.xyz/docs/mcp">MCP Tools</a>
     &nbsp;·&nbsp;
+    <a href="https://reed.jiksi.xyz/docs/changelog">Changelog</a>
+    &nbsp;·&nbsp;
+    <a href="https://github.com/Jiksi/reed/releases">Releases</a>
+    &nbsp;·&nbsp;
     <a href="SECURITY.md">Security</a>
     &nbsp;·&nbsp;
     <a href="CONTRIBUTING.md">Contributing</a>
@@ -59,18 +63,18 @@
 
 ---
 
-## Web App Preview
+## Admin Dashboard Preview
 
-The unified React + TanStack Start web app (`apps/web`) serves the landing page (`/`), documentation (`/docs`), and Admin Dashboard (`/app/`) on `http://127.0.0.1:3000` (or `https://reed.jiksi.xyz/app/` behind a reverse proxy with Passkey login), proxying `/api/*`, `/mcp`, and `/health` to the Go backend (`127.0.0.1:8787`):
+The React + TanStack Start dashboard (`apps/app`) serves the Admin Dashboard (`/app/`) on `http://127.0.0.1:3000` (or `https://reed.jiksi.xyz/app/` behind a reverse proxy with Passkey login), proxying `/api/*`, `/mcp`, and `/health` to the Go backend (`127.0.0.1:8787`). The public landing page and documentation live separately in `apps/site`.
 
 <table>
   <tr>
     <td width="50%">
       <a href="https://reed.jiksi.xyz/docs/web-ui#dashboard">
         <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="apps/web/public/screenshots/dashboard-dark.png" />
-          <source media="(prefers-color-scheme: light)" srcset="apps/web/public/screenshots/dashboard-light.png" />
-          <img src="apps/web/public/screenshots/dashboard-dark.png" alt="reed Dashboard" />
+          <source media="(prefers-color-scheme: dark)" srcset="apps/site/public/screenshots/dashboard-dark.png" />
+          <source media="(prefers-color-scheme: light)" srcset="apps/site/public/screenshots/dashboard-light.png" />
+          <img src="apps/site/public/screenshots/dashboard-dark.png" alt="reed Dashboard" />
         </picture>
       </a>
       <p align="center"><sub><strong>Dashboard</strong> — Live WA status, indexed stats, audit activity, and backfill sync history</sub></p>
@@ -78,9 +82,9 @@ The unified React + TanStack Start web app (`apps/web`) serves the landing page 
     <td width="50%">
       <a href="https://reed.jiksi.xyz/docs/web-ui#chat-explorer">
         <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="apps/web/public/screenshots/chats-dark.png" />
-          <source media="(prefers-color-scheme: light)" srcset="apps/web/public/screenshots/chats-light.png" />
-          <img src="apps/web/public/screenshots/chats-dark.png" alt="reed Chat Explorer" />
+          <source media="(prefers-color-scheme: dark)" srcset="apps/site/public/screenshots/chats-dark.png" />
+          <source media="(prefers-color-scheme: light)" srcset="apps/site/public/screenshots/chats-light.png" />
+          <img src="apps/site/public/screenshots/chats-dark.png" alt="reed Chat Explorer" />
         </picture>
       </a>
       <p align="center"><sub><strong>Chat Explorer</strong> — AI Redacted vs Raw view, FTS5 search, pins, reactions, and Crate media</sub></p>
@@ -90,9 +94,9 @@ The unified React + TanStack Start web app (`apps/web`) serves the landing page 
     <td width="50%">
       <a href="https://reed.jiksi.xyz/docs/web-ui#whitelist-sync">
         <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="apps/web/public/screenshots/whitelist-dark.png" />
-          <source media="(prefers-color-scheme: light)" srcset="apps/web/public/screenshots/whitelist-light.png" />
-          <img src="apps/web/public/screenshots/whitelist-dark.png" alt="reed Whitelist & Sync" />
+          <source media="(prefers-color-scheme: dark)" srcset="apps/site/public/screenshots/whitelist-dark.png" />
+          <source media="(prefers-color-scheme: light)" srcset="apps/site/public/screenshots/whitelist-light.png" />
+          <img src="apps/site/public/screenshots/whitelist-dark.png" alt="reed Whitelist & Sync" />
         </picture>
       </a>
       <p align="center"><sub><strong>Whitelist &amp; Sync</strong> — Default-deny allowlist, per-chat retention, gap-first sync, and archive import</sub></p>
@@ -100,9 +104,9 @@ The unified React + TanStack Start web app (`apps/web`) serves the landing page 
     <td width="50%">
       <a href="https://reed.jiksi.xyz/docs/web-ui#mcp-tokens">
         <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="apps/web/public/screenshots/mcp-dark.png" />
-          <source media="(prefers-color-scheme: light)" srcset="apps/web/public/screenshots/mcp-light.png" />
-          <img src="apps/web/public/screenshots/mcp-dark.png" alt="reed MCP & Tokens" />
+          <source media="(prefers-color-scheme: dark)" srcset="apps/site/public/screenshots/mcp-dark.png" />
+          <source media="(prefers-color-scheme: light)" srcset="apps/site/public/screenshots/mcp-light.png" />
+          <img src="apps/site/public/screenshots/mcp-dark.png" alt="reed MCP & Tokens" />
         </picture>
       </a>
       <p align="center"><sub><strong>MCP &amp; Tokens</strong> — Scoped SHA-256 bearer tokens and copy-ready HTTP/stdio configs</sub></p>
@@ -150,7 +154,7 @@ WhatsApp Servers (Read-Only Linked Device via whatsmeow)
   /mcp (Bearer)       `reed mcp`        127.0.0.1:8787
                                               ▲
                                               │
-                        Unified Web App (TanStack Start, :3000)
+                        Admin Dashboard (`apps/app`, :3000)
 ```
 
 ---
@@ -159,12 +163,25 @@ WhatsApp Servers (Read-Only Linked Device via whatsmeow)
 
 > Full walkthrough: **[Getting Started Guide →](https://reed.jiksi.xyz/docs/getting-started)**
 
-### Prerequisites
+### Option 1: Download a Release (Recommended)
+
+Every versioned release on [GitHub Releases](https://github.com/Jiksi/reed/releases) ships a self-hosting source bundle (`reed-vX.Y.Z.zip`) containing only the Go server (`apps/server`), Admin Dashboard (`apps/app`), and `docker-compose.yml` (without the marketing site/docs):
+
+```bash
+# Download and extract a release, then build & start with Docker Compose
+unzip reed-v0.1.0.zip
+cd reed-v0.1.0
+docker compose up -d --build
+```
+
+### Option 2: Run from Source
+
+#### Prerequisites
 
 - **Go 1.26+** (`CGO_ENABLED=0` works out of the box — `modernc.org/sqlite` is pure Go).
-- **Node.js 22+ & pnpm** — required for running and building the unified `apps/web` frontend (`http://127.0.0.1:3000`).
+- **Node.js 22+ & pnpm** — required for running and building the `apps/app` dashboard (`http://127.0.0.1:3000/app`).
 
-### 1. Clone & Build
+#### 1. Clone & Build
 
 **Linux / macOS:**
 ```bash
@@ -180,29 +197,29 @@ cd reed\apps\server
 go build -o ..\..\bin\reed.exe .\cmd\reed
 ```
 
-*Build & start the unified Web App (`apps/web`):*
+*Build & start the Admin Dashboard (`apps/app`):*
 ```bash
-cd apps/web && pnpm install && pnpm run build && pnpm start
+cd apps/app && pnpm install && pnpm run build && pnpm start
 ```
 
-### Docker Compose (Alternative)
+#### Docker Compose (From Repo Checkout)
 
-`reed` includes a `docker-compose.yml` (`network_mode: host` so the Go backend remains strictly bound to `127.0.0.1:8787` while `reed-web` proxies `/api/*`, `/mcp`, and `/health` to it):
+`reed` includes a `docker-compose.yml` (`network_mode: host` so the Go backend remains strictly bound to `127.0.0.1:8787` while `reed-app` proxies `/api/*`, `/mcp`, and `/health` to it):
 
 ```bash
-# Optional: create .env from .env.example to override TZ or REED_WEB_PORT (e.g. REED_WEB_PORT=8081)
-docker-compose up -d --build
+# Optional: create .env from .env.example to override TZ or REED_APP_PORT (e.g. REED_APP_PORT=8081)
+docker compose up -d --build
 ```
 
-### 2. Run & Initial Setup
+#### 2. Run & Initial Setup
 
 1. Start the Go backend (bound strictly to `127.0.0.1:8787` by default):
    ```bash
    ./bin/reed run        # or .\bin\reed.exe run on Windows
    ```
-2. Start the unified frontend (`http://127.0.0.1:3000`):
+2. Start the Admin Dashboard (`http://127.0.0.1:3000/app`):
    ```bash
-   cd apps/web && pnpm dev   # or pnpm start after pnpm build
+   cd apps/app && pnpm dev   # or pnpm start after pnpm build
    ```
 3. Generate a one-time owner enrollment link and register your first Passkey:
    ```bash
@@ -298,6 +315,7 @@ All AI REST endpoints accept **only `GET`** requests and require `Authorization:
 | `reed purge --chat "<label or JID>"` | Permanently delete all stored messages for a chat |
 | `reed pause` / `reed resume` | Emergency kill switch (pauses ingestion & AI API with `503`) |
 | `reed status` | Print pause status and chat/message/token/audit counts |
+| `reed version` | Print the `reed` build version (`-v` / `--version`) |
 
 ---
 
@@ -308,10 +326,14 @@ reed/
 ├── apps/
 │   ├── server/           # Go backend, CLI (cmd/reed), internal packages, migrations, Dockerfile
 │   │   ├── cmd/reed/     # Go CLI entrypoint
-│   │   ├── internal/     # API, MCP, privacy, store, importer, mediastore, and WA packages
+│   │   ├── internal/     # API, MCP, privacy, store, importer, mediastore, version, and WA packages
 │   │   ├── migrations/   # Embedded SQLite migrations
-│   │   └── Dockerfile    # Multi-stage Go -> Alpine image
-│   └── web/              # Unified TanStack Start frontend + Dockerfile
+│   │   └── Dockerfile    # Multi-stage Go -> Alpine image (stamps version from package.json)
+│   ├── app/              # Self-hosted Admin Dashboard (TanStack Start, /app/*) + Dockerfile
+│   └── site/             # Landing page (/), Documentation (/docs/*), and Changelog + Dockerfile
+├── scripts/
+│   └── release.ts        # Release & changelog helper (suggest, open, tag-merged, check, notes)
+├── package.json          # Single source of truth for the release version
 ├── docker-compose.yml    # Host-networked Compose stack (v1 & v2 compatible)
 ├── config.yaml           # Initial one-time SQLite seed configuration
 ├── CODE_OF_CONDUCT.md    # Contributor Covenant v2.1
@@ -334,9 +356,17 @@ go vet ./...
 go test -race ./...       # On Windows without gcc/CGO: go test -count=1 ./...
 go build ./...
 
-# Build unified TanStack Start frontend (apps/web/dist/)
-cd ../web
+# Build Admin Dashboard (apps/app/dist/)
+cd ../app
 pnpm install && pnpm run typecheck && pnpm run build
+
+# Build & test Landing + Docs site (apps/site/dist/)
+cd ../site
+pnpm install && pnpm run typecheck && pnpm test && pnpm run build
+
+# Verify changelog and root package.json agree
+cd ../..
+node scripts/release.ts check
 ```
 
 ---

@@ -15,6 +15,7 @@ import (
 
 	"github.com/Jiksi/reed/apps/server/internal/mediastore"
 	"github.com/Jiksi/reed/apps/server/internal/store"
+	"github.com/Jiksi/reed/apps/server/internal/version"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -113,6 +114,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":       "ok",
+		"version":      version.Version,
 		"wa_connected": connected,
 	})
 }

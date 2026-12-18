@@ -35,14 +35,16 @@ All AI REST endpoints must remain strictly `GET`-only and read exclusively from 
 | `apps/server/internal/importer/` | WhatsApp `.txt` / `.zip` export archive parser (Android & iOS) |
 | `apps/server/internal/mediastore/` | Local disk media store and optional Crate S3 connector |
 | `apps/server/migrations/` | Embedded SQLite schema migrations |
-| `apps/web/` | Unified TanStack Start frontend: Landing (`/`), Docs (`/docs/*`), Admin Dashboard (`/app/*`), and `/api`/`/mcp` proxy |
+| `apps/app/` | Self-hosted Admin Dashboard (`/app/*`) and `/api`, `/mcp`, `/health` proxy |
+| `apps/site/` | Public landing page (`/`), documentation (`/docs/*`), and changelog (`changelog.md`) |
+| `scripts/release.ts` | Release and changelog helper (`check`, `suggest`, `open`, `tag-merged`) |
 
 ---
 
 ## Development Prerequisites
 
 - **Go 1.26+** (`CGO_ENABLED=0` works out of the box thanks to `modernc.org/sqlite`)
-- **Node.js 22+ & pnpm** (required if modifying `apps/web`)
+- **Node.js 22+ & pnpm** (Node 24+ recommended if modifying `apps/app`, `apps/site`, or `scripts/release.ts`)
 - **Git**
 
 ---
@@ -70,13 +72,18 @@ cd ../..
 ./bin/reed run
 ```
 
-### 3. Unified Web App (`apps/web`)
+### 3. Admin Dashboard (`apps/app`) & Website (`apps/site`)
 
 ```bash
-cd apps/web
+# Admin Dashboard on http://127.0.0.1:3000/app (proxies /api, /mcp, /health to 127.0.0.1:8787)
+cd apps/app
 pnpm install
-pnpm dev        # TanStack Start dev server on http://127.0.0.1:3000 (proxies /api, /mcp, /health to 127.0.0.1:8787)
-pnpm build      # Production SSR/CSR build
+pnpm dev
+
+# Landing page & documentation on http://127.0.0.1:3001
+cd ../site
+pnpm install
+pnpm dev
 ```
 
 ---
@@ -92,8 +99,14 @@ Before submitting a pull request, run all checks from the repository root:
 # 2. Go static checks, tests, and build
 cd apps/server && go vet ./... && go test -race ./... && go build ./... && cd ../..
 
-# 3. Typecheck and build the unified frontend
-cd apps/web && pnpm run typecheck && pnpm run build && cd ../..
+# 3. Typecheck and build the Admin Dashboard
+cd apps/app && pnpm run typecheck && pnpm run build && cd ../..
+
+# 4. Typecheck, test, and build the Docs & Landing site
+cd apps/site && pnpm run typecheck && pnpm test && pnpm run build && cd ../..
+
+# 5. Verify changelog & package.json version consistency
+node scripts/release.ts check
 ```
 
 ---
@@ -103,6 +116,7 @@ cd apps/web && pnpm run typecheck && pnpm run build && cd ../..
 - Use clear, focused commits following [Conventional Commits](https://www.conventionalcommits.org/) (e.g., `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`).
 - Keep PRs scoped to a single concern and include unit tests for any new backend, privacy, or store behavior.
 - Never commit personal WhatsApp databases (`data/`), raw bearer tokens, `.env`, or `config.local.yaml`.
+- If your PR changes user-visible or self-hoster behavior, add a short bullet under `## Unreleased` in `apps/site/src/content/changelog.md` (see `.agents/skills/reed-changelog/SKILL.md`). Never bump the root `package.json` version in a feature or fix PR.
 - Do not include real personal chat screenshots or phone numbers in documentation or test fixtures; use synthetic data only.
 
 ---

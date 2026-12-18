@@ -17,7 +17,9 @@ config.local.yaml
 *.log
 coverage.out
 node_modules/
-apps/web/dist/
+.tanstack/
+apps/app/dist/
+apps/site/dist/
 
 # OS/Editor
 .DS_Store

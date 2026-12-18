@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Jiksi/reed/apps/server/internal/version"
 	mcplib "github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 )
@@ -130,7 +131,7 @@ func (c *Client) getBytes(ctx context.Context, path string, query url.Values, ma
 func NewServer(client *Client) *server.MCPServer {
 	s := server.NewMCPServer(
 		"reed",
-		"2.0.0",
+		version.Version,
 		server.WithInstructions(serverInstructions),
 		server.WithToolCapabilities(false),
 	)

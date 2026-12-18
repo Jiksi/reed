@@ -25,6 +25,7 @@ import (
 	"github.com/Jiksi/reed/apps/server/internal/mediastore"
 	"github.com/Jiksi/reed/apps/server/internal/privacy"
 	"github.com/Jiksi/reed/apps/server/internal/store"
+	"github.com/Jiksi/reed/apps/server/internal/version"
 	"github.com/Jiksi/reed/apps/server/internal/wa"
 	"go.mau.fi/whatsmeow/types/events"
 )
@@ -62,6 +63,9 @@ func main() {
 		err = statusCmd(os.Args[2:])
 	case "groups":
 		err = groupsCmd(os.Args[2:], logger)
+	case "version", "-v", "--version":
+		fmt.Printf("reed %s\n", version.Version)
+		return
 	case "help", "-h", "--help":
 		printUsage()
 		return
@@ -664,7 +668,7 @@ func printUsage() {
 	fmt.Fprintln(os.Stderr, "Usage: reed <command> [flags]")
 	fmt.Fprintln(os.Stderr, "")
 	fmt.Fprintln(os.Stderr, "Commands:")
-	fmt.Fprintln(os.Stderr, "  run      Start WhatsApp reader, Web UI, MCP HTTP & REST API service")
+	fmt.Fprintln(os.Stderr, "  run      Start WhatsApp reader, MCP HTTP & REST API service")
 	fmt.Fprintln(os.Stderr, "  mcp      Start stdio MCP server wrapping local REST API")
 	fmt.Fprintln(os.Stderr, "  owner    Manage owner passkeys & recovery invites (invite, passkeys, revoke, logout-all)")
 	fmt.Fprintln(os.Stderr, "  groups   List joined WhatsApp groups and their JIDs")
@@ -673,5 +677,6 @@ func printUsage() {
 	fmt.Fprintln(os.Stderr, "  pause    Emergency kill switch: stop ingestion and API (503)")
 	fmt.Fprintln(os.Stderr, "  resume   Resume ingestion and API")
 	fmt.Fprintln(os.Stderr, "  status   Show database and pause status")
+	fmt.Fprintln(os.Stderr, "  version  Show the reed version")
 	fmt.Fprintln(os.Stderr, "  help     Show this help message")
 }

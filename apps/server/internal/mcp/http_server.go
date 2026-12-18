@@ -19,6 +19,7 @@ import (
 	"github.com/Jiksi/reed/apps/server/internal/mediastore"
 	"github.com/Jiksi/reed/apps/server/internal/privacy"
 	"github.com/Jiksi/reed/apps/server/internal/store"
+	"github.com/Jiksi/reed/apps/server/internal/version"
 	mcplib "github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 )
@@ -63,7 +64,7 @@ func NewEmbeddedMCPServer(st *store.Store, redactor *privacy.Redactor, auditEnab
 
 	s := server.NewMCPServer(
 		"reed",
-		"2.0.0",
+		version.Version,
 		server.WithInstructions(serverInstructions),
 		server.WithToolCapabilities(false),
 	)

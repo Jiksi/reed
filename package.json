@@ -1,0 +1,13 @@
+{
+  "name": "reed",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local, strictly read-only WhatsApp MCP server and REST API. The version here is the single source of truth for releases.",
+  "type": "module",
+  "scripts": {
+    "release": "node scripts/release.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

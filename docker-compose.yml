@@ -1,14 +1,14 @@
 version: "3.8"
 
 # Uses network_mode: host because reed strictly enforces loopback-only listen
-# (127.0.0.1:8787) and reed-web proxies /api/*, /mcp, and /health to it.
-# Override TZ or REED_WEB_PORT in a local .env file (e.g., REED_WEB_PORT=8081,
+# (127.0.0.1:8787) and reed-app proxies /api/*, /mcp, and /health to it.
+# Override TZ or REED_APP_PORT in a local .env file (e.g., REED_APP_PORT=8081,
 # TZ=Asia/Makassar when port 3000 is already used by another service).
 services:
   reed:
     build:
-      context: ./apps/server
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: apps/server/Dockerfile
     image: reed:latest
     container_name: reed
     restart: unless-stopped
@@ -24,12 +24,12 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  reed-web:
+  reed-app:
     build:
-      context: ./apps/web
+      context: ./apps/app
       dockerfile: Dockerfile
-    image: reed-web:latest
-    container_name: reed-web
+    image: reed-app:latest
+    container_name: reed-app
     restart: unless-stopped
     network_mode: host
     depends_on:
@@ -38,7 +38,7 @@ services:
       - TZ=${TZ:-UTC}
       - NODE_ENV=production
       - HOST=127.0.0.1
-      - PORT=${REED_WEB_PORT:-3000}
+      - PORT=${REED_APP_PORT:-${REED_WEB_PORT:-3000}}
       - REED_API_URL=http://127.0.0.1:8787
     logging:
       driver: json-file
