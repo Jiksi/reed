@@ -33,6 +33,9 @@ export const NON_RELEASING_CATEGORIES: readonly string[] = ["Site"]
 export const ENTRY_TYPES: readonly EntryType[] = ["Added", "Changed", "Fixed"]
 export const MAX_ENTRY_WORDS = 30
 export const EMPTY_UNRELEASED = "Nothing yet."
+// Releases up to 0.1.0 predated PR-link enforcement. Every newer release
+// requires a trailing PR link on each entry.
+export const PR_LINK_REQUIRED_AFTER = "0.1.0"
 
 export interface Entry {
   category: string
@@ -202,6 +205,12 @@ export function checkChangelog(md: string, packageVersion: string): string[] {
       if (idx >= 0) lastCategory = Math.max(lastCategory, idx)
       if (wordCount(entry.text) > MAX_ENTRY_WORDS)
         problems.push(`${label}: entry over ${MAX_ENTRY_WORDS} words: "${entry.text.split("\n")[0]}"`)
+      if (section.version !== null && compareVersions(section.version, PR_LINK_REQUIRED_AFTER) > 0) {
+        const firstLine = entry.text.split("\n")[0]
+        if (!PR_LINK_RE.test(firstLine)) {
+          problems.push(`${label}: released entry is missing a PR link: "${firstLine}"`)
+        }
+      }
     }
     if (section.version !== null) {
       if (!section.entries.length) problems.push(`${label}: release has no entries`)

@@ -1,0 +1,51 @@
+# Dependency updates grouped so each ecosystem opens focused PRs.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /apps/server
+    schedule:
+      interval: weekly
+    groups:
+      go-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /apps/app
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      app-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /apps/site
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      site-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /apps/server
+    schedule:
+      interval: monthly
+
+  - package-ecosystem: docker
+    directory: /apps/app
+    schedule:
+      interval: monthly
+
+  - package-ecosystem: docker
+    directory: /apps/site
+    schedule:
+      interval: monthly

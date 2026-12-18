@@ -17,22 +17,22 @@ type MessageReaction struct {
 }
 
 type MessageRecord struct {
-	ID             string
-	ChatJID        string
-	SenderJID      string
-	SenderName     string
-	Timestamp      int64
-	Text           string
-	MsgType        string
-	ReplyToID      string
-	IsFromMe       bool
-	IsGroup        bool
-	ChatName       string
-	MediaFilename  string
-	MediaMimetype  string
-	MediaSize      int64
-	MediaLocalPath string
-	URLs           string
+	ID              string
+	ChatJID         string
+	SenderJID       string
+	SenderName      string
+	Timestamp       int64
+	Text            string
+	MsgType         string
+	ReplyToID       string
+	IsFromMe        bool
+	IsGroup         bool
+	ChatName        string
+	MediaFilename   string
+	MediaMimetype   string
+	MediaSize       int64
+	MediaLocalPath  string
+	URLs            string
 	EditedAt        int64
 	IsPinned        bool
 	Reactions       string

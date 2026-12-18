@@ -6,6 +6,13 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -22,6 +29,15 @@ jobs:
             exit 1
           fi
           echo "OK: read-only"
+      - name: Format check (gofmt)
+        working-directory: apps/server
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "FAIL: unformatted Go files:"
+            echo "$unformatted"
+            exit 1
+          fi
       - name: Vet
         working-directory: apps/server
         run: go vet ./...
@@ -61,3 +77,22 @@ jobs:
         run: pnpm install --frozen-lockfile && pnpm run typecheck && pnpm test && pnpm run build
       - name: Verify release metadata
         run: node scripts/release.ts check
+
+  security:
+    name: Read-only & secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Check read-only invariant (cross-platform script)
+        run: node scripts/check-readonly.ts
+      - name: Scan git history for secrets (gitleaks)
+        run: |
+          GITLEAKS_VERSION="8.24.2"
+          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          /tmp/gitleaks detect --source . --redact --verbose

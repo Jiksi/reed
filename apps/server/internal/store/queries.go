@@ -28,20 +28,20 @@ type ChatSummary struct {
 }
 
 type MessageView struct {
-	ID             string            `json:"id"`
-	Chat           string            `json:"chat"`
-	ChatJID        string            `json:"chat_jid,omitempty"`
-	Sender         string            `json:"sender"`
-	FromMe         bool              `json:"from_me"`
-	Timestamp      int64             `json:"timestamp"`
-	Type           string            `json:"type"`
-	Text           string            `json:"text"`
-	ReplyToID      string            `json:"reply_to_id,omitempty"`
-	MediaFilename  string            `json:"media_filename,omitempty"`
-	MediaMimetype  string            `json:"media_mimetype,omitempty"`
-	MediaSize      int64             `json:"media_size,omitempty"`
-	MediaLocalPath string            `json:"media_local_path,omitempty"`
-	URLs           []string          `json:"urls,omitempty"`
+	ID              string            `json:"id"`
+	Chat            string            `json:"chat"`
+	ChatJID         string            `json:"chat_jid,omitempty"`
+	Sender          string            `json:"sender"`
+	FromMe          bool              `json:"from_me"`
+	Timestamp       int64             `json:"timestamp"`
+	Type            string            `json:"type"`
+	Text            string            `json:"text"`
+	ReplyToID       string            `json:"reply_to_id,omitempty"`
+	MediaFilename   string            `json:"media_filename,omitempty"`
+	MediaMimetype   string            `json:"media_mimetype,omitempty"`
+	MediaSize       int64             `json:"media_size,omitempty"`
+	MediaLocalPath  string            `json:"media_local_path,omitempty"`
+	URLs            []string          `json:"urls,omitempty"`
 	EditedAt        int64             `json:"edited_at,omitempty"`
 	IsEdited        bool              `json:"edited,omitempty"`
 	IsPinned        bool              `json:"pinned,omitempty"`

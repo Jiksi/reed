@@ -58,12 +58,13 @@ test("bumpVersion", () => {
 })
 
 test("cutRelease moves Unreleased under the new version", () => {
-  const next = cutRelease(sample("### Dashboard\n\n- Fixed: Dark mode flicker."), "0.1.1", "2026-12-20")
+  const entry = "- Fixed: Dark mode flicker. ([#12](https://github.com/Jiksi/reed/pull/12))"
+  const next = cutRelease(sample(`### Dashboard\n\n${entry}`), "0.1.1", "2026-12-20")
   assert.deepEqual(checkChangelog(next, "0.1.1"), [])
   const log = parseChangelog(next)
   assert.equal(log.unreleased?.entries.length, 0)
   assert.equal(log.releases[0].version, "0.1.1")
-  assert.equal(releaseNotes(next, "0.1.1"), "### Dashboard\n\n- Fixed: Dark mode flicker.")
+  assert.equal(releaseNotes(next, "0.1.1"), `### Dashboard\n\n${entry}`)
 })
 
 test("cutRelease refuses an empty Unreleased", () => {
@@ -78,4 +79,16 @@ test("check catches format problems", () => {
   assert.ok(bad(`### Sync\n\n- Added: ${"word ".repeat(31)}`).some((p) => p.includes("words")))
   assert.ok(checkChangelog(sample("Nothing yet."), "0.2.0").some((p) => p.includes("package.json")))
   assert.ok(checkChangelog(sample("Nothing yet.").replace("## 0.1.0 (2026-12-18)", "## v0.1.0"), "0.1.0").length > 0)
+})
+
+test("check enforces PR links on releases after 0.1.0", () => {
+  const missingLink = cutRelease(sample("### Sync\n\n- Fixed: Sync cursor gap."), "0.1.1", "2026-12-20")
+  assert.ok(checkChangelog(missingLink, "0.1.1").some((p) => p.includes("PR link")))
+
+  const withLink = cutRelease(
+    sample("### Sync\n\n- Fixed: Sync cursor gap. ([#42](https://github.com/Jiksi/reed/pull/42))"),
+    "0.1.1",
+    "2026-12-20",
+  )
+  assert.deepEqual(checkChangelog(withLink, "0.1.1"), [])
 })

@@ -26,7 +26,7 @@ No: internal refactors with no visible effect, tests, internal agent skills, typ
    - `### Site`: landing page and docs in `apps/site`. (Site-only changes do not trigger a version bump on their own.)
 3. Start every non-Breaking bullet with `Added: `, `Changed: `, or `Fixed: `. Inside a category, keep `Added`, then `Changed`, then `Fixed`. `node scripts/release.ts suggest` derives the semver bump from these prefixes, so mark them accurately.
 4. Keep each bullet to one concise sentence (or at most two short sentences), **never over 30 words** (`apps/site/src/lib/changelog.test.ts` fails past 30 words). Describe what the user or self-hoster notices, not internal implementation details.
-5. When a PR exists, end the bullet with its PR link: `([#12](https://github.com/Jiksi/reed/pull/12))`.
+5. Link the PR: for every release after `0.1.0`, every released entry **must** end with its PR link (`([#12](https://github.com/Jiksi/reed/pull/12))`) — `node scripts/release.ts check` and `apps/site/src/lib/changelog.test.ts` fail without it. Add the link right after opening the PR (see `reed-pr`).
 6. Verify it parses and agrees with `package.json`:
    ```bash
    node scripts/release.ts check

@@ -1,0 +1,57 @@
+name: Bug report
+description: Something in reed does not work the way the docs say it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Found a security vulnerability? Do not open a public issue. Report it privately via SECURITY.md or GitHub Security Advisories.
+        Strip bearer tokens, phone numbers, JIDs, and personal WhatsApp message content before submitting.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal commands, API requests, or UI steps that trigger the issue.
+      placeholder: |
+        1. Start reed with docker compose up -d
+        2. Query GET /search?q=example
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `reed version` or `version` from `GET /health`.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Sync & WhatsApp (linking, history sync, import)
+        - MCP & REST API
+        - Admin Dashboard (apps/app)
+        - Privacy, Redaction & Auth (passkeys, tokens, audit)
+        - Self-hosting (Docker, CLI, backups)
+        - Docs & Site (apps/site)
+        - Other
+  - type: input
+    id: environment
+    attributes:
+      label: OS / Runtime
+      description: Host OS, Docker version, Go/Node version (if building from source).
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted logs
+      description: Relevant redacted lines from `reed` or `docker compose logs`.
+      render: text

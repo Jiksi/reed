@@ -90,7 +90,13 @@ pnpm dev
 
 ## Pre-PR Verification Checklist
 
-Before submitting a pull request, run all checks from the repository root:
+Run the full cross-platform gate from the repository root (requires Go, Node 22+, and pnpm):
+
+```bash
+pnpm run check
+```
+
+Or run individual steps from the repository root:
 
 ```bash
 # 1. Verify strictly read-only invariant
@@ -113,10 +119,11 @@ node scripts/release.ts check
 
 ## Commit & Pull Request Guidelines
 
+- Follow [AGENTS.md](AGENTS.md) and the style guides in [docs/style/git.md](docs/style/git.md), [docs/style/code.md](docs/style/code.md), and [docs/style/writing.md](docs/style/writing.md).
 - Use clear, focused commits following [Conventional Commits](https://www.conventionalcommits.org/) (e.g., `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`).
-- Keep PRs scoped to a single concern and include unit tests for any new backend, privacy, or store behavior.
+- Open changes as a **draft PR** against `main` using `.github/pull_request_template.md`, and include unit tests for any new backend, privacy, or store behavior.
 - Never commit personal WhatsApp databases (`data/`), raw bearer tokens, `.env`, or `config.local.yaml`.
-- If your PR changes user-visible or self-hoster behavior, add a short bullet under `## Unreleased` in `apps/site/src/content/changelog.md` (see `.agents/skills/reed-changelog/SKILL.md`). Never bump the root `package.json` version in a feature or fix PR.
+- If your PR changes user-visible or self-hoster behavior, add a short bullet under `## Unreleased` in `apps/site/src/content/changelog.md` and link the PR right after opening it (see `.agents/skills/reed-changelog/SKILL.md` and `.agents/skills/reed-pr/SKILL.md`). Never bump the root `package.json` version in a feature or fix PR.
 - Do not include real personal chat screenshots or phone numbers in documentation or test fixtures; use synthetic data only.
 
 ---
