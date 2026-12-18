@@ -11,7 +11,7 @@ Engineering conventions across `apps/server`, `apps/app`, `apps/site`, and `scri
   - AI REST routes remain `GET`-only inside `aiGroup` (`apps/server/internal/api/server.go`).
   - Query messages exclusively through `readable_messages` or allowlist-scoped store queries (`store.Scope`).
   - Pass returned text through `privacy.Redactor` and enforce loopback-only server addresses via `ValidateListenAddr`.
-- **Migrations:** Never modify shipped migrations (`001_init.sql`, `002_v2.sql`, `003_auth.sql`). Add new numbered migrations in `apps/server/migrations/` and wire them in `embed.go` and `internal/store/db.go`.
+- **Migrations:** Never modify applied migrations (`001_init.sql`–`008_readable_messages_per_chat_retention.sql`). Add new sequential forward-only `NNN_*.sql` files in `apps/server/migrations/` (auto-embedded via `embed.FS` and executed by `internal/store/migrate.go`). See [docs/migrations.md](../migrations.md).
 - **Errors & Standard Library:** Prefer the Go standard library and wrap errors with `fmt.Errorf("...: %w", err)`. Never log raw bearer tokens, private keys, or full chat message contents.
 
 ## TypeScript (`apps/app` & `apps/site`)

@@ -19,7 +19,11 @@ func TestV1ToV2UpgradeAndPerChatRetention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := rawDB.ExecContext(ctx, migrations.InitSQL); err != nil {
+	initSQL, err := migrations.FS.ReadFile("001_init.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rawDB.ExecContext(ctx, string(initSQL)); err != nil {
 		t.Fatal(err)
 	}
 	jidPerm := "628111111111@s.whatsapp.net"

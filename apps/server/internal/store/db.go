@@ -15,7 +15,6 @@ import (
 
 	"github.com/Jiksi/reed/apps/server/internal/config"
 	"github.com/Jiksi/reed/apps/server/internal/privacy"
-	"github.com/Jiksi/reed/apps/server/migrations"
 	_ "modernc.org/sqlite"
 )
 
@@ -58,89 +57,24 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		}
 	}
 
-	if _, err := db.ExecContext(ctx, migrations.InitSQL); err != nil {
+	list, err := Migrations()
+	if err != nil {
 		_ = db.Close()
-		return nil, fmt.Errorf("run init migrations: %w", err)
+		return nil, fmt.Errorf("load migrations: %w", err)
 	}
-	if _, err := db.ExecContext(ctx, migrations.V2SQL); err != nil {
+	if err := Migrate(ctx, db, list); err != nil {
 		_ = db.Close()
-		return nil, fmt.Errorf("run v2 migrations: %w", err)
+		return nil, fmt.Errorf("run migrations: %w", err)
 	}
-	if _, err := db.ExecContext(ctx, migrations.AuthSQL); err != nil {
+	if err := ensureChatMsgStatsConsistency(ctx, db); err != nil {
 		_ = db.Close()
-		return nil, fmt.Errorf("run auth migrations: %w", err)
-	}
-
-	if err := upgradeSchema(ctx, db); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("upgrade schema: %w", err)
+		return nil, fmt.Errorf("verify chat_msg_stats: %w", err)
 	}
 
 	return &Store{db: db}, nil
 }
 
-func upgradeSchema(ctx context.Context, db *sql.DB) error {
-	cols := []struct {
-		table string
-		col   string
-		def   string
-	}{
-		{"allowed_chats", "max_age_days", "INTEGER NOT NULL DEFAULT 0"},
-		{"allowed_chats", "download_media", "INTEGER NOT NULL DEFAULT 0"},
-		{"allowed_chats", "auto_whitelist_members", "INTEGER NOT NULL DEFAULT 0"},
-		{"allowed_chats", "added_at", "INTEGER NOT NULL DEFAULT 0"},
-		{"messages", "media_filename", "TEXT"},
-		{"messages", "media_mimetype", "TEXT"},
-		{"messages", "media_size", "INTEGER"},
-		{"messages", "media_local_path", "TEXT"},
-		{"messages", "urls", "TEXT"},
-		{"messages", "edited_at", "INTEGER NOT NULL DEFAULT 0"},
-		{"messages", "is_pinned", "INTEGER NOT NULL DEFAULT 0"},
-		{"messages", "reactions", "TEXT"},
-		{"messages", "is_forwarded", "INTEGER NOT NULL DEFAULT 0"},
-		{"messages", "forwarding_score", "INTEGER NOT NULL DEFAULT 0"},
-		{"chat_directory", "gap_cursor_msg_id", "TEXT"},
-		{"chat_directory", "gap_cursor_sender_jid", "TEXT"},
-		{"chat_directory", "gap_cursor_ts", "INTEGER NOT NULL DEFAULT 0"},
-		{"chat_directory", "gap_cursor_from_me", "INTEGER NOT NULL DEFAULT 0"},
-		{"chat_directory", "gap_target_ts", "INTEGER NOT NULL DEFAULT 0"},
-		{"chat_directory", "gap_synced_anchor_id", "TEXT"},
-	}
-	for _, c := range cols {
-		if err := ensureColumn(ctx, db, c.table, c.col, c.def); err != nil {
-			return err
-		}
-	}
-
-	if _, err := db.ExecContext(ctx, `
-		CREATE INDEX IF NOT EXISTS idx_msg_chat_type_ts ON messages(chat_jid, msg_type, ts DESC);
-		CREATE INDEX IF NOT EXISTS idx_chat_dir_phone ON chat_directory(phone);
-
-		CREATE TABLE IF NOT EXISTS chat_msg_stats (
-			chat_jid  TEXT PRIMARY KEY,
-			msg_count INTEGER NOT NULL DEFAULT 0,
-			min_ts    INTEGER NOT NULL DEFAULT 0,
-			max_ts    INTEGER NOT NULL DEFAULT 0
-		);
-
-		CREATE TRIGGER IF NOT EXISTS messages_stats_ai AFTER INSERT ON messages BEGIN
-			INSERT INTO chat_msg_stats (chat_jid, msg_count, min_ts, max_ts)
-			VALUES (new.chat_jid, 1, new.ts, new.ts)
-			ON CONFLICT(chat_jid) DO UPDATE SET
-				msg_count = chat_msg_stats.msg_count + 1,
-				min_ts = CASE WHEN chat_msg_stats.min_ts = 0 OR new.ts < chat_msg_stats.min_ts THEN new.ts ELSE chat_msg_stats.min_ts END,
-				max_ts = CASE WHEN new.ts > chat_msg_stats.max_ts THEN new.ts ELSE chat_msg_stats.max_ts END;
-		END;
-
-		CREATE TRIGGER IF NOT EXISTS messages_stats_ad AFTER DELETE ON messages BEGIN
-			UPDATE chat_msg_stats
-			SET msg_count = MAX(0, msg_count - 1)
-			WHERE chat_jid = old.chat_jid;
-		END;
-	`); err != nil {
-		return fmt.Errorf("create indexes and chat_msg_stats: %w", err)
-	}
-
+func ensureChatMsgStatsConsistency(ctx context.Context, db *sql.DB) error {
 	var totalMsgs, statsMsgs int64
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM messages`).Scan(&totalMsgs); err == nil {
 		if err := db.QueryRowContext(ctx, `SELECT COALESCE(SUM(msg_count), 0) FROM chat_msg_stats`).Scan(&statsMsgs); err == nil && totalMsgs != statsMsgs {
@@ -148,28 +82,6 @@ func upgradeSchema(ctx context.Context, db *sql.DB) error {
 				return err
 			}
 		}
-	}
-
-	if _, err := db.ExecContext(ctx, `
-		DROP VIEW IF EXISTS readable_messages;
-		CREATE VIEW readable_messages AS
-		SELECT m.rowid AS rid, m.*
-		FROM messages m
-		JOIN allowed_chats a ON a.jid = m.chat_jid
-		WHERE (
-			CASE
-				WHEN a.max_age_days < 0 THEN 1
-				WHEN a.max_age_days > 0 THEN m.ts >= CAST(strftime('%s','now') AS INTEGER) - a.max_age_days * 86400
-				ELSE (
-					CASE
-						WHEN COALESCE((SELECT CAST(value AS INTEGER) FROM settings WHERE key = 'max_age_days'), 90) <= 0 THEN 1
-						ELSE m.ts >= CAST(strftime('%s','now') AS INTEGER) - COALESCE((SELECT CAST(value AS INTEGER) FROM settings WHERE key = 'max_age_days'), 90) * 86400
-					END
-				)
-			END
-		);
-	`); err != nil {
-		return fmt.Errorf("recreate readable_messages view: %w", err)
 	}
 	return nil
 }
@@ -200,36 +112,6 @@ func rebuildChatMsgStatsExec(ctx context.Context, db *sql.DB) error {
 
 func (s *Store) rebuildChatMsgStats(ctx context.Context) error {
 	return rebuildChatMsgStatsExec(ctx, s.db)
-}
-
-func ensureColumn(ctx context.Context, db *sql.DB, table, col, def string) error {
-	rows, err := db.QueryContext(ctx, fmt.Sprintf("PRAGMA table_info(%s)", table))
-	if err != nil {
-		return fmt.Errorf("pragma table_info(%s): %w", table, err)
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var cid int
-		var name, ctype string
-		var notnull int
-		var dflt sql.NullString
-		var pk int
-		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
-			return fmt.Errorf("scan table_info(%s): %w", table, err)
-		}
-		if strings.EqualFold(name, col) {
-			return nil
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-
-	if _, err := db.ExecContext(ctx, fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s %s", table, col, def)); err != nil {
-		return fmt.Errorf("add column %s.%s: %w", table, col, err)
-	}
-	return nil
 }
 
 func (s *Store) Close() error {

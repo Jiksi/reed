@@ -26,7 +26,7 @@
 | `apps/server/internal/store/` | Pure-Go SQLite (`modernc.org/sqlite`) + FTS5 store, audit logs, token hashes, retention |
 | `apps/server/internal/version/` | Version metadata stamped via `-ldflags` at build time |
 | `apps/server/internal/wa/` | Read-only `whatsmeow` client, history sync manager, event hub, log buffer |
-| `apps/server/migrations/` | Embedded SQLite migrations (`001_init.sql`, `002_v2.sql`, `003_auth.sql`, `embed.go`) |
+| `apps/server/migrations/` | Embedded SQLite migrations (`embed.FS`, sequential `NNN_*.sql` files) |
 | `apps/app/` | TanStack Start Admin Dashboard (`/app/*`) and `/api`, `/mcp`, `/health` proxy |
 | `apps/site/` | Public landing page, docs (`/docs/*`), and `src/content/changelog.md` |
 | `scripts/` | Cross-platform Node TypeScript helpers (`release.ts`, `check-readonly.ts`, `run.ts`) |
@@ -37,7 +37,7 @@
 ## Hard Guardrails
 
 - Never commit `data/`, `.env`, `config.local.yaml`, raw bearer tokens, or real chat/phone numbers/names. Use synthetic placeholders in tests, fixtures, and docs.
-- Never edit or rename a shipped SQL migration (`001_init.sql`, `002_v2.sql`, `003_auth.sql`). Always add a new numbered migration.
+- Never edit or rename a shipped SQL migration (`001_init.sql`–`008_readable_messages_per_chat_retention.sql`). Always add a new numbered migration.
 - Never edit `"version"` in root `package.json` or move `## Unreleased` sections by hand. Use `scripts/release.ts`.
 - Never force push to `main` or shared branches.
 - Keep `scripts/*.ts` zero-dependency TypeScript compatible with Node >= 22.18 type stripping so they work across Windows, macOS, and Linux.
@@ -75,6 +75,6 @@ Available skills in `.agents/skills/`:
 - `reed-pr`: Branch checks, verification, draft PR creation, and changelog PR linking.
 - `reed-changelog`: Add `## Unreleased` changelog entries.
 - `reed-release`: On-demand versioned releases via `scripts/release.ts`.
-- `reed-schema-change`: Safe additive SQLite migrations in `apps/server/migrations/` and `store/db.go`.
+- `reed-schema-change`: Safe forward-only SQLite migrations in `apps/server/migrations/` and `internal/store/migrate.go`.
 - `reed-new-tool`: Add a strictly read-only MCP tool and/or GET-only REST API endpoint.
 - `reed-ui-check`: Responsive (`390px`, `768px`, desktop) and Light/Dark theme UI checks without real personal data.
