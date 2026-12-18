@@ -5,7 +5,20 @@
   "description": "Local, strictly read-only WhatsApp MCP server and REST API. The version here is the single source of truth for releases.",
   "type": "module",
   "scripts": {
-    "release": "node scripts/release.ts"
+    "release": "node scripts/release.ts",
+    "check:readonly": "node scripts/check-readonly.ts",
+    "check:release": "node scripts/release.ts check",
+    "check": "node scripts/run.ts check",
+    "typecheck": "node scripts/run.ts typecheck",
+    "test": "node scripts/run.ts test",
+    "test:web": "node scripts/run.ts test:web",
+    "test:go": "node scripts/run.ts test:go",
+    "build": "node scripts/run.ts build",
+    "build:web": "node scripts/run.ts build:web",
+    "build:go": "node scripts/run.ts build:go",
+    "dev:server": "node scripts/run.ts dev:server",
+    "dev:app": "node scripts/run.ts dev:app",
+    "dev:site": "node scripts/run.ts dev:site"
   },
   "engines": {
     "node": ">=22.18"

@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest a read-only capability or improvement for reed.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Note: `reed` is strictly read-only by construction. Proposals that send, reply, react, delete, mark read, or mutate WhatsApp state are out of scope.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do
+      description: Describe the workflow or problem before the proposed implementation.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Proposed behavior
+      description: A new read-only MCP tool, GET endpoint, dashboard view, or self-hosting improvement.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Current workaround
+      description: What you do today instead, if anything.

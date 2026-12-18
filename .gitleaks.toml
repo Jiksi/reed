@@ -1,0 +1,11 @@
+# Gitleaks config: default rules with allowlists for synthetic tests and env templates.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Synthetic test files and example env templates"
+paths = [
+  '''_test\.go$''',
+  '''\.test\.ts$''',
+  '''(^|/)\.env\.example$''',
+]
