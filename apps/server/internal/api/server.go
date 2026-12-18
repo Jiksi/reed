@@ -58,23 +58,23 @@ type ServerConfig struct {
 	RequireAdminAuth bool
 	SessionTTL       time.Duration
 	Store            *store.Store
-	Filter         *privacy.Filter
-	Redactor       *privacy.Redactor
-	WAStatus       WAStatusProvider
-	WAControl      WAController
-	SyncManager    SyncController
-	EventHub       *wa.EventHub
-	LogBuffer      *wa.LogBuffer
-	Logger         *slog.Logger
-	RateLimitPerMn int
-	AuthMiddleware func(http.Handler) http.Handler
-	DynamicAuth    *DynamicAuth
-	MCPHandler     http.Handler
-	MediaDir       string
-	MediaStore     *mediastore.Manager
-	PauseChecker   func() bool
-	AuditEnabled   bool
-	AuditChecker   func() bool
+	Filter           *privacy.Filter
+	Redactor         *privacy.Redactor
+	WAStatus         WAStatusProvider
+	WAControl        WAController
+	SyncManager      SyncController
+	EventHub         *wa.EventHub
+	LogBuffer        *wa.LogBuffer
+	Logger           *slog.Logger
+	RateLimitPerMn   int
+	AuthMiddleware   func(http.Handler) http.Handler
+	DynamicAuth      *DynamicAuth
+	MCPHandler       http.Handler
+	MediaDir         string
+	MediaStore       *mediastore.Manager
+	PauseChecker     func() bool
+	AuditEnabled     bool
+	AuditChecker     func() bool
 }
 
 type auditCountKey struct{}
