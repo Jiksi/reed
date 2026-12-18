@@ -1,0 +1,4 @@
+ALTER TABLE allowed_chats ADD COLUMN max_age_days INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE allowed_chats ADD COLUMN download_media INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE allowed_chats ADD COLUMN auto_whitelist_members INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE allowed_chats ADD COLUMN added_at INTEGER NOT NULL DEFAULT 0;

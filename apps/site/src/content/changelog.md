@@ -4,7 +4,9 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ## Unreleased
 
-Nothing yet.
+### Self-hosting
+
+- Changed: SQLite schema upgrades now run through versioned migrations tracked in `_migrations`, safely adopting existing databases on startup.
 
 ## 0.1.0 (2026-12-18)
 
