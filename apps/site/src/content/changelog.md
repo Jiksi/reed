@@ -6,7 +6,7 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ### Self-hosting
 
-- Changed: SQLite schema upgrades now run through versioned migrations tracked in `_migrations`, safely adopting existing databases on startup.
+- Changed: SQLite schema upgrades now run through versioned migrations tracked in `_migrations`, safely adopting existing databases on startup. ([#21](https://github.com/Jiksi/reed/pull/21))
 
 ## 0.1.0 (2026-12-18)
 
