@@ -8,6 +8,10 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 - Fixed: Exclude group-only contacts without DM history from the whitelist directory unless explicitly whitelisted. ([#26](https://github.com/Jiksi/reed/pull/26))
 
+### Dashboard
+
+- Fixed: Keep the sticky top navbar visible after switching languages while scrolled down.
+
 ## 0.2.0 (2026-12-18)
 
 ### Self-hosting
