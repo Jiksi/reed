@@ -6,12 +6,12 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ### Dashboard
 
-- Added: One-click Download All Media backfill for whitelisted chats, last message previews in Chat Explorer, and 2x2 image album collages with lightbox gallery.
-- Changed: Moved Pause AI Access to the sidebar footer, hid whitelisted chats from selection tabs, combined bubble badges, and centered login card text.
+- Added: One-click Download All Media backfill for whitelisted chats, last message previews in Chat Explorer, and 2x2 image album collages with lightbox gallery. ([#34](https://github.com/Jiksi/reed/pull/34))
+- Changed: Moved Pause AI Access to the sidebar footer, hid whitelisted chats from selection tabs, combined bubble badges, and centered login card text. ([#34](https://github.com/Jiksi/reed/pull/34))
 
 ### Self-hosting
 
-- Changed: Adds SQLite migration 011 storing encrypted media pointers for bulk media backfill; back up data/ before upgrading.
+- Changed: Adds SQLite migration 011 storing encrypted media pointers for bulk media backfill; back up data/ before upgrading. ([#34](https://github.com/Jiksi/reed/pull/34))
 
 ## 0.3.0 (2026-12-22)
 
