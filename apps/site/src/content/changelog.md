@@ -4,6 +4,10 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.4.0 (2026-12-22)
+
 ### Dashboard
 
 - Added: One-click Download All Media backfill for whitelisted chats, last message previews in Chat Explorer, and 2x2 image album collages with lightbox gallery. ([#34](https://github.com/Jiksi/reed/pull/34))
