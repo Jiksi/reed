@@ -467,15 +467,15 @@ func (s *Server) whitelistGroupMembers(ctx context.Context, groupJID string, max
 		if phone == "" && strings.HasSuffix(jid, "@s.whatsapp.net") {
 			phone = strings.SplitN(jid, "@", 2)[0]
 		}
-		_ = s.cfg.Store.UpsertDirectoryChat(ctx, store.DirectoryEntry{
-			JID:       jid,
-			Name:      m.Name,
-			Phone:     phone,
-			IsGroup:   false,
-			Source:    "group_member",
-			UpdatedAt: now,
-		})
 		if existing[jid] {
+			_ = s.cfg.Store.UpsertDirectoryChat(ctx, store.DirectoryEntry{
+				JID:       jid,
+				Name:      m.Name,
+				Phone:     phone,
+				IsGroup:   false,
+				Source:    "group_member",
+				UpdatedAt: now,
+			})
 			continue
 		}
 		label := strings.TrimSpace(m.Name)
@@ -497,6 +497,14 @@ func (s *Server) whitelistGroupMembers(ctx context.Context, groupJID string, max
 		}); err != nil {
 			return added, len(members), err
 		}
+		_ = s.cfg.Store.UpsertDirectoryChat(ctx, store.DirectoryEntry{
+			JID:       jid,
+			Name:      m.Name,
+			Phone:     phone,
+			IsGroup:   false,
+			Source:    "group_member",
+			UpdatedAt: now,
+		})
 		existing[jid] = true
 		added++
 	}

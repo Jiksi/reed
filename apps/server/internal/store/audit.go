@@ -292,9 +292,11 @@ func (s *Store) GetStats(ctx context.Context) (Stats, error) {
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM allowed_chats`).Scan(&st.AllowedChats); err != nil {
 		return st, err
 	}
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM chat_directory`).Scan(&st.DiscoveredChats); err != nil {
+	dirCounts, err := s.GetDirectoryCounts(ctx)
+	if err != nil {
 		return st, err
 	}
+	st.DiscoveredChats = dirCounts.All
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM readable_messages`).Scan(&st.ReadableMessages); err != nil {
 		return st, err
 	}

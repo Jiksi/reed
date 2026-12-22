@@ -708,3 +708,100 @@ func containsSubstr(s, sub string) bool {
 		return false
 	}())
 }
+
+func TestDirectoryExcludesUnchattedGroupMembersAndEmptyHistorySync(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	now := time.Now().Unix()
+	groupJID := "120363999000@g.us"
+	unchattedGroupMember := "628200000001@s.whatsapp.net"
+	emptyHistDM := "628200000002@s.whatsapp.net"
+	whitelistedGroupMember := "628200000003@s.whatsapp.net"
+	chattedDM := "628200000004@s.whatsapp.net"
+	storedMsgDM := "628200000005@s.whatsapp.net"
+
+	seed := []DirectoryEntry{
+		{JID: groupJID, Name: "Grup Tanpa Pesan", IsGroup: true, Source: "groups"},
+		{JID: unchattedGroupMember, Name: "Member Grup Saja", Phone: "628200000001", Source: "group_member"},
+		{JID: emptyHistDM, Name: "Sync Kosong", Phone: "628200000002", Source: "history_sync"},
+		{JID: whitelistedGroupMember, Name: "Member Whitelisted", Phone: "628200000003", Source: "group_member"},
+		{JID: chattedDM, Name: "DM Aktif", Phone: "628200000004", LastMessageAt: now, Source: "history_sync"},
+		{JID: storedMsgDM, Name: "DM Ada Pesan", Phone: "628200000005", Source: "group_member"},
+	}
+	for _, e := range seed {
+		if err := st.UpsertDirectoryChat(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.UpsertAllowedChat(ctx, AllowedChatEntry{JID: whitelistedGroupMember, Label: "Member Whitelisted"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveMessage(ctx, MessageRecord{
+		ID:        "msg-stored-1",
+		ChatJID:   storedMsgDM,
+		SenderJID: storedMsgDM,
+		Timestamp: now - 60,
+		Text:      "halo dm",
+		MsgType:   "text",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	dir, err := st.ListDirectory(ctx, "", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := make(map[string]bool, len(dir))
+	for _, e := range dir {
+		seen[e.JID] = true
+	}
+	if len(dir) != 4 {
+		t.Fatalf("ListDirectory len = %d, want 4: %+v", len(dir), dir)
+	}
+	for _, want := range []string{groupJID, whitelistedGroupMember, chattedDM, storedMsgDM} {
+		if !seen[want] {
+			t.Fatalf("expected %s visible in ListDirectory, got %+v", want, dir)
+		}
+	}
+	for _, hidden := range []string{unchattedGroupMember, emptyHistDM} {
+		if seen[hidden] {
+			t.Fatalf("expected %s hidden from ListDirectory, got %+v", hidden, dir)
+		}
+	}
+
+	counts, err := st.GetDirectoryCounts(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if counts.All != 4 || counts.Group != 1 || counts.DM != 3 || counts.Whitelisted != 1 {
+		t.Fatalf("unexpected DirectoryCounts: %+v", counts)
+	}
+
+	stats, err := st.GetStats(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.DiscoveredChats != 4 {
+		t.Fatalf("GetStats().DiscoveredChats = %d, want 4", stats.DiscoveredChats)
+	}
+
+	pruned, err := st.PruneUnchattedContacts(ctx)
+	if err != nil || pruned != 2 {
+		t.Fatalf("PruneUnchattedContacts = (%d, %v), want (2, nil)", pruned, err)
+	}
+	for _, kept := range []string{groupJID, whitelistedGroupMember, chattedDM, storedMsgDM} {
+		if _, ok, err := st.GetDirectoryEntry(ctx, kept); err != nil || !ok {
+			t.Fatalf("expected %s preserved after prune, got (ok=%v, err=%v)", kept, ok, err)
+		}
+	}
+	for _, removed := range []string{unchattedGroupMember, emptyHistDM} {
+		if _, ok, err := st.GetDirectoryEntry(ctx, removed); err != nil || ok {
+			t.Fatalf("expected %s deleted by prune, got (ok=%v, err=%v)", removed, ok, err)
+		}
+	}
+}
