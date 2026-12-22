@@ -2,6 +2,8 @@ import { useEffect, useRef } from "react"
 
 export type ReedEventType =
   | "wa_status"
+  | "accounts_snapshot"
+  | "accounts_updated"
   | "sync_progress"
   | "new_message"
   | "directory_updated"
@@ -23,6 +25,8 @@ export function useReedEvents(
     const es = new EventSource("/api/admin/events")
     const types: ReedEventType[] = [
       "wa_status",
+      "accounts_snapshot",
+      "accounts_updated",
       "sync_progress",
       "new_message",
       "directory_updated",

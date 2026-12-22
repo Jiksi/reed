@@ -22,6 +22,7 @@ import (
 )
 
 type StatusSnapshot struct {
+	AccountID   string `json:"account_id,omitempty"`
 	State       string `json:"state"`
 	QRCode      string `json:"qr_code,omitempty"`
 	Phone       string `json:"phone,omitempty"`
@@ -31,6 +32,7 @@ type StatusSnapshot struct {
 }
 
 type Service struct {
+	accountID     string
 	Client        *whatsmeow.Client
 	Container     *sqlstore.Container
 	sessionDBPath string
@@ -72,6 +74,11 @@ func openSessionContainer(ctx context.Context, sessionDBPath string) (*sqlstore.
 }
 
 func NewService(ctx context.Context, sessionDBPath string, logger *slog.Logger) (*Service, error) {
+	return NewServiceForAccount(ctx, store.DefaultAccountID, sessionDBPath, logger)
+}
+
+func NewServiceForAccount(ctx context.Context, accountID, sessionDBPath string, logger *slog.Logger) (*Service, error) {
+	accountID = store.NormalizeAccountID(accountID)
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -99,18 +106,37 @@ func NewService(ctx context.Context, sessionDBPath string, logger *slog.Logger) 
 	}
 
 	svc := &Service{
+		accountID:     accountID,
 		Client:        client,
 		Container:     container,
 		sessionDBPath: sessionDBPath,
-		log:           logger,
+		log:           logger.With("account_id", accountID),
 		status: StatusSnapshot{
-			State:    "disconnected",
-			Phone:    phone,
-			PushName: pushName,
+			AccountID: accountID,
+			State:     "disconnected",
+			Phone:     phone,
+			PushName:  pushName,
 		},
 	}
 	client.AddEventHandler(svc.handleConnectionEvents)
 	return svc, nil
+}
+
+func (s *Service) AccountID() string {
+	if s == nil {
+		return store.DefaultAccountID
+	}
+	return store.NormalizeAccountID(s.accountID)
+}
+
+func (s *Service) SessionDBPath() string {
+	if s == nil {
+		return ""
+	}
+	s.mu.RLock()
+	p := s.sessionDBPath
+	s.mu.RUnlock()
+	return p
 }
 
 func (s *Service) AddEventHandler(h whatsmeow.EventHandler) {
@@ -221,16 +247,22 @@ func (s *Service) Status() StatusSnapshot {
 			snap.PushName = client.Store.PushName
 		}
 	}
+	snap.AccountID = s.AccountID()
 	return snap
 }
 
 func (s *Service) updateStatus(fn func(*StatusSnapshot)) {
 	s.mu.Lock()
 	fn(&s.status)
+	s.status.AccountID = store.NormalizeAccountID(s.accountID)
 	snap := s.status
 	hub := s.hub
+	st := s.store
 	s.mu.Unlock()
 
+	if st != nil && (snap.State == "connected" || snap.State == "logged_out") {
+		_ = st.UpdateAccountIdentity(context.Background(), snap.AccountID, snap.Phone, snap.PushName)
+	}
 	if hub != nil {
 		hub.Publish("wa_status", snap)
 	}
@@ -527,6 +559,38 @@ func (s *Service) ResetSession(ctx context.Context) error {
 	return s.Start(context.Background())
 }
 
+func (s *Service) DestroySession(ctx context.Context) {
+	s.mu.Lock()
+	if s.connCancel != nil {
+		s.connCancel()
+		s.connCancel = nil
+	}
+	s.connectLoop = false
+	client := s.Client
+	container := s.Container
+	dbPath := s.sessionDBPath
+	s.Client = nil
+	s.Container = nil
+	s.mu.Unlock()
+
+	if client != nil {
+		if client.IsConnected() && client.IsLoggedIn() {
+			logoutCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			_ = client.Logout(logoutCtx)
+			cancel()
+		}
+		client.Disconnect()
+	}
+	if container != nil {
+		_ = container.Close()
+	}
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if dbPath != "" {
+			_ = os.Remove(dbPath + suffix)
+		}
+	}
+}
+
 func (s *Service) IsConnected() bool {
 	if s == nil {
 		return false
@@ -704,7 +768,7 @@ func (s *Service) GetGroupMembers(ctx context.Context, groupJID string) ([]Group
 		for _, m := range members {
 			jids = append(jids, m.JID)
 		}
-		_ = st.ReplaceGroupMembers(ctx, parsed.ToNonAD().String(), jids)
+		_ = st.ReplaceGroupMembersForAccount(ctx, s.AccountID(), parsed.ToNonAD().String(), jids)
 	}
 	return members, nil
 }
@@ -747,6 +811,7 @@ func (s *Service) RefreshDirectory(ctx context.Context, st *store.Store) (int, e
 	}
 
 	if groups, err := client.GetJoinedGroups(ctx); err == nil {
+		accountID := s.AccountID()
 		for _, g := range groups {
 			if g == nil || g.JID.IsEmpty() {
 				continue
@@ -754,6 +819,7 @@ func (s *Service) RefreshDirectory(ctx context.Context, st *store.Store) (int, e
 			jid := g.JID.ToNonAD().String()
 			gName := strings.TrimSpace(g.Name)
 			if err := st.UpsertDirectoryChat(ctx, store.DirectoryEntry{
+				AccountID:        accountID,
 				JID:              jid,
 				Name:             gName,
 				IsGroup:          true,
@@ -774,7 +840,7 @@ func (s *Service) RefreshDirectory(ctx context.Context, st *store.Store) (int, e
 					nameByJID[m.JID] = m.Name
 				}
 			}
-			_ = st.ReplaceGroupMembers(ctx, jid, memberJIDs)
+			_ = st.ReplaceGroupMembersForAccount(ctx, accountID, jid, memberJIDs)
 
 			for _, p := range g.Participants {
 				var mName string
@@ -826,7 +892,7 @@ func (s *Service) RefreshDirectory(ctx context.Context, st *store.Store) (int, e
 					source = "contacts"
 				}
 
-				if err := st.UpdateDirectoryContactName(ctx, canon.String(), name, phone, source); err == nil && name != "" {
+				if err := st.UpdateDirectoryContactNameForAccount(ctx, s.AccountID(), canon.String(), name, phone, source); err == nil && name != "" {
 					count++
 				}
 				if name != "" {
@@ -856,11 +922,12 @@ func (s *Service) RefreshDirectory(ctx context.Context, st *store.Store) (int, e
 		}
 	}
 
-	if pruned, err := st.PruneUnchattedContacts(ctx); err == nil && pruned > 0 {
+	accountID := s.AccountID()
+	if pruned, err := st.PruneUnchattedContactsForAccount(ctx, accountID); err == nil && pruned > 0 {
 		s.log.Info("pruned unchatted phonebook entries", "count", pruned)
 	}
 
-	if existingDMs, err := st.ListDirectory(ctx, "", "dm", ""); err == nil {
+	if existingDMs, err := st.ListDirectoryByAccount(ctx, accountID, "", "dm", "", ""); err == nil {
 		for _, dm := range existingDMs {
 			if !store.IsPlaceholderName(dm.Name, dm.JID, dm.Phone) {
 				nameByJID[dm.JID] = dm.Name
@@ -871,7 +938,7 @@ func (s *Service) RefreshDirectory(ctx context.Context, st *store.Store) (int, e
 				continue
 			}
 			if resolved := s.ResolveContactName(ctx, parsed); resolved != "" {
-				_ = st.UpdateDirectoryContactName(ctx, dm.JID, resolved, dm.Phone, "contacts")
+				_ = st.UpdateDirectoryContactNameForAccount(ctx, accountID, dm.JID, resolved, dm.Phone, "contacts")
 				nameByJID[dm.JID] = resolved
 				count++
 			}
@@ -899,13 +966,13 @@ func (s *Service) RefreshDirectory(ctx context.Context, st *store.Store) (int, e
 		}
 	}
 
-	if updatedMsgs, err := st.BackfillSenderNames(ctx, nameByJID); err != nil {
+	if updatedMsgs, err := st.BackfillSenderNamesForAccount(ctx, accountID, nameByJID); err != nil {
 		s.log.Warn("backfill sender names failed", "err", err)
 	} else if updatedMsgs > 0 {
 		s.log.Info("backfilled sender names", "messages_updated", updatedMsgs)
 	}
 
-	if updatedMentions, err := st.BackfillMentions(ctx, mentionNamesByID); err != nil {
+	if updatedMentions, err := st.BackfillMentionsForAccount(ctx, accountID, mentionNamesByID); err != nil {
 		s.log.Warn("backfill mentions failed", "err", err)
 	} else if updatedMentions > 0 {
 		s.log.Info("backfilled mentions", "messages_updated", updatedMentions)
@@ -915,7 +982,7 @@ func (s *Service) RefreshDirectory(ctx context.Context, st *store.Store) (int, e
 	hub := s.hub
 	s.mu.RUnlock()
 	if hub != nil {
-		hub.Publish("directory_updated", map[string]any{"updated": count})
+		hub.Publish("directory_updated", map[string]any{"account_id": accountID, "updated": count})
 	}
 	return count, nil
 }
@@ -941,8 +1008,9 @@ func (s *Service) enrichContactAndBackfill(rawJID types.JID, rawName, source str
 		return
 	}
 	ctx := context.Background()
-	_ = st.UpdateDirectoryContactName(ctx, canon.String(), name, phone, source)
-	_, _ = st.BackfillSenderNames(ctx, map[string]string{
+	accountID := s.AccountID()
+	_ = st.UpdateDirectoryContactNameForAccount(ctx, accountID, canon.String(), name, phone, source)
+	_, _ = st.BackfillSenderNamesForAccount(ctx, accountID, map[string]string{
 		canon.String():            name,
 		rawJID.ToNonAD().String(): name,
 	})
@@ -955,7 +1023,7 @@ func (s *Service) enrichContactAndBackfill(rawJID types.JID, rawName, source str
 			mentionMap[lid.ToNonAD().User] = name
 		}
 	}
-	_, _ = st.BackfillMentions(ctx, mentionMap)
+	_, _ = st.BackfillMentionsForAccount(ctx, accountID, mentionMap)
 }
 
 func (s *Service) handleConnectionEvents(evt any) {

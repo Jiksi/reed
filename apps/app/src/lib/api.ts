@@ -1,10 +1,34 @@
 export interface WAStatus {
+  account_id?: string
   state: "disconnected" | "connecting" | "qr_pending" | "connected" | "logged_out" | "error"
   qr_code?: string
   phone?: string
   push_name?: string
   last_error?: string
   connected_at?: number
+}
+
+export interface AccountRef {
+  id: string
+  name: string
+  color?: string
+  phone?: string
+}
+
+export interface AccountWithStatus {
+  id: string
+  name: string
+  color?: string
+  phone?: string
+  push_name?: string
+  session_path?: string
+  paused: boolean
+  chat_count: number
+  message_count: number
+  created_at: number
+  updated_at: number
+  status: WAStatus
+  session_display?: string
 }
 
 export interface Stats {
@@ -21,6 +45,7 @@ export interface Stats {
 
 export interface SyncJob {
   id: number
+  account_id?: string
   chat_jid: string
   chat_label?: string
   status: "queued" | "running" | "completed" | "cancelled" | "failed"
@@ -51,6 +76,7 @@ export interface AuditSummary {
 
 export interface OverviewResponse {
   wa_status: WAStatus
+  accounts?: AccountWithStatus[]
   stats: Stats
   recent_jobs: SyncJob[]
   audit_summary: AuditSummary
@@ -90,6 +116,9 @@ export interface ChatGroupRef {
 }
 
 export interface DirectoryEntry {
+  account_id: string
+  account_name?: string
+  account_color?: string
   jid: string
   name: string
   phone?: string
@@ -114,6 +143,7 @@ export interface DirectoryEntry {
 }
 
 export interface WhitelistUpdateItem {
+  account_id?: string
   jid: string
   whitelisted: boolean
   label: string
@@ -129,6 +159,8 @@ export interface MessageReaction {
 }
 
 export interface AdminMessage {
+  account_id?: string
+  account?: string
   id: string
   chat: string
   chat_jid: string
@@ -161,6 +193,8 @@ export interface AdminSearchResult extends AdminMessage {
 }
 
 export interface ChatStats {
+  account_id?: string
+  account?: string
   chat: string
   total_messages: number
   oldest_ts?: number
@@ -175,6 +209,8 @@ export interface TokenRecord {
   chats: string[]
   groups: string[]
   group_refs?: ChatGroupRef[]
+  accounts: string[]
+  account_refs?: AccountRef[]
   max_age_days: number
   created_at: number
   last_used_at?: number
@@ -205,6 +241,7 @@ export interface AuditEntry {
 }
 
 export interface ImportResult {
+  account_id?: string
   chat_jid: string
   chat_label: string
   parsed_count: number
@@ -355,14 +392,65 @@ export const api = {
       }
     ),
 
-  overview: () => reqJSON<OverviewResponse>("/api/admin/overview"),
+  overview: (account?: string) => {
+    const qs = account && account !== "all" ? `?account=${encodeURIComponent(account)}` : ""
+    return reqJSON<OverviewResponse>(`/api/admin/overview${qs}`)
+  },
   waStatus: () => reqJSON<WAStatus>("/api/admin/wa/status"),
   waConnect: () => reqJSON<WAStatus>("/api/admin/wa/connect", { method: "POST" }),
   waLogout: () => reqJSON<WAStatus>("/api/admin/wa/logout", { method: "POST" }),
-  waRefreshDirectory: () =>
-    reqJSON<{ updated: number }>("/api/admin/wa/refresh-directory", { method: "POST" }),
+  waRefreshDirectory: (account?: string) => {
+    const qs = account && account !== "all" ? `?account=${encodeURIComponent(account)}` : ""
+    return reqJSON<{ updated: number }>(`/api/admin/wa/refresh-directory${qs}`, { method: "POST" })
+  },
+
+  accounts: () => reqJSON<{ count: number; accounts: AccountWithStatus[] }>("/api/admin/accounts"),
+  createAccount: (data: { name: string; color?: string }) =>
+    reqJSON<AccountWithStatus>("/api/admin/accounts", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  updateAccount: (id: string, data: { name: string; color?: string }) =>
+    reqJSON<AccountWithStatus>(`/api/admin/accounts/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  deleteAccount: (id: string) =>
+    reqJSON<{ deleted: boolean; id: string }>(`/api/admin/accounts/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  accountConnect: (id: string) =>
+    reqJSON<WAStatus>(`/api/admin/accounts/${encodeURIComponent(id)}/connect`, { method: "POST" }),
+  accountLogout: (id: string) =>
+    reqJSON<WAStatus>(`/api/admin/accounts/${encodeURIComponent(id)}/logout`, { method: "POST" }),
+  accountResetSession: (id: string) =>
+    reqJSON<{ reset: string; account_id: string; wa_status: WAStatus }>(
+      `/api/admin/accounts/${encodeURIComponent(id)}/reset-session`,
+      { method: "POST" }
+    ),
+  accountResetData: (id: string) =>
+    reqJSON<{ reset: string; account_id: string; wa_status: WAStatus }>(
+      `/api/admin/accounts/${encodeURIComponent(id)}/reset-data`,
+      { method: "POST" }
+    ),
+  accountPause: (id: string) =>
+    reqJSON<{ account_id: string; paused: boolean }>(
+      `/api/admin/accounts/${encodeURIComponent(id)}/pause`,
+      { method: "POST" }
+    ),
+  accountResume: (id: string) =>
+    reqJSON<{ account_id: string; paused: boolean }>(
+      `/api/admin/accounts/${encodeURIComponent(id)}/resume`,
+      { method: "POST" }
+    ),
+  accountRefreshDirectory: (id: string) =>
+    reqJSON<{ account_id: string; updated: number }>(
+      `/api/admin/accounts/${encodeURIComponent(id)}/refresh-directory`,
+      { method: "POST" }
+    ),
 
   directory: (params?: {
+    account?: string
     q?: string
     type?: string
     whitelisted?: string
@@ -371,6 +459,7 @@ export const api = {
     offset?: number
   }) => {
     const sp = new URLSearchParams()
+    if (params?.account && params.account !== "all") sp.set("account", params.account)
     if (params?.q) sp.set("q", params.q)
     if (params?.type && params.type !== "all") sp.set("type", params.type)
     if (params?.whitelisted && params.whitelisted !== "all") sp.set("whitelisted", params.whitelisted)
@@ -400,12 +489,12 @@ export const api = {
       method: "DELETE",
     }),
 
-  setChatGroups: (jid: string, groupIds: string[]) =>
-    reqJSON<{ jid: string; groups: ChatGroupRef[] }>(
+  setChatGroups: (jid: string, groupIds: string[], accountId?: string) =>
+    reqJSON<{ account_id?: string; jid: string; groups: ChatGroupRef[] }>(
       `/api/admin/chats/${encodeURIComponent(jid)}/groups`,
       {
         method: "PUT",
-        body: JSON.stringify({ group_ids: groupIds }),
+        body: JSON.stringify({ account_id: accountId || undefined, group_ids: groupIds }),
       }
     ),
 
@@ -415,51 +504,64 @@ export const api = {
       body: JSON.stringify({ updates }),
     }),
 
-  whitelistGroupMembers: (groupJID: string) =>
-    reqJSON<{ group_jid: string; added_members: number; total_members: number }>(
+  whitelistGroupMembers: (groupJID: string, accountId?: string) =>
+    reqJSON<{ account_id?: string; group_jid: string; added_members: number; total_members: number }>(
       "/api/admin/whitelist/group-members",
       {
         method: "POST",
-        body: JSON.stringify({ group_jid: groupJID }),
+        body: JSON.stringify({ account_id: accountId || undefined, group_jid: groupJID }),
       }
     ),
 
-  purgeChat: (jid: string) =>
-    reqJSON<{ deleted: number }>(`/api/admin/chats/${encodeURIComponent(jid)}/purge`, {
+  purgeChat: (jid: string, accountId?: string) => {
+    const qs = accountId ? `?account=${encodeURIComponent(accountId)}` : ""
+    return reqJSON<{ deleted: number }>(`/api/admin/chats/${encodeURIComponent(jid)}/purge${qs}`, {
       method: "DELETE",
-    }),
+    })
+  },
 
-  syncChat: (chatJID: string, maxChunks = 10) =>
+  syncChat: (chatJID: string, maxChunks = 10, accountId?: string) =>
     reqJSON<SyncJob>("/api/admin/sync/chat", {
       method: "POST",
-      body: JSON.stringify({ chat_jid: chatJID, max_chunks: maxChunks }),
+      body: JSON.stringify({ account_id: accountId || undefined, chat_jid: chatJID, max_chunks: maxChunks }),
     }),
 
-  syncAll: (maxChunks = 10, onlyGaps = false) =>
+  syncAll: (maxChunks = 10, onlyGaps = false, accountId?: string) =>
     reqJSON<{ count: number; only_gaps?: boolean; jobs: SyncJob[] }>("/api/admin/sync/all", {
       method: "POST",
-      body: JSON.stringify({ max_chunks: maxChunks, only_gaps: onlyGaps }),
+      body: JSON.stringify({
+        account_id: accountId && accountId !== "all" ? accountId : undefined,
+        max_chunks: maxChunks,
+        only_gaps: onlyGaps,
+      }),
     }),
 
-  syncJobs: () => reqJSON<{ count: number; jobs: SyncJob[] }>("/api/admin/sync/jobs"),
+  syncJobs: (account?: string) => {
+    const qs = account && account !== "all" ? `?account=${encodeURIComponent(account)}` : ""
+    return reqJSON<{ count: number; jobs: SyncJob[] }>(`/api/admin/sync/jobs${qs}`)
+  },
 
   cancelSyncJob: (id: number) =>
     reqJSON<{ cancelled: boolean }>(`/api/admin/sync/jobs/${id}/cancel`, { method: "POST" }),
 
-  importExport: (file: File, chatJID: string, chatLabel: string, autoWhitelist = true) => {
+  importExport: (file: File, chatJID: string, chatLabel: string, autoWhitelist = true, accountId?: string) => {
     const fd = new FormData()
     fd.append("file", file)
     fd.append("chat_jid", chatJID)
     fd.append("chat_label", chatLabel)
     fd.append("auto_whitelist", String(autoWhitelist))
+    if (accountId && accountId !== "all") {
+      fd.append("account_id", accountId)
+    }
     return reqJSON<ImportResult>("/api/admin/import", {
       method: "POST",
       body: fd,
     })
   },
 
-  messages: (params: { chat: string; msg_type?: string; limit?: number; before?: number }) => {
+  messages: (params: { account?: string; chat: string; msg_type?: string; limit?: number; before?: number }) => {
     const sp = new URLSearchParams({ chat: params.chat })
+    if (params.account && params.account !== "all") sp.set("account", params.account)
     if (params.msg_type && params.msg_type !== "all") sp.set("msg_type", params.msg_type)
     if (params.limit) sp.set("limit", String(params.limit))
     if (params.before) sp.set("before", String(params.before))
@@ -468,8 +570,9 @@ export const api = {
     )
   },
 
-  search: (params: { q: string; chat?: string; group?: string; msg_type?: string; limit?: number }) => {
+  search: (params: { account?: string; q: string; chat?: string; group?: string; msg_type?: string; limit?: number }) => {
     const sp = new URLSearchParams({ q: params.q })
+    if (params.account && params.account !== "all") sp.set("account", params.account)
     if (params.chat && params.chat !== "all") sp.set("chat", params.chat)
     if (params.group && params.group !== "all") sp.set("group", params.group)
     if (params.msg_type && params.msg_type !== "all") sp.set("msg_type", params.msg_type)
@@ -479,27 +582,39 @@ export const api = {
     )
   },
 
-  chatStats: (chat: string) =>
-    reqJSON<ChatStats>(`/api/admin/chats/${encodeURIComponent(chat)}/stats`),
+  chatStats: (chat: string, account?: string) => {
+    const qs = account && account !== "all" ? `?account=${encodeURIComponent(account)}` : ""
+    return reqJSON<ChatStats>(`/api/admin/chats/${encodeURIComponent(chat)}/stats${qs}`)
+  },
 
-  exportUrl: (chat: string, format: "json" | "md" | "csv" | "txt", redact: boolean) => {
+  exportUrl: (chat: string, format: "json" | "md" | "csv" | "txt", redact: boolean, account?: string) => {
     const sp = new URLSearchParams({
       chat,
       format,
       redact: String(redact),
     })
+    if (account && account !== "all") sp.set("account", account)
     return `/api/admin/export?${sp.toString()}`
   },
 
   tokens: () => reqJSON<{ count: number; tokens: TokenRecord[] }>("/api/admin/tokens"),
 
-  createToken: (data: { name: string; chats: string[]; groups?: string[]; max_age_days: number }) =>
+  createToken: (data: {
+    name: string
+    chats: string[]
+    groups?: string[]
+    accounts?: string[]
+    max_age_days: number
+  }) =>
     reqJSON<{ token: string; record: TokenRecord }>("/api/admin/tokens", {
       method: "POST",
       body: JSON.stringify(data),
     }),
 
-  updateToken: (name: string, data: { chats: string[]; groups: string[]; max_age_days: number }) =>
+  updateToken: (
+    name: string,
+    data: { chats: string[]; groups: string[]; accounts?: string[]; max_age_days: number }
+  ) =>
     reqJSON<{ record: TokenRecord }>(`/api/admin/tokens/${encodeURIComponent(name)}`, {
       method: "PATCH",
       body: JSON.stringify(data),
@@ -568,14 +683,16 @@ export const api = {
   logs: (limit = 120) =>
     reqJSON<{ count: number; entries: LogEntry[] }>(`/api/admin/logs?limit=${limit}`),
 
-  resetSession: () =>
-    reqJSON<{ reset: string; wa_status: WAStatus }>("/api/admin/reset/session", {
+  resetSession: (accountId?: string) =>
+    reqJSON<{ reset: string; account_id?: string; wa_status: WAStatus }>("/api/admin/reset/session", {
       method: "POST",
+      body: JSON.stringify({ account_id: accountId || undefined }),
     }),
 
-  resetAccount: () =>
-    reqJSON<{ reset: string; wa_status: WAStatus }>("/api/admin/reset/account", {
+  resetAccount: (accountId?: string) =>
+    reqJSON<{ reset: string; account_id?: string; wa_status: WAStatus }>("/api/admin/reset/account", {
       method: "POST",
+      body: JSON.stringify({ account_id: accountId || undefined }),
     }),
 
   resetAll: (confirm: string) =>

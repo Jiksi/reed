@@ -7,11 +7,28 @@ export const Route = createFileRoute("/app/_authed/")({
 })
 
 function AppDashboardRoute() {
-  const { waStatus, syncJobs, setSyncJobs, setWAStatus } = useReedWorkspace()
+  const {
+    waStatus,
+    accounts,
+    selectedAccountId,
+    setSelectedAccountId,
+    setAccounts,
+    refreshAccounts,
+    setAddAccountOpen,
+    syncJobs,
+    setSyncJobs,
+    setWAStatus,
+  } = useReedWorkspace()
 
   return (
     <DashboardPage
       waStatus={waStatus}
+      accounts={accounts}
+      selectedAccountId={selectedAccountId}
+      onSelectAccount={setSelectedAccountId}
+      onAccountsUpdated={setAccounts}
+      onRefreshAccounts={refreshAccounts}
+      onOpenAddAccount={() => setAddAccountOpen(true)}
       syncJobs={syncJobs}
       onJobsUpdated={setSyncJobs}
       onWAStatusUpdated={setWAStatus}

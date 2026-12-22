@@ -29,6 +29,7 @@ var (
 )
 
 type ImportResult struct {
+	AccountID         string `json:"account_id,omitempty"`
 	ChatJID           string `json:"chat_jid"`
 	ChatLabel         string `json:"chat_label"`
 	ParsedCount       int    `json:"parsed_count"`
@@ -45,6 +46,11 @@ type parsedMessage struct {
 }
 
 func ImportReader(ctx context.Context, st *store.Store, chatJID, chatLabel, filename string, r io.Reader) (ImportResult, error) {
+	return ImportReaderForAccount(ctx, st, store.DefaultAccountID, chatJID, chatLabel, filename, r)
+}
+
+func ImportReaderForAccount(ctx context.Context, st *store.Store, accountID, chatJID, chatLabel, filename string, r io.Reader) (ImportResult, error) {
+	accountID = store.NormalizeAccountID(accountID)
 	if st == nil {
 		return ImportResult{}, fmt.Errorf("store is required")
 	}
@@ -79,6 +85,7 @@ func ImportReader(ctx context.Context, st *store.Store, chatJID, chatLabel, file
 
 	isGroup := strings.HasSuffix(chatJID, "@g.us")
 	res := ImportResult{
+		AccountID:   accountID,
 		ChatJID:     chatJID,
 		ChatLabel:   chatLabel,
 		ParsedCount: len(msgs),
@@ -86,7 +93,7 @@ func ImportReader(ctx context.Context, st *store.Store, chatJID, chatLabel, file
 
 	seenCounts := make(map[string]int, len(msgs))
 	for _, m := range msgs {
-		baseKey := fmt.Sprintf("%s|%d|%s|%s", chatJID, m.ts, m.sender, m.text)
+		baseKey := fmt.Sprintf("%s|%s|%d|%s|%s", accountID, chatJID, m.ts, m.sender, m.text)
 		occ := seenCounts[baseKey]
 		seenCounts[baseKey] = occ + 1
 
@@ -96,6 +103,7 @@ func ImportReader(ctx context.Context, st *store.Store, chatJID, chatLabel, file
 		urlsJSON := extractURLsJSON(m.text)
 
 		inserted, err := st.SaveMessageCounted(ctx, store.MessageRecord{
+			AccountID:  accountID,
 			ID:         msgID,
 			ChatJID:    chatJID,
 			SenderName: m.sender,
@@ -123,6 +131,7 @@ func ImportReader(ctx context.Context, st *store.Store, chatJID, chatLabel, file
 	}
 
 	_ = st.UpsertDirectoryChat(ctx, store.DirectoryEntry{
+		AccountID:     accountID,
 		JID:           chatJID,
 		Name:          chatLabel,
 		IsGroup:       isGroup,

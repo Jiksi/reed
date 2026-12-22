@@ -28,6 +28,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import {
+  type AccountWithStatus,
   type AdminMessage,
   type AdminSearchResult,
   api,
@@ -65,9 +66,12 @@ const ChatStatsDialog = lazy(() =>
 
 interface ChatsPageProps {
   waStatus: WAStatus
+  accounts: AccountWithStatus[]
+  selectedAccountId: string
   eventTick?: number
   urlChat?: string
-  onUrlChatChange?: (chat?: string) => void
+  urlAccount?: string
+  onUrlChatChange?: (chat?: string, account?: string) => void
 }
 
 function getInitials(label: string) {
@@ -116,11 +120,17 @@ function mergeChronologicalMessages(existing: AdminMessage[], latestBatch: Admin
 
 export function ChatsPage({
   waStatus,
+  accounts,
+  selectedAccountId,
   eventTick = 0,
   urlChat = "",
+  urlAccount = "",
   onUrlChatChange,
 }: ChatsPageProps) {
   const { language, t } = useLanguage()
+
+  const showAccountBadge = selectedAccountId === "all" && accounts.length > 1
+  const accountMap = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts])
 
   const [isDesktop, setIsDesktop] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth >= 1024 : true
@@ -133,7 +143,7 @@ export function ChatsPage({
     return () => mql.removeEventListener("change", onChange)
   }, [])
 
-  const cachedChats = getDirectoryWhitelistedCache()
+  const cachedChats = selectedAccountId === "all" ? getDirectoryWhitelistedCache() : undefined
   const [mode, setMode] = useState<"viewer" | "search">("viewer")
   const [chats, setChats] = useState<DirectoryEntry[]>(() => cachedChats ?? [])
   const [groups, setGroups] = useState<ChatGroup[]>([])
@@ -141,12 +151,15 @@ export function ChatsPage({
   const [chatFilter, setChatFilter] = useState("")
   const deferredChatFilter = useDeferredValue(chatFilter)
   const [selectedChat, setSelectedChat] = useState<string>(urlChat)
+  const [selectedChatAccount, setSelectedChatAccount] = useState<string>(
+    urlAccount || (selectedAccountId !== "all" ? selectedAccountId : "")
+  )
   const [mobileShowChat, setMobileShowChat] = useState<boolean>(() => Boolean(urlChat))
   const [msgType, setMsgType] = useState("all")
   const [aiView, setAiView] = useState(true)
 
   const [messages, setMessages] = useState<AdminMessage[]>(() =>
-    urlChat ? getMessagesCache(urlChat, "all") ?? [] : []
+    urlChat ? getMessagesCache(urlChat, "all", urlAccount || "all") ?? [] : []
   )
   const [loadingMsgs, setLoadingMsgs] = useState(false)
   const [loadingOlder, setLoadingOlder] = useState(false)
@@ -172,21 +185,35 @@ export function ChatsPage({
   const [syncingAll, setSyncingAll] = useState(false)
 
   const refreshChatList = useCallback(() => {
-    Promise.all([api.directory({ whitelisted: "true" }), api.groups().catch(() => ({ count: 0, groups: [] }))])
+    Promise.all([
+      api.directory({
+        account: selectedAccountId !== "all" ? selectedAccountId : undefined,
+        whitelisted: "true",
+      }),
+      api.groups().catch(() => ({ count: 0, groups: [] })),
+    ])
       .then(([res, grpRes]) => {
         setChats(res.entries)
         setGroups(grpRes.groups)
-        setCached("directory:whitelisted", res.entries)
+        if (selectedAccountId === "all") {
+          setCached("directory:whitelisted", res.entries)
+        }
         setSelectedChat((prev) => {
-          if (prev) return prev
+          const exists = res.entries.some(
+            (c) =>
+              (c.label === prev || c.jid === prev) &&
+              (!selectedChatAccount || (c.account_id || "default") === selectedChatAccount)
+          )
+          if (prev && exists) return prev
           if (isDesktop && res.entries.length > 0) {
+            setSelectedChatAccount(res.entries[0].account_id || "default")
             return res.entries[0].label || res.entries[0].jid
           }
-          return prev
+          return exists ? prev : ""
         })
       })
       .catch((err: any) => toast.error(err.message))
-  }, [isDesktop])
+  }, [isDesktop, selectedAccountId, selectedChatAccount])
 
   useEffect(() => {
     refreshChatList()
@@ -195,13 +222,23 @@ export function ChatsPage({
   useEffect(() => {
     if (isDesktop && !selectedChat && chats.length > 0) {
       setSelectedChat(chats[0].label || chats[0].jid)
+      setSelectedChatAccount(chats[0].account_id || "default")
     }
   }, [isDesktop, selectedChat, chats])
 
   const currentChatEntry = useMemo(
-    () => chats.find((c) => c.label === selectedChat || c.jid === selectedChat),
-    [chats, selectedChat]
+    () =>
+      chats.find(
+        (c) =>
+          (c.label === selectedChat || c.jid === selectedChat) &&
+          (!selectedChatAccount || (c.account_id || "default") === selectedChatAccount)
+      ) ?? chats.find((c) => c.label === selectedChat || c.jid === selectedChat),
+    [chats, selectedChat, selectedChatAccount]
   )
+  const effectiveChatAccount =
+    selectedChatAccount ||
+    currentChatEntry?.account_id ||
+    (selectedAccountId !== "all" ? selectedAccountId : undefined)
 
   const formatDayDivider = useCallback(
     (ts: number) => {
@@ -286,7 +323,10 @@ export function ChatsPage({
     getScrollElement: () => chatListRef.current,
     estimateSize: () => 62,
     overscan: 10,
-    getItemKey: (idx) => visibleChats[idx]?.jid ?? idx,
+    getItemKey: (idx) => {
+      const c = visibleChats[idx]
+      return c ? `${c.account_id || "default"}::${c.jid}` : idx
+    },
   })
 
   const messageVirtualizer = useVirtualizer({
@@ -320,12 +360,18 @@ export function ChatsPage({
     overscan: 8,
     getItemKey: (idx) => {
       const hit = searchResults[idx]
-      return hit ? `${hit.chat_jid}-${hit.id}` : idx
+      return hit ? `${hit.account_id || "default"}-${hit.chat_jid}-${hit.id}` : idx
     },
   })
 
   const loadMessages = useCallback(
-    async (chatRef: string, typeFilter: string, beforeTS?: number, silent = false) => {
+    async (
+      chatRef: string,
+      accountRef: string | undefined,
+      typeFilter: string,
+      beforeTS?: number,
+      silent = false
+    ) => {
       if (!chatRef) return
       const reqSeq = beforeTS ? msgReqSeqRef.current : ++msgReqSeqRef.current
       if (beforeTS) {
@@ -351,6 +397,7 @@ export function ChatsPage({
 
       try {
         const res = await api.messages({
+          account: accountRef,
           chat: chatRef,
           msg_type: typeFilter,
           limit: 50,
@@ -379,7 +426,7 @@ export function ChatsPage({
             !silent || nearBottom ? { type: "bottom" } : { type: "none" }
           setMessages((prev) => {
             const next = silent ? mergeChronologicalMessages(prev, chronological) : chronological
-            setMessagesCache(chatRef, typeFilter, chronological)
+            setMessagesCache(chatRef, typeFilter, chronological, accountRef || "all")
             return next
           })
           setHasMoreOlder((prevHasMore) => (silent ? prevHasMore : res.messages.length === 50))
@@ -435,19 +482,19 @@ export function ChatsPage({
   useEffect(() => {
     if (!selectedChat) return
     initialScrollDoneRef.current = false
-    const cached = getMessagesCache(selectedChat, msgType)
+    const cached = getMessagesCache(selectedChat, msgType, effectiveChatAccount || "all")
     if (cached) {
       scrollIntentRef.current = { type: "bottom" }
       setMessages(cached)
       setHasMoreOlder(cached.length === 50)
-      loadMessages(selectedChat, msgType, undefined, true)
+      loadMessages(selectedChat, effectiveChatAccount, msgType, undefined, true)
     } else {
       setMessages([])
       setHasMoreOlder(false)
-      loadMessages(selectedChat, msgType, undefined, false)
+      loadMessages(selectedChat, effectiveChatAccount, msgType, undefined, false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedChat, msgType])
+  }, [selectedChat, effectiveChatAccount, msgType])
 
   const prevEventTickRef = useRef(eventTick)
   useEffect(() => {
@@ -455,9 +502,9 @@ export function ChatsPage({
     prevEventTickRef.current = eventTick
     refreshChatList()
     if (selectedChat) {
-      loadMessages(selectedChat, msgType, undefined, true)
+      loadMessages(selectedChat, effectiveChatAccount, msgType, undefined, true)
     }
-  }, [eventTick, refreshChatList, selectedChat, msgType, loadMessages])
+  }, [eventTick, refreshChatList, selectedChat, effectiveChatAccount, msgType, loadMessages])
 
   const handleMessageScroll = useCallback(() => {
     const viewport = scrollContainerRef.current
@@ -471,13 +518,14 @@ export function ChatsPage({
       viewport.scrollHeight > viewport.clientHeight + 80 &&
       viewport.scrollTop < 100
     ) {
-      loadMessages(selectedChat, msgType, messages[0].ts)
+      loadMessages(selectedChat, effectiveChatAccount, msgType, messages[0].ts)
     }
-  }, [hasMoreOlder, loadMessages, loadingMsgs, messages, msgType, selectedChat])
+  }, [hasMoreOlder, loadMessages, loadingMsgs, messages, msgType, selectedChat, effectiveChatAccount])
 
-  const handleSelectChat = (labelOrJID: string) => {
+  const handleSelectChat = (labelOrJID: string, accountId?: string) => {
     setSelectedChat(labelOrJID)
-    onUrlChatChange?.(labelOrJID)
+    setSelectedChatAccount(accountId || "")
+    onUrlChatChange?.(labelOrJID, accountId)
     setMobileShowChat(true)
     setMode("viewer")
   }
@@ -485,7 +533,7 @@ export function ChatsPage({
   const handleMobileBack = () => {
     setMobileShowChat(false)
     if (urlChat) {
-      onUrlChatChange?.(undefined)
+      onUrlChatChange?.(undefined, undefined)
     }
   }
 
@@ -494,7 +542,7 @@ export function ChatsPage({
     setStatsOpen(true)
     setLoadingStats(true)
     try {
-      const st = await api.chatStats(selectedChat)
+      const st = await api.chatStats(selectedChat, effectiveChatAccount)
       setChatStats(st)
     } catch (err: any) {
       toast.error(err.message)
@@ -506,7 +554,7 @@ export function ChatsPage({
   const handleSyncOlder = async () => {
     if (!currentChatEntry) return
     try {
-      await api.syncChat(currentChatEntry.jid, 10)
+      await api.syncChat(currentChatEntry.jid, 10, currentChatEntry.account_id)
       toast.success(t("chats.syncOlderToast"))
     } catch (err: any) {
       toast.error(err.message)
@@ -516,7 +564,7 @@ export function ChatsPage({
   const handleSyncAll = async (onlyGaps = false) => {
     setSyncingAll(true)
     try {
-      const res = await api.syncAll(10, onlyGaps)
+      const res = await api.syncAll(10, onlyGaps, selectedAccountId)
       if (res.count > 0) {
         toast.success(
           onlyGaps
@@ -538,9 +586,17 @@ export function ChatsPage({
     if (!searchQuery.trim()) return
     setSearching(true)
     try {
+      let chatParam = searchChat
+      let accountParam = selectedAccountId !== "all" ? selectedAccountId : undefined
+      if (searchChat !== "all" && searchChat.includes("::")) {
+        const idx = searchChat.indexOf("::")
+        accountParam = searchChat.slice(0, idx)
+        chatParam = searchChat.slice(idx + 2)
+      }
       const res = await api.search({
+        account: accountParam,
         q: searchQuery.trim(),
-        chat: searchChat,
+        chat: chatParam,
         group: searchGroup,
         msg_type: searchType,
         limit: 50,
@@ -578,7 +634,17 @@ export function ChatsPage({
     { value: "link", label: t("chats.typeLink") },
   ]
 
-  const waConnected = waStatus.state === "connected"
+  const waConnected =
+    selectedAccountId !== "all"
+      ? (accountMap.get(selectedAccountId)?.status?.state ?? waStatus.state) === "connected"
+      : accounts.length > 0
+      ? accounts.some((a) => a.status?.state === "connected")
+      : waStatus.state === "connected"
+
+  const currentChatConnected = currentChatEntry
+    ? (accountMap.get(currentChatEntry.account_id || "default")?.status?.state ?? waStatus.state) ===
+      "connected"
+    : waConnected
 
   if (mode === "search") {
     return (
@@ -646,11 +712,18 @@ export function ChatsPage({
                 className="h-9 flex-1 sm:w-44 rounded-md border border-input bg-background px-2 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
               >
                 <option value="all">{t("chats.allChatsOption")}</option>
-                {chats.map((c) => (
-                  <option key={c.jid} value={c.label || c.jid}>
-                    {c.label || c.name}
-                  </option>
-                ))}
+                {chats.map((c) => {
+                  const key = `${c.account_id || "default"}::${c.jid}`
+                  const val = `${c.account_id || "default"}::${c.label || c.jid}`
+                  return (
+                    <option key={key} value={val}>
+                      {c.label || c.name}
+                      {showAccountBadge && (c.account_name || c.account_id)
+                        ? ` (${c.account_name || c.account_id})`
+                        : ""}
+                    </option>
+                  )
+                })}
               </select>
               <select
                 value={searchType}
@@ -702,6 +775,11 @@ export function ChatsPage({
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <Badge variant="outline">{hit.chat}</Badge>
+                            {showAccountBadge && (hit.account || hit.account_id) && (
+                              <Badge variant="secondary" className="text-[10px]">
+                                {hit.account || hit.account_id}
+                              </Badge>
+                            )}
                             <span className="font-semibold">
                               {hit.from_me ? t("chats.meSender") : hit.sender}
                             </span>
@@ -735,7 +813,7 @@ export function ChatsPage({
                               variant="link"
                               size="sm"
                               className="h-auto p-0 text-xs"
-                              onClick={() => handleSelectChat(hit.chat)}
+                              onClick={() => handleSelectChat(hit.chat, hit.account_id)}
                             >
                               {t("chats.openChatBtn")}
                             </Button>
@@ -834,17 +912,17 @@ export function ChatsPage({
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem asChild>
-                <a href={api.exportUrl("*", "json", aiView)} download>
+                <a href={api.exportUrl("*", "json", aiView, selectedAccountId)} download>
                   <Download className="h-3.5 w-3.5" /> {t("chats.exportAll")} · JSON ({viewModeLabel})
                 </a>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
-                <a href={api.exportUrl("*", "md", aiView)} download>
+                <a href={api.exportUrl("*", "md", aiView, selectedAccountId)} download>
                   <Download className="h-3.5 w-3.5" /> {t("chats.exportAll")} · MD ({viewModeLabel})
                 </a>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
-                <a href={api.exportUrl("*", "csv", aiView)} download>
+                <a href={api.exportUrl("*", "csv", aiView, selectedAccountId)} download>
                   <Download className="h-3.5 w-3.5" /> {t("chats.exportAll")} · CSV ({viewModeLabel})
                 </a>
               </DropdownMenuItem>
@@ -921,12 +999,14 @@ export function ChatsPage({
                 const c = visibleChats[virtualRow.index]
                 if (!c) return null
                 const label = c.label || c.name || c.jid
-                const active = selectedChat === label || selectedChat === c.jid
+                const active =
+                  (selectedChat === label || selectedChat === c.jid) &&
+                  (!effectiveChatAccount || (c.account_id || "default") === effectiveChatAccount)
                 return (
                   <button
                     key={virtualRow.key}
                     type="button"
-                    onClick={() => handleSelectChat(label)}
+                    onClick={() => handleSelectChat(label, c.account_id || "default")}
                     style={{
                       position: "absolute",
                       top: 0,
@@ -953,7 +1033,19 @@ export function ChatsPage({
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-sm truncate">{label}</span>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-medium text-sm truncate">{label}</span>
+                          {showAccountBadge && (c.account_name || c.account_id) && (
+                            <span
+                              className={cn(
+                                "inline-flex items-center gap-1 rounded-full border px-1.5 py-0 text-[10px] leading-4 shrink-0",
+                                getGroupColorStyle(c.account_color).pill
+                              )}
+                            >
+                              {c.account_name || c.account_id}
+                            </span>
+                          )}
+                        </div>
                         <span className="text-[11px] text-muted-foreground shrink-0">
                           {formatRelativeTime(c.newest_message_at || c.last_message_at, language)}
                         </span>
@@ -1041,6 +1133,23 @@ export function ChatsPage({
                     <span className="font-semibold text-sm truncate leading-tight">
                       {selectedChat}
                     </span>
+                    {accounts.length > 1 &&
+                      (currentChatEntry?.account_name || currentChatEntry?.account_id) && (
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded-full border px-1.5 py-0 text-[10px] font-medium leading-4 shrink-0",
+                            getGroupColorStyle(currentChatEntry.account_color).pill
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              "h-1.5 w-1.5 rounded-full shrink-0",
+                              getGroupColorStyle(currentChatEntry.account_color).dot
+                            )}
+                          />
+                          {currentChatEntry.account_name || currentChatEntry.account_id}
+                        </span>
+                      )}
                     {currentChatEntry?.groups && currentChatEntry.groups.length > 0 && (
                       <div className="hidden sm:flex items-center gap-1 shrink-0">
                         {currentChatEntry.groups.map((g) => {
@@ -1134,7 +1243,7 @@ export function ChatsPage({
                     <DropdownMenuItem onClick={handleOpenStats}>
                       <BarChart3 className="h-3.5 w-3.5" /> {t("chats.statsBtn")}
                     </DropdownMenuItem>
-                    <DropdownMenuItem disabled={!waConnected} onClick={handleSyncOlder}>
+                    <DropdownMenuItem disabled={!currentChatConnected} onClick={handleSyncOlder}>
                       <History className="h-3.5 w-3.5" />
                       {currentChatEntry?.has_recent_gap
                         ? t("chats.syncRecent")
@@ -1142,22 +1251,22 @@ export function ChatsPage({
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem asChild>
-                      <a href={api.exportUrl(selectedChat, "json", aiView)} download>
+                      <a href={api.exportUrl(selectedChat, "json", aiView, effectiveChatAccount)} download>
                         <Download className="h-3.5 w-3.5" /> JSON ({viewModeLabel})
                       </a>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
-                      <a href={api.exportUrl(selectedChat, "md", aiView)} download>
+                      <a href={api.exportUrl(selectedChat, "md", aiView, effectiveChatAccount)} download>
                         <Download className="h-3.5 w-3.5" /> Markdown ({viewModeLabel})
                       </a>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
-                      <a href={api.exportUrl(selectedChat, "csv", aiView)} download>
+                      <a href={api.exportUrl(selectedChat, "csv", aiView, effectiveChatAccount)} download>
                         <Download className="h-3.5 w-3.5" /> CSV ({viewModeLabel})
                       </a>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
-                      <a href={api.exportUrl(selectedChat, "txt", aiView)} download>
+                      <a href={api.exportUrl(selectedChat, "txt", aiView, effectiveChatAccount)} download>
                         <Download className="h-3.5 w-3.5" /> TXT ({viewModeLabel})
                       </a>
                     </DropdownMenuItem>
@@ -1197,7 +1306,7 @@ export function ChatsPage({
                 <Button
                   size="sm"
                   className="h-7 px-2.5 text-xs shrink-0"
-                  disabled={!waConnected}
+                  disabled={!currentChatConnected}
                   onClick={handleSyncOlder}
                 >
                   <History className="h-3 w-3" /> {t("chats.syncRecent")}
@@ -1249,7 +1358,7 @@ export function ChatsPage({
                               disabled={loadingOlder || loadingMsgs}
                               onClick={() =>
                                 messages[0] &&
-                                loadMessages(selectedChat, msgType, messages[0].ts)
+                                loadMessages(selectedChat, effectiveChatAccount, msgType, messages[0].ts)
                               }
                             >
                               {loadingOlder

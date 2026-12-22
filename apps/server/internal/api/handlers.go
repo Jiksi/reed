@@ -29,6 +29,8 @@ type errorBody struct {
 }
 
 type apiMessage struct {
+	AccountID       string                  `json:"account_id,omitempty"`
+	Account         string                  `json:"account,omitempty"`
 	ID              string                  `json:"id"`
 	Chat            string                  `json:"chat"`
 	Groups          []string                `json:"groups,omitempty"`
@@ -79,6 +81,8 @@ func (s *Server) toAPIMessage(m store.MessageView) apiMessage {
 		editedAt = time.Unix(m.EditedAt, 0).Format(time.RFC3339)
 	}
 	return apiMessage{
+		AccountID:       m.AccountID,
+		Account:         m.Account,
 		ID:              m.ID,
 		Chat:            m.Chat,
 		Groups:          m.Groups,
@@ -114,16 +118,23 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "wa_disconnected", "whatsapp client disconnected")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	payload := map[string]any{
 		"status":       "ok",
 		"version":      version.Version,
 		"wa_connected": connected,
-	})
+	}
+	if s.cfg.AccountMgr != nil {
+		accConn, accTotal := s.cfg.AccountMgr.ConnectedCounts()
+		payload["accounts_connected"] = accConn
+		payload["accounts_total"] = accTotal
+	}
+	writeJSON(w, http.StatusOK, payload)
 }
 
 func (s *Server) handleListChats(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("q")
 	group := r.URL.Query().Get("group")
+	account := r.URL.Query().Get("account")
 	limit, err := parseOptionalInt(r.URL.Query().Get("limit"), 20)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid limit")
@@ -132,10 +143,11 @@ func (s *Server) handleListChats(w http.ResponseWriter, r *http.Request) {
 
 	scope := ScopeFromContext(r.Context())
 	chats, err := s.cfg.Store.ListChatsFiltered(r.Context(), store.ListChatsOptions{
-		Query: q,
-		Group: group,
-		Limit: limit,
-		Scope: scope,
+		Account: account,
+		Query:   q,
+		Group:   group,
+		Limit:   limit,
+		Scope:   scope,
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list chats")
@@ -145,6 +157,7 @@ func (s *Server) handleListChats(w http.ResponseWriter, r *http.Request) {
 		chats = []store.ChatSummary{}
 	}
 	authGroups, _ := s.cfg.Store.AuthorizedGroups(r.Context(), scope)
+	authAccounts, _ := s.cfg.Store.AuthorizedAccounts(r.Context(), scope)
 	setAuditCount(r.Context(), len(chats))
 	resp := map[string]any{
 		"count": len(chats),
@@ -152,6 +165,9 @@ func (s *Server) handleListChats(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(authGroups) > 0 {
 		resp["groups"] = authGroups
+	}
+	if len(authAccounts) > 0 {
+		resp["accounts"] = authAccounts
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
@@ -180,6 +196,7 @@ func (s *Server) handleGetMessages(w http.ResponseWriter, r *http.Request) {
 	}
 
 	msgs, err := s.cfg.Store.GetMessages(r.Context(), store.GetMessagesOptions{
+		Account: r.URL.Query().Get("account"),
 		Chat:    chatParam,
 		MsgType: r.URL.Query().Get("msg_type"),
 		Limit:   limit,
@@ -187,6 +204,10 @@ func (s *Server) handleGetMessages(w http.ResponseWriter, r *http.Request) {
 		After:   after,
 		Scope:   ScopeFromContext(r.Context()),
 	})
+	if errors.Is(err, store.ErrAmbiguousChat) {
+		writeError(w, http.StatusConflict, "ambiguous_chat", err.Error())
+		return
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "chat not found")
 		return
@@ -215,7 +236,11 @@ func (s *Server) handleGetChatStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	stats, err := s.cfg.Store.GetChatStats(r.Context(), chatParam, ScopeFromContext(r.Context()))
+	stats, err := s.cfg.Store.GetChatStatsWithAccount(r.Context(), r.URL.Query().Get("account"), chatParam, ScopeFromContext(r.Context()))
+	if errors.Is(err, store.ErrAmbiguousChat) {
+		writeError(w, http.StatusConflict, "ambiguous_chat", err.Error())
+		return
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "chat not found")
 		return
@@ -251,6 +276,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	results, err := s.cfg.Store.Search(r.Context(), store.SearchOptions{
+		Account: r.URL.Query().Get("account"),
 		Query:   q,
 		Chat:    r.URL.Query().Get("chat"),
 		Group:   r.URL.Query().Get("group"),
@@ -261,6 +287,10 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		Limit:   limit,
 		Scope:   ScopeFromContext(r.Context()),
 	})
+	if errors.Is(err, store.ErrAmbiguousChat) {
+		writeError(w, http.StatusConflict, "ambiguous_chat", err.Error())
+		return
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "chat not found")
 		return
@@ -308,12 +338,17 @@ func (s *Server) handleGetContext(w http.ResponseWriter, r *http.Request) {
 	}
 
 	msgs, err := s.cfg.Store.GetContext(r.Context(), store.GetContextOptions{
+		Account:   r.URL.Query().Get("account"),
 		Chat:      chatParam,
 		MessageID: msgID,
 		Before:    before,
 		After:     after,
 		Scope:     ScopeFromContext(r.Context()),
 	})
+	if errors.Is(err, store.ErrAmbiguousChat) {
+		writeError(w, http.StatusConflict, "ambiguous_chat", err.Error())
+		return
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "message or chat not found")
 		return
@@ -354,14 +389,19 @@ func (s *Server) handleListLinks(w http.ResponseWriter, r *http.Request) {
 	}
 
 	links, err := s.cfg.Store.ListSharedLinks(r.Context(), store.ListLinksOptions{
-		Chat:  r.URL.Query().Get("chat"),
-		Group: r.URL.Query().Get("group"),
-		Query: r.URL.Query().Get("q"),
-		Since: since,
-		Until: until,
-		Limit: limit,
-		Scope: ScopeFromContext(r.Context()),
+		Account: r.URL.Query().Get("account"),
+		Chat:    r.URL.Query().Get("chat"),
+		Group:   r.URL.Query().Get("group"),
+		Query:   r.URL.Query().Get("q"),
+		Since:   since,
+		Until:   until,
+		Limit:   limit,
+		Scope:   ScopeFromContext(r.Context()),
 	})
+	if errors.Is(err, store.ErrAmbiguousChat) {
+		writeError(w, http.StatusConflict, "ambiguous_chat", err.Error())
+		return
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "chat not found")
 		return
@@ -398,7 +438,11 @@ func (s *Server) handleGetMessageMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	info, err := s.cfg.Store.GetMessageMedia(r.Context(), chatParam, msgID, ScopeFromContext(r.Context()))
+	info, err := s.cfg.Store.GetMessageMediaWithAccount(r.Context(), r.URL.Query().Get("account"), chatParam, msgID, ScopeFromContext(r.Context()))
+	if errors.Is(err, store.ErrAmbiguousChat) {
+		writeError(w, http.StatusConflict, "ambiguous_chat", err.Error())
+		return
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "media not found")
 		return
@@ -413,6 +457,8 @@ func (s *Server) handleGetMessageMedia(w http.ResponseWriter, r *http.Request) {
 
 	if r.URL.Query().Get("meta") == "1" || r.URL.Query().Get("format") == "info" {
 		meta := map[string]any{
+			"account_id": info.AccountID,
+			"account":    info.Account,
 			"chat":       info.ChatLabel,
 			"message_id": info.MessageID,
 			"type":       info.MsgType,

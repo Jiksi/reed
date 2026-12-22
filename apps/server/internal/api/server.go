@@ -46,10 +46,34 @@ type WAController interface {
 	GetGroupMembers(ctx context.Context, groupJID string) ([]wa.GroupMemberInfo, error)
 }
 
+type AccountManager interface {
+	WAController
+	SessionDisplayPathFor(account store.Account) string
+	AddAccount(ctx context.Context, name, color string) (store.Account, wa.StatusSnapshot, error)
+	RemoveAccount(ctx context.Context, accountID string) error
+	ReloadFilter(ctx context.Context, accountID string) error
+	AccountStatus(accountID string) wa.StatusSnapshot
+	AllStatuses() map[string]wa.StatusSnapshot
+	ConnectedCounts() (connected int, total int)
+	ReconnectAccount(ctx context.Context, accountID string) (wa.StatusSnapshot, error)
+	LogoutAccount(ctx context.Context, accountID string) (wa.StatusSnapshot, error)
+	ResetSessionAccount(ctx context.Context, accountID string) (wa.StatusSnapshot, error)
+	RefreshDirectoryAccount(ctx context.Context, accountID string) (int, error)
+	GetGroupMembersAccount(ctx context.Context, accountID, groupJID string) ([]wa.GroupMemberInfo, error)
+	SetAccountPaused(ctx context.Context, accountID string, paused bool) error
+	ResetAllSessions(ctx context.Context) error
+}
+
 type SyncController interface {
 	StartChatSync(ctx context.Context, chatJID string, maxChunks int) (store.SyncJob, error)
 	StartSyncAll(ctx context.Context, maxChunksPerChat int, onlyGaps bool) ([]store.SyncJob, error)
 	CancelJob(ctx context.Context, jobID int64) bool
+}
+
+type MultiSyncController interface {
+	SyncController
+	StartChatSyncForAccount(ctx context.Context, accountID, chatJID string, maxChunks int) (store.SyncJob, error)
+	StartSyncAllForAccount(ctx context.Context, accountID string, maxChunksPerChat int, onlyGaps bool) ([]store.SyncJob, error)
 }
 
 type ServerConfig struct {
@@ -62,6 +86,7 @@ type ServerConfig struct {
 	Redactor         *privacy.Redactor
 	WAStatus         WAStatusProvider
 	WAControl        WAController
+	AccountMgr       AccountManager
 	SyncManager      SyncController
 	EventHub         *wa.EventHub
 	LogBuffer        *wa.LogBuffer
@@ -126,9 +151,17 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	if cfg.RateLimitPerMn <= 0 {
 		cfg.RateLimitPerMn = 60
 	}
+	if cfg.WAControl == nil && cfg.AccountMgr != nil {
+		cfg.WAControl = cfg.AccountMgr
+	}
 	if cfg.WAControl == nil && cfg.WAStatus != nil {
 		if wc, ok := cfg.WAStatus.(WAController); ok {
 			cfg.WAControl = wc
+		}
+	}
+	if cfg.AccountMgr == nil && cfg.WAControl != nil {
+		if am, ok := cfg.WAControl.(AccountManager); ok {
+			cfg.AccountMgr = am
 		}
 	}
 	if cfg.MediaStore == nil && strings.TrimSpace(cfg.MediaDir) != "" {
@@ -240,6 +273,18 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 			pr.Post("/wa/connect", s.handleAdminWAConnect)
 			pr.Post("/wa/logout", s.handleAdminWALogout)
 			pr.Post("/wa/refresh-directory", s.handleAdminWARefreshDirectory)
+
+			pr.Get("/accounts", s.handleAdminListAccounts)
+			pr.Post("/accounts", s.handleAdminCreateAccount)
+			pr.Patch("/accounts/{id}", s.handleAdminUpdateAccount)
+			pr.Delete("/accounts/{id}", s.handleAdminDeleteAccount)
+			pr.Post("/accounts/{id}/connect", s.handleAdminAccountConnect)
+			pr.Post("/accounts/{id}/logout", s.handleAdminAccountLogout)
+			pr.Post("/accounts/{id}/reset-session", s.handleAdminAccountResetSession)
+			pr.Post("/accounts/{id}/reset-data", s.handleAdminAccountResetData)
+			pr.Post("/accounts/{id}/pause", s.handleAdminSetAccountPaused(true))
+			pr.Post("/accounts/{id}/resume", s.handleAdminSetAccountPaused(false))
+			pr.Post("/accounts/{id}/refresh-directory", s.handleAdminAccountRefreshDirectory)
 
 			pr.Get("/directory", s.handleAdminDirectory)
 			pr.Put("/whitelist", s.handleAdminUpdateWhitelist)

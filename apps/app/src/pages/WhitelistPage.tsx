@@ -25,6 +25,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import {
+  type AccountWithStatus,
   type AppSettings,
   api,
   type ChatGroup,
@@ -97,14 +98,21 @@ function getPageItems(current: number, totalPages: number): Array<number | "elli
 
 interface WhitelistPageProps {
   waStatus: WAStatus
+  accounts: AccountWithStatus[]
+  selectedAccountId: string
   syncJobs: SyncJob[]
   onJobsUpdated: (jobs: SyncJob[]) => void
+}
+
+function entryCompositeKey(accountId: string | undefined, jid: string): string {
+  return `${accountId || "default"}::${jid}`
 }
 
 type TranslateFn = (key: TranslationKey, vars?: Record<string, string | number>) => string
 
 interface RowProps {
   entry: DirectoryEntry
+  showAccountBadge: boolean
   groups: ChatGroup[]
   activeJob?: SyncJob
   waConnected: boolean
@@ -249,7 +257,10 @@ function RowActionsMenu({
         {entry.whitelisted && (
           <>
             <DropdownMenuItem asChild>
-              <Link to="/app/ui/chats" search={{ chat: entry.label || entry.jid }}>
+              <Link
+                to="/app/ui/chats"
+                search={{ chat: entry.label || entry.jid, account: entry.account_id || undefined }}
+              >
                 <ExternalLink className="h-3.5 w-3.5" /> {t("whitelist.menuOpenInExplorer")}
               </Link>
             </DropdownMenuItem>
@@ -258,17 +269,17 @@ function RowActionsMenu({
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
-              <a href={api.exportUrl(entry.jid, "json", true)} download>
+              <a href={api.exportUrl(entry.jid, "json", true, entry.account_id)} download>
                 <Download className="h-3.5 w-3.5" /> {t("whitelist.menuExportJsonRedacted")}
               </a>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <a href={api.exportUrl(entry.jid, "md", false)} download>
+              <a href={api.exportUrl(entry.jid, "md", false, entry.account_id)} download>
                 <Download className="h-3.5 w-3.5" /> {t("whitelist.menuExportMdRaw")}
               </a>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <a href={api.exportUrl(entry.jid, "csv", true)} download>
+              <a href={api.exportUrl(entry.jid, "csv", true, entry.account_id)} download>
                 <Download className="h-3.5 w-3.5" /> {t("whitelist.menuExportCsv")}
               </a>
             </DropdownMenuItem>
@@ -308,6 +319,7 @@ function formatMessageSummary(entry: DirectoryEntry, language: Language, t: Tran
 
 const WhitelistMobileCard = memo(function WhitelistMobileCard({
   entry,
+  showAccountBadge,
   groups,
   activeJob,
   waConnected,
@@ -347,7 +359,22 @@ const WhitelistMobileCard = memo(function WhitelistMobileCard({
             <User className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
           )}
           <div className="min-w-0 flex-1">
-            <div className="font-medium text-sm truncate">{entry.name}</div>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <div className="font-medium text-sm truncate">{entry.name}</div>
+              {showAccountBadge && (entry.account_name || entry.account_id) && (
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-none shrink-0",
+                    getGroupColorStyle(entry.account_color).pill
+                  )}
+                >
+                  <span
+                    className={cn("h-1.5 w-1.5 rounded-full", getGroupColorStyle(entry.account_color).dot)}
+                  />
+                  {entry.account_name || entry.account_id}
+                </span>
+              )}
+            </div>
             <div className="text-[11px] text-muted-foreground font-mono truncate">{entry.jid}</div>
           </div>
         </div>
@@ -468,6 +495,7 @@ const WhitelistMobileCard = memo(function WhitelistMobileCard({
 
 const WhitelistDesktopRow = memo(function WhitelistDesktopRow({
   entry,
+  showAccountBadge,
   groups,
   activeJob,
   waConnected,
@@ -509,7 +537,22 @@ const WhitelistDesktopRow = memo(function WhitelistDesktopRow({
             <User className="h-4 w-4 text-muted-foreground shrink-0" />
           )}
           <div className="min-w-0">
-            <div className="font-medium truncate max-w-[230px]">{entry.name}</div>
+            <div className="flex items-center gap-1.5">
+              <div className="font-medium truncate max-w-[200px]">{entry.name}</div>
+              {showAccountBadge && (entry.account_name || entry.account_id) && (
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-none shrink-0",
+                    getGroupColorStyle(entry.account_color).pill
+                  )}
+                >
+                  <span
+                    className={cn("h-1.5 w-1.5 rounded-full", getGroupColorStyle(entry.account_color).dot)}
+                  />
+                  {entry.account_name || entry.account_id}
+                </span>
+              )}
+            </div>
             <div className="text-[11px] text-muted-foreground font-mono truncate max-w-[230px]">
               {entry.jid}
             </div>
@@ -647,9 +690,18 @@ const WhitelistDesktopRow = memo(function WhitelistDesktopRow({
   )
 })
 
-export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPageProps) {
+export function WhitelistPage({
+  waStatus,
+  accounts,
+  selectedAccountId,
+  syncJobs,
+  onJobsUpdated,
+}: WhitelistPageProps) {
   const { language, t } = useLanguage()
   const isMobile = useIsMobile()
+
+  const showAccountBadge = selectedAccountId === "all" && accounts.length > 1
+  const accountMap = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts])
 
   const [filterTab, setFilterTab] = useState<"all" | "whitelisted" | "group" | "dm">("all")
   const [groupFilter, setGroupFilter] = useState<string>("all")
@@ -668,7 +720,14 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
 
-  const initialCache = getDirectoryPageCache("all", "", 1, DEFAULT_PAGE_SIZE, "all")
+  const initialCache = getDirectoryPageCache(
+    "all",
+    "",
+    1,
+    DEFAULT_PAGE_SIZE,
+    "all",
+    selectedAccountId
+  )
   const [entries, setEntries] = useState<DirectoryEntry[]>(() => initialCache?.entries ?? [])
   const [total, setTotal] = useState<number>(() => initialCache?.total ?? 0)
   const [counts, setCounts] = useState<DirectoryCounts>(() => initialCache?.counts ?? EMPTY_COUNTS)
@@ -681,6 +740,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
   const [settings, setSettings] = useState<AppSettings | null>(() => getSettingsCache() ?? null)
 
   const [importOpen, setImportOpen] = useState(false)
+  const [importAccountId, setImportAccountId] = useState("default")
   const [importJID, setImportJID] = useState("")
   const [importLabel, setImportLabel] = useState("")
   const [importFile, setImportFile] = useState<File | null>(null)
@@ -708,11 +768,22 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
     }
   }, [])
 
+  useEffect(() => {
+    setPage(1)
+  }, [selectedAccountId])
+
   const loadDirectoryPage = useCallback(
     async (opts?: { silent?: boolean }) => {
       const seq = ++reqSeqRef.current
       const q = debouncedQuery
-      const cached = getDirectoryPageCache(filterTab, q, page, pageSize, groupFilter)
+      const cached = getDirectoryPageCache(
+        filterTab,
+        q,
+        page,
+        pageSize,
+        groupFilter,
+        selectedAccountId
+      )
       if (cached && !opts?.silent) {
         setEntries(cached.entries)
         setTotal(cached.total)
@@ -725,6 +796,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
 
       try {
         const res = await api.directory({
+          account: selectedAccountId !== "all" ? selectedAccountId : undefined,
           q: q || undefined,
           type: filterTab === "group" || filterTab === "dm" ? filterTab : undefined,
           whitelisted: filterTab === "whitelisted" ? "true" : undefined,
@@ -755,7 +827,8 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
             total: nextTotal,
             counts: nextCounts,
           },
-          groupFilter
+          groupFilter,
+          selectedAccountId
         )
       } catch (err: any) {
         if (seq === reqSeqRef.current && !opts?.silent) {
@@ -768,7 +841,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
         }
       }
     },
-    [debouncedQuery, entries.length, filterTab, groupFilter, page, pageSize, t]
+    [debouncedQuery, entries.length, filterTab, groupFilter, page, pageSize, selectedAccountId, t]
   )
 
   useEffect(() => {
@@ -794,11 +867,17 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
 
   useEffect(() => {
     if (!importOpen) return
+    const targetAcc =
+      importAccountId && importAccountId !== "all"
+        ? importAccountId
+        : selectedAccountId !== "all"
+        ? selectedAccountId
+        : accounts[0]?.id || "default"
     api
-      .directory({ limit: 150, offset: 0 })
+      .directory({ account: targetAcc, limit: 150, offset: 0 })
       .then((res) => setImportOptions(res.entries))
       .catch(() => {})
-  }, [importOpen])
+  }, [importOpen, importAccountId, selectedAccountId, accounts])
 
   const finishedJobsCount = useMemo(
     () => syncJobs.filter((j) => j.status === "completed" || j.status === "failed").length,
@@ -821,8 +900,9 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
   const activeJobByChat = useMemo(() => {
     const map = new Map<string, SyncJob>()
     for (const j of syncJobs) {
-      if ((j.status === "running" || j.status === "queued") && !map.has(j.chat_jid)) {
-        map.set(j.chat_jid, j)
+      const key = entryCompositeKey(j.account_id, j.chat_jid)
+      if ((j.status === "running" || j.status === "queued") && !map.has(key)) {
+        map.set(key, j)
       }
     }
     return map
@@ -858,6 +938,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
     ) => {
       const autoMembers = Boolean(settingsRef.current?.auto_whitelist_group_members && entry.is_group)
       const next = {
+        account_id: entry.account_id || "default",
         jid: entry.jid,
         whitelisted: patch.whitelisted ?? entry.whitelisted,
         label: patch.label ?? (entry.label || entry.name || entry.jid),
@@ -880,7 +961,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
         }
         setEntries((prev) =>
           prev.map((item) =>
-            item.jid === entry.jid
+            item.jid === entry.jid && (item.account_id || "default") === (entry.account_id || "default")
               ? {
                   ...item,
                   whitelisted: next.whitelisted,
@@ -908,9 +989,13 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
   const handleSetChatGroups = useCallback(
     async (entry: DirectoryEntry, groupIds: string[]) => {
       try {
-        const res = await api.setChatGroups(entry.jid, groupIds)
+        const res = await api.setChatGroups(entry.jid, groupIds, entry.account_id)
         setEntries((prev) =>
-          prev.map((item) => (item.jid === entry.jid ? { ...item, groups: res.groups } : item))
+          prev.map((item) =>
+            item.jid === entry.jid && (item.account_id || "default") === (entry.account_id || "default")
+              ? { ...item, groups: res.groups }
+              : item
+          )
         )
         invalidateDirectoryCache()
         toast.success(t("whitelist.groupAssignedToast", { label: entry.label || entry.name }))
@@ -999,7 +1084,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
   const handleWhitelistGroupMembers = useCallback(
     async (entry: DirectoryEntry) => {
       try {
-        const res = await api.whitelistGroupMembers(entry.jid)
+        const res = await api.whitelistGroupMembers(entry.jid, entry.account_id)
         toast.success(
           t("whitelist.groupMembersAddedToast", {
             added: res.added_members,
@@ -1019,7 +1104,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
   const handleRefreshDirectory = async () => {
     setRefreshingDir(true)
     try {
-      const res = await api.waRefreshDirectory()
+      const res = await api.waRefreshDirectory(selectedAccountId)
       toast.success(t("whitelist.refreshDirToast", { count: res.updated }))
       invalidateDirectoryCache()
       loadDirectoryPage({ silent: true })
@@ -1036,7 +1121,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
   const handleSyncChat = useCallback(
     async (entry: DirectoryEntry) => {
       try {
-        const job = await api.syncChat(entry.jid, Number(chunksPerSync))
+        const job = await api.syncChat(entry.jid, Number(chunksPerSync), entry.account_id)
         onJobsUpdated([job, ...syncJobsRef.current])
         toast.success(t("whitelist.syncChatToast", { label: entry.label || entry.name }))
       } catch (err: any) {
@@ -1051,6 +1136,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
   }, [])
 
   const handleOpenImportForChat = useCallback((entry: DirectoryEntry) => {
+    setImportAccountId(entry.account_id || "default")
     setImportJID(entry.jid)
     setImportLabel(entry.label || entry.name)
     setImportOpen(true)
@@ -1059,7 +1145,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
   const handleSyncAll = async (onlyGaps = false) => {
     setSyncingAll(true)
     try {
-      const res = await api.syncAll(Number(chunksPerSync), onlyGaps)
+      const res = await api.syncAll(Number(chunksPerSync), onlyGaps, selectedAccountId)
       if (res.jobs.length > 0) {
         onJobsUpdated([...res.jobs, ...syncJobs])
         toast.success(
@@ -1092,7 +1178,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
         return
       }
       try {
-        const res = await api.purgeChat(entry.jid)
+        const res = await api.purgeChat(entry.jid, entry.account_id)
         toast.success(t("whitelist.purgeSuccess", { count: res.deleted }))
         invalidateDirectoryCache()
         loadDirectoryPage({ silent: true })
@@ -1115,7 +1201,8 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
         importFile,
         importJID.trim(),
         importLabel.trim() || importJID.trim(),
-        true
+        true,
+        importAccountId
       )
       toast.success(
         t("whitelist.importSuccessToast", {
@@ -1134,7 +1221,18 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
     }
   }
 
-  const waConnected = waStatus.state === "connected"
+  const waConnected =
+    selectedAccountId !== "all"
+      ? (accountMap.get(selectedAccountId)?.status?.state ?? waStatus.state) === "connected"
+      : accounts.length > 0
+      ? accounts.some((a) => a.status?.state === "connected")
+      : waStatus.state === "connected"
+
+  const isEntryAccountConnected = (entry: DirectoryEntry) => {
+    const acc = accountMap.get(entry.account_id || "default")
+    if (acc?.status) return acc.status.state === "connected"
+    return waConnected
+  }
 
   return (
     <div className="space-y-4">
@@ -1176,7 +1274,16 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
             {t("whitelist.refreshWa")}
           </Button>
 
-          <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setImportAccountId(
+                selectedAccountId !== "all" ? selectedAccountId : accounts[0]?.id || "default"
+              )
+              setImportOpen(true)
+            }}
+          >
             <Upload className="h-3.5 w-3.5" />
             {t("whitelist.importExport")}
           </Button>
@@ -1341,25 +1448,29 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                   {t("whitelist.emptyChatsAfter")}
                 </div>
               ) : (
-                entries.map((entry) => (
-                  <WhitelistMobileCard
-                    key={entry.jid}
-                    entry={entry}
-                    groups={groups}
-                    activeJob={activeJobByChat.get(entry.jid)}
-                    waConnected={waConnected}
-                    language={language}
-                    t={t}
-                    onUpdateRow={updateRow}
-                    onSetChatGroups={handleSetChatGroups}
-                    onOpenManageGroups={() => setManageGroupsOpen(true)}
-                    onSyncChat={handleSyncChat}
-                    onCancelSync={handleCancelSync}
-                    onWhitelistGroupMembers={handleWhitelistGroupMembers}
-                    onOpenImportForChat={handleOpenImportForChat}
-                    onPurge={handlePurge}
-                  />
-                ))
+                entries.map((entry) => {
+                  const key = entryCompositeKey(entry.account_id, entry.jid)
+                  return (
+                    <WhitelistMobileCard
+                      key={key}
+                      entry={entry}
+                      showAccountBadge={showAccountBadge}
+                      groups={groups}
+                      activeJob={activeJobByChat.get(key)}
+                      waConnected={isEntryAccountConnected(entry)}
+                      language={language}
+                      t={t}
+                      onUpdateRow={updateRow}
+                      onSetChatGroups={handleSetChatGroups}
+                      onOpenManageGroups={() => setManageGroupsOpen(true)}
+                      onSyncChat={handleSyncChat}
+                      onCancelSync={handleCancelSync}
+                      onWhitelistGroupMembers={handleWhitelistGroupMembers}
+                      onOpenImportForChat={handleOpenImportForChat}
+                      onPurge={handlePurge}
+                    />
+                  )
+                })
               )}
             </div>
           ) : (
@@ -1392,25 +1503,29 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                       </td>
                     </tr>
                   ) : (
-                    entries.map((entry) => (
-                      <WhitelistDesktopRow
-                        key={entry.jid}
-                        entry={entry}
-                        groups={groups}
-                        activeJob={activeJobByChat.get(entry.jid)}
-                        waConnected={waConnected}
-                        language={language}
-                        t={t}
-                        onUpdateRow={updateRow}
-                        onSetChatGroups={handleSetChatGroups}
-                        onOpenManageGroups={() => setManageGroupsOpen(true)}
-                        onSyncChat={handleSyncChat}
-                        onCancelSync={handleCancelSync}
-                        onWhitelistGroupMembers={handleWhitelistGroupMembers}
-                        onOpenImportForChat={handleOpenImportForChat}
-                        onPurge={handlePurge}
-                      />
-                    ))
+                    entries.map((entry) => {
+                      const key = entryCompositeKey(entry.account_id, entry.jid)
+                      return (
+                        <WhitelistDesktopRow
+                          key={key}
+                          entry={entry}
+                          showAccountBadge={showAccountBadge}
+                          groups={groups}
+                          activeJob={activeJobByChat.get(key)}
+                          waConnected={isEntryAccountConnected(entry)}
+                          language={language}
+                          t={t}
+                          onUpdateRow={updateRow}
+                          onSetChatGroups={handleSetChatGroups}
+                          onOpenManageGroups={() => setManageGroupsOpen(true)}
+                          onSyncChat={handleSyncChat}
+                          onCancelSync={handleCancelSync}
+                          onWhitelistGroupMembers={handleWhitelistGroupMembers}
+                          onOpenImportForChat={handleOpenImportForChat}
+                          onPurge={handlePurge}
+                        />
+                      )
+                    })
                   )}
                 </tbody>
               </table>
@@ -1741,6 +1856,25 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
           </DialogHeader>
           {importOpen && (
             <form onSubmit={handleImportSubmit} className="space-y-4">
+              {accounts.length > 1 && (
+                <div className="space-y-1.5">
+                  <Label>{t("accounts.importAccountLabel")}</Label>
+                  <Select value={importAccountId} onValueChange={setImportAccountId}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {accounts.map((acc) => (
+                        <SelectItem key={acc.id} value={acc.id}>
+                          {acc.name}
+                          {acc.phone ? ` (+${acc.phone})` : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
               <div className="space-y-1.5">
                 <Label>{t("whitelist.importTargetLabel")}</Label>
                 <Select
@@ -1756,7 +1890,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                   </SelectTrigger>
                   <SelectContent>
                     {importOptions.map((e) => (
-                      <SelectItem key={e.jid} value={e.jid}>
+                      <SelectItem key={entryCompositeKey(e.account_id, e.jid)} value={e.jid}>
                         {e.label || e.name} ({e.jid})
                       </SelectItem>
                     ))}

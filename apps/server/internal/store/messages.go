@@ -17,6 +17,7 @@ type MessageReaction struct {
 }
 
 type MessageRecord struct {
+	AccountID       string
 	ID              string
 	ChatJID         string
 	SenderJID       string
@@ -46,6 +47,8 @@ func (s *Store) SaveMessage(ctx context.Context, msg MessageRecord) error {
 }
 
 func (s *Store) SaveMessageCounted(ctx context.Context, msg MessageRecord) (bool, error) {
+	accountID := NormalizeAccountID(msg.AccountID)
+
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, fmt.Errorf("begin save tx: %w", err)
@@ -70,13 +73,13 @@ func (s *Store) SaveMessageCounted(ctx context.Context, msg MessageRecord) (bool
 	}
 
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO chats (jid, name, is_group, last_message_at)
-		VALUES (?, NULLIF(?, ''), ?, ?)
-		ON CONFLICT(jid) DO UPDATE SET
+		INSERT INTO chats (account_id, jid, name, is_group, last_message_at)
+		VALUES (?, ?, NULLIF(?, ''), ?, ?)
+		ON CONFLICT(account_id, jid) DO UPDATE SET
 			name = COALESCE(NULLIF(excluded.name, ''), chats.name),
 			is_group = excluded.is_group,
 			last_message_at = MAX(COALESCE(chats.last_message_at, 0), excluded.last_message_at)
-	`, msg.ChatJID, msg.ChatName, isGroup, msg.Timestamp); err != nil {
+	`, accountID, msg.ChatJID, msg.ChatName, isGroup, msg.Timestamp); err != nil {
 		return false, fmt.Errorf("upsert chat: %w", err)
 	}
 
@@ -87,15 +90,15 @@ func (s *Store) SaveMessageCounted(ctx context.Context, msg MessageRecord) (bool
 
 	res, err := tx.ExecContext(ctx, `
 		INSERT OR IGNORE INTO messages (
-			id, chat_jid, sender_jid, sender_name, ts, text, msg_type, reply_to_id, is_from_me,
+			account_id, id, chat_jid, sender_jid, sender_name, ts, text, msg_type, reply_to_id, is_from_me,
 			media_filename, media_mimetype, media_size, media_local_path, urls,
 			edited_at, is_pinned, reactions, is_forwarded, forwarding_score
 		) VALUES (
-			?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''), ?,
+			?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''), ?,
 			NULLIF(?, ''), NULLIF(?, ''), ?, NULLIF(?, ''), NULLIF(?, ''),
 			?, ?, NULLIF(?, ''), ?, ?
 		)
-	`, msg.ID, msg.ChatJID, msg.SenderJID, msg.SenderName, msg.Timestamp, msg.Text, msg.MsgType, msg.ReplyToID, isFromMe,
+	`, accountID, msg.ID, msg.ChatJID, msg.SenderJID, msg.SenderName, msg.Timestamp, msg.Text, msg.MsgType, msg.ReplyToID, isFromMe,
 		msg.MediaFilename, msg.MediaMimetype, mediaSize, msg.MediaLocalPath, msg.URLs,
 		msg.EditedAt, isPinned, msg.Reactions, isForwarded, msg.ForwardingScore)
 	if err != nil {
@@ -110,18 +113,23 @@ func (s *Store) SaveMessageCounted(ctx context.Context, msg MessageRecord) (bool
 }
 
 func (s *Store) UpdateMessageText(ctx context.Context, chatJID, msgID, newText string) error {
-	_, err := s.UpdateMessageEdit(ctx, chatJID, msgID, newText, "", 0)
+	_, err := s.UpdateMessageEditForAccount(ctx, DefaultAccountID, chatJID, msgID, newText, "", 0)
 	return err
 }
 
 func (s *Store) UpdateMessageEdit(ctx context.Context, chatJID, msgID, newText, urlsJSON string, editedAt int64) (bool, error) {
+	return s.UpdateMessageEditForAccount(ctx, DefaultAccountID, chatJID, msgID, newText, urlsJSON, editedAt)
+}
+
+func (s *Store) UpdateMessageEditForAccount(ctx context.Context, accountID, chatJID, msgID, newText, urlsJSON string, editedAt int64) (bool, error) {
+	accountID = NormalizeAccountID(accountID)
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE messages
 		SET text = ?,
 		    urls = CASE WHEN ? != '' THEN ? ELSE NULLIF(urls, '') END,
 		    edited_at = CASE WHEN ? > 0 THEN ? ELSE edited_at END
-		WHERE id = ? AND chat_jid = ?
-	`, newText, urlsJSON, urlsJSON, editedAt, editedAt, msgID, chatJID)
+		WHERE account_id = ? AND id = ? AND chat_jid = ?
+	`, newText, urlsJSON, urlsJSON, editedAt, editedAt, accountID, msgID, chatJID)
 	if err != nil && err != sql.ErrNoRows {
 		return false, fmt.Errorf("update edited message: %w", err)
 	}
@@ -133,13 +141,18 @@ func (s *Store) UpdateMessageEdit(ctx context.Context, chatJID, msgID, newText, 
 }
 
 func (s *Store) SetMessagePinned(ctx context.Context, chatJID, msgID string, pinned bool) (bool, error) {
+	return s.SetMessagePinnedForAccount(ctx, DefaultAccountID, chatJID, msgID, pinned)
+}
+
+func (s *Store) SetMessagePinnedForAccount(ctx context.Context, accountID, chatJID, msgID string, pinned bool) (bool, error) {
+	accountID = NormalizeAccountID(accountID)
 	val := 0
 	if pinned {
 		val = 1
 	}
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE messages SET is_pinned = ? WHERE id = ? AND chat_jid = ?`,
-		val, msgID, chatJID,
+		`UPDATE messages SET is_pinned = ? WHERE account_id = ? AND id = ? AND chat_jid = ?`,
+		val, accountID, msgID, chatJID,
 	)
 	if err != nil {
 		return false, fmt.Errorf("set message pinned: %w", err)
@@ -149,13 +162,18 @@ func (s *Store) SetMessagePinned(ctx context.Context, chatJID, msgID string, pin
 }
 
 func (s *Store) GetMessagePreview(ctx context.Context, chatJID, msgID string) string {
+	return s.GetMessagePreviewForAccount(ctx, DefaultAccountID, chatJID, msgID)
+}
+
+func (s *Store) GetMessagePreviewForAccount(ctx context.Context, accountID, chatJID, msgID string) string {
+	accountID = NormalizeAccountID(accountID)
 	if strings.TrimSpace(chatJID) == "" || strings.TrimSpace(msgID) == "" {
 		return ""
 	}
 	var text, msgType, filename string
 	err := s.db.QueryRowContext(ctx,
-		`SELECT COALESCE(text, ''), msg_type, COALESCE(media_filename, '') FROM messages WHERE chat_jid = ? AND id = ? LIMIT 1`,
-		chatJID, msgID,
+		`SELECT COALESCE(text, ''), msg_type, COALESCE(media_filename, '') FROM messages WHERE account_id = ? AND chat_jid = ? AND id = ? LIMIT 1`,
+		accountID, chatJID, msgID,
 	).Scan(&text, &msgType, &filename)
 	if err != nil {
 		return ""
@@ -178,6 +196,11 @@ func (s *Store) GetMessagePreview(ctx context.Context, chatJID, msgID string) st
 }
 
 func (s *Store) UpdateMessageReaction(ctx context.Context, chatJID, msgID, senderJID, senderName, emoji string) error {
+	return s.UpdateMessageReactionForAccount(ctx, DefaultAccountID, chatJID, msgID, senderJID, senderName, emoji)
+}
+
+func (s *Store) UpdateMessageReactionForAccount(ctx context.Context, accountID, chatJID, msgID, senderJID, senderName, emoji string) error {
+	accountID = NormalizeAccountID(accountID)
 	if strings.TrimSpace(chatJID) == "" || strings.TrimSpace(msgID) == "" {
 		return nil
 	}
@@ -189,8 +212,8 @@ func (s *Store) UpdateMessageReaction(ctx context.Context, chatJID, msgID, sende
 
 	var raw sql.NullString
 	err = tx.QueryRowContext(ctx,
-		`SELECT COALESCE(reactions, '') FROM messages WHERE chat_jid = ? AND id = ? LIMIT 1`,
-		chatJID, msgID,
+		`SELECT COALESCE(reactions, '') FROM messages WHERE account_id = ? AND chat_jid = ? AND id = ? LIMIT 1`,
+		accountID, chatJID, msgID,
 	).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -238,8 +261,8 @@ func (s *Store) UpdateMessageReaction(ctx context.Context, chatJID, msgID, sende
 	}
 
 	if _, err := tx.ExecContext(ctx,
-		`UPDATE messages SET reactions = NULLIF(?, '') WHERE chat_jid = ? AND id = ?`,
-		encoded, chatJID, msgID,
+		`UPDATE messages SET reactions = NULLIF(?, '') WHERE account_id = ? AND chat_jid = ? AND id = ?`,
+		encoded, accountID, chatJID, msgID,
 	); err != nil {
 		return fmt.Errorf("update message reactions: %w", err)
 	}
@@ -255,16 +278,21 @@ type MessageAnchor struct {
 }
 
 func (s *Store) GetOldestMessageAnchor(ctx context.Context, chatJID string) (MessageAnchor, bool, error) {
+	return s.GetOldestMessageAnchorForAccount(ctx, DefaultAccountID, chatJID)
+}
+
+func (s *Store) GetOldestMessageAnchorForAccount(ctx context.Context, accountID, chatJID string) (MessageAnchor, bool, error) {
+	accountID = NormalizeAccountID(accountID)
 	var a MessageAnchor
 	var fromMe int
 	var senderJID sql.NullString
 	err := s.db.QueryRowContext(ctx, `
 		SELECT id, sender_jid, ts, is_from_me
 		FROM messages
-		WHERE chat_jid = ? AND id NOT LIKE 'import-%'
+		WHERE account_id = ? AND chat_jid = ? AND id NOT LIKE 'import-%'
 		ORDER BY ts ASC, rowid ASC
 		LIMIT 1
-	`, chatJID).Scan(&a.ID, &senderJID, &a.Timestamp, &fromMe)
+	`, accountID, chatJID).Scan(&a.ID, &senderJID, &a.Timestamp, &fromMe)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, false, nil
 	}
@@ -278,6 +306,8 @@ func (s *Store) GetOldestMessageAnchor(ctx context.Context, chatJID string) (Mes
 }
 
 type MessageMediaInfo struct {
+	AccountID  string
+	Account    string
 	MessageID  string
 	ChatJID    string
 	ChatLabel  string
@@ -290,13 +320,17 @@ type MessageMediaInfo struct {
 }
 
 func (s *Store) GetMessageMedia(ctx context.Context, chatRef, msgID string, scope Scope) (MessageMediaInfo, error) {
-	chatJID, chatLabel, err := s.ResolveChat(ctx, chatRef, scope)
+	return s.GetMessageMediaWithAccount(ctx, "", chatRef, msgID, scope)
+}
+
+func (s *Store) GetMessageMediaWithAccount(ctx context.Context, accountRef, chatRef, msgID string, scope Scope) (MessageMediaInfo, error) {
+	accountID, accountName, chatJID, chatLabel, err := s.ResolveChatAccount(ctx, accountRef, chatRef, scope)
 	if err != nil {
 		return MessageMediaInfo{}, err
 	}
 
-	args := []any{chatJID, msgID}
-	where := `chat_jid = ? AND id = ?`
+	args := []any{accountID, chatJID, msgID}
+	where := `account_id = ? AND chat_jid = ? AND id = ?`
 	if minTS := scope.minTimestamp(time.Now()); minTS != nil {
 		where += ` AND ts >= ?`
 		args = append(args, *minTS)
@@ -320,6 +354,8 @@ func (s *Store) GetMessageMedia(ctx context.Context, chatRef, msgID string, scop
 	if strings.TrimSpace(lp.String) == "" {
 		return MessageMediaInfo{}, ErrNotFound
 	}
+	info.AccountID = accountID
+	info.Account = accountName
 	info.ChatJID = chatJID
 	info.ChatLabel = chatLabel
 	info.StorageRef = strings.TrimSpace(lp.String)
@@ -338,10 +374,15 @@ func (s *Store) GetMessageMediaPath(ctx context.Context, chatRef, msgID string, 
 }
 
 func (s *Store) CheckMessageMediaStatus(ctx context.Context, chatJID, msgID string) (exists bool, hasMedia bool, err error) {
+	return s.CheckMessageMediaStatusForAccount(ctx, DefaultAccountID, chatJID, msgID)
+}
+
+func (s *Store) CheckMessageMediaStatusForAccount(ctx context.Context, accountID, chatJID, msgID string) (exists bool, hasMedia bool, err error) {
+	accountID = NormalizeAccountID(accountID)
 	var lp sql.NullString
 	err = s.db.QueryRowContext(ctx,
-		`SELECT media_local_path FROM messages WHERE chat_jid = ? AND id = ? LIMIT 1`,
-		chatJID, msgID,
+		`SELECT media_local_path FROM messages WHERE account_id = ? AND chat_jid = ? AND id = ? LIMIT 1`,
+		accountID, chatJID, msgID,
 	).Scan(&lp)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, false, nil
@@ -353,6 +394,11 @@ func (s *Store) CheckMessageMediaStatus(ctx context.Context, chatJID, msgID stri
 }
 
 func (s *Store) UpdateMessageMedia(ctx context.Context, chatJID, msgID, storageRef string, mediaSize int64) error {
+	return s.UpdateMessageMediaForAccount(ctx, DefaultAccountID, chatJID, msgID, storageRef, mediaSize)
+}
+
+func (s *Store) UpdateMessageMediaForAccount(ctx context.Context, accountID, chatJID, msgID, storageRef string, mediaSize int64) error {
+	accountID = NormalizeAccountID(accountID)
 	if strings.TrimSpace(storageRef) == "" {
 		return nil
 	}
@@ -360,8 +406,8 @@ func (s *Store) UpdateMessageMedia(ctx context.Context, chatJID, msgID, storageR
 		UPDATE messages
 		SET media_local_path = ?,
 		    media_size = CASE WHEN ? > 0 THEN ? ELSE media_size END
-		WHERE chat_jid = ? AND id = ?
-	`, storageRef, mediaSize, mediaSize, chatJID, msgID)
+		WHERE account_id = ? AND chat_jid = ? AND id = ?
+	`, storageRef, mediaSize, mediaSize, accountID, chatJID, msgID)
 	if err != nil {
 		return fmt.Errorf("update message media: %w", err)
 	}

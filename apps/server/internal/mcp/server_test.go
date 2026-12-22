@@ -331,3 +331,69 @@ func TestEmbeddedMCPGroupFilterAndScopeIsolation(t *testing.T) {
 		t.Fatalf("unexpected list_shared_links payload: %s", txt)
 	}
 }
+
+func TestEmbeddedMCPMultiAccountFilteringAndDisambiguation(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer st.Close()
+
+	workAcc, err := st.CreateAccount(ctx, "Work", "blue")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sharedJID := "628111111111@s.whatsapp.net"
+	_ = st.UpsertAllowedChat(ctx, store.AllowedChatEntry{AccountID: store.DefaultAccountID, JID: sharedJID, Label: "Boss"})
+	_ = st.UpsertAllowedChat(ctx, store.AllowedChatEntry{AccountID: workAcc.ID, JID: sharedJID, Label: "Boss"})
+
+	now := time.Now().Unix()
+	_ = st.SaveMessage(ctx, store.MessageRecord{
+		AccountID: store.DefaultAccountID, ID: "m1", ChatJID: sharedJID,
+		SenderName: "Boss", Timestamp: now - 20, Text: "personal review https://personal.review",
+		URLs: `["https://personal.review"]`, MsgType: "text",
+	})
+	_ = st.SaveMessage(ctx, store.MessageRecord{
+		AccountID: workAcc.ID, ID: "m1", ChatJID: sharedJID,
+		SenderName: "Boss", Timestamp: now - 10, Text: "work review https://work.review",
+		URLs: `["https://work.review"]`, MsgType: "text",
+	})
+
+	// Unrestricted MCP server: disambiguation required when account is omitted.
+	allSrv := NewEmbeddedMCPServer(st, nil, false, nil)
+	ambigRes, err := allSrv.GetTool("get_chat_messages").Handler(ctx, mcplib.CallToolRequest{
+		Params: mcplib.CallToolParams{Name: "get_chat_messages", Arguments: map[string]any{"chat": "Boss"}},
+	})
+	if err != nil || !ambigRes.IsError {
+		t.Fatalf("expected ambiguous chat error when account omitted, got err=%v res=%+v", err, ambigRes)
+	}
+
+	// Specifying account="Work" returns the Work message cleanly.
+	disambigRes, err := allSrv.GetTool("get_chat_messages").Handler(ctx, mcplib.CallToolRequest{
+		Params: mcplib.CallToolParams{Name: "get_chat_messages", Arguments: map[string]any{"chat": "Boss", "account": "Work"}},
+	})
+	if err != nil || disambigRes.IsError {
+		t.Fatalf("get_chat_messages(Boss, Work) failed: err=%v res=%+v", err, disambigRes)
+	}
+	if txt := disambigRes.Content[0].(mcplib.TextContent).Text; !strings.Contains(txt, "work review") || !strings.Contains(txt, `"account":"Work"`) {
+		t.Fatalf("unexpected disambiguated payload: %s", txt)
+	}
+
+	// Account-scoped token strictly limits list_chats & accounts metadata to Work.
+	workScope := store.Scope{AllowedAccounts: []string{workAcc.ID}, EnforceScope: true}
+	workSrv := NewEmbeddedMCPServer(st, nil, false, func(context.Context) (string, store.Scope) {
+		return "work-tok", workScope
+	})
+	listRes, err := workSrv.GetTool("list_chats").Handler(ctx, mcplib.CallToolRequest{
+		Params: mcplib.CallToolParams{Name: "list_chats", Arguments: map[string]any{}},
+	})
+	if err != nil || listRes.IsError {
+		t.Fatalf("workSrv list_chats failed: err=%v res=%+v", err, listRes)
+	}
+	listTxt := listRes.Content[0].(mcplib.TextContent).Text
+	if strings.Contains(listTxt, "Default") || !strings.Contains(listTxt, `"accounts":["Work"]`) {
+		t.Fatalf("unexpected workSrv list_chats payload: %s", listTxt)
+	}
+}

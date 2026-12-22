@@ -386,6 +386,10 @@ func (m *Manager) PresignGet(ctx context.Context, ref string, expiresSeconds int
 	return out.URL, true, nil
 }
 
+func (m *Manager) DeleteAccountMedia(ctx context.Context, safeAccount string) error {
+	return m.DeleteChatMedia(ctx, safeAccount)
+}
+
 func (m *Manager) DeleteChatMedia(ctx context.Context, safeChat string) error {
 	if m == nil || strings.TrimSpace(safeChat) == "" {
 		return nil

@@ -89,6 +89,7 @@ type TokenConfig struct {
 	SHA256     string   `yaml:"sha256"`
 	Chats      []string `yaml:"chats"`
 	Groups     []string `yaml:"groups,omitempty"`
+	Accounts   []string `yaml:"accounts,omitempty"`
 	MaxAgeDays int      `yaml:"max_age_days"`
 }
 

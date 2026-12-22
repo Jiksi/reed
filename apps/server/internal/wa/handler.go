@@ -48,12 +48,24 @@ func RegisterIngestionHandler(ctx context.Context, svc *Service, filter *privacy
 		mediaStore = mediastore.NewManager(opt.MediaDir, store.CrateConnectorConfig{})
 	}
 
+	accountID := svc.AccountID()
+
+	isAccountOrGlobalPaused := func() bool {
+		if paused, err := st.IsPaused(ctx); err == nil && paused {
+			return true
+		}
+		if accPaused, err := st.IsAccountPaused(ctx, accountID); err == nil && accPaused {
+			return true
+		}
+		return false
+	}
+
 	svc.AddEventHandler(func(evt any) {
 		switch v := evt.(type) {
 		case *events.Message:
 			recordDirectoryFromMessage(ctx, svc, st, v)
 
-			if paused, err := st.IsPaused(ctx); err == nil && paused {
+			if isAccountOrGlobalPaused() {
 				return
 			}
 			canonicalChat, ok := filter.ResolveAllowed(ctx, v.Info.Chat)
@@ -62,12 +74,13 @@ func RegisterIngestionHandler(ctx context.Context, svc *Service, filter *privacy
 			}
 			inserted := handleMessage(ctx, svc, st, logger, canonicalChat, v, "", mediaStore)
 			if inserted {
-				logger.Info("ingested message", "chat", canonicalChat, "msg_id", v.Info.ID)
+				logger.Info("ingested message", "account_id", accountID, "chat", canonicalChat, "msg_id", v.Info.ID)
 				if opt.Hub != nil {
 					opt.Hub.Publish("new_message", map[string]any{
-						"chat_jid": canonicalChat,
-						"id":       v.Info.ID,
-						"ts":       v.Info.Timestamp.Unix(),
+						"account_id": accountID,
+						"chat_jid":   canonicalChat,
+						"id":         v.Info.ID,
+						"ts":         v.Info.Timestamp.Unix(),
 					})
 				}
 			}
@@ -80,7 +93,7 @@ func RegisterIngestionHandler(ctx context.Context, svc *Service, filter *privacy
 			matchedConvs := 0
 			savedMsgs := 0
 			totalRawMsgs := 0
-			paused, _ := st.IsPaused(ctx)
+			paused := isAccountOrGlobalPaused()
 
 			for _, conv := range convs {
 				chatJID, err := types.ParseJID(conv.GetID())
@@ -132,7 +145,7 @@ func RegisterIngestionHandler(ctx context.Context, svc *Service, filter *privacy
 					}
 				}
 				if opt.SyncMgr != nil && v.Data.GetSyncType() == waHistorySync.HistorySync_ON_DEMAND {
-					opt.SyncMgr.NotifyHistorySync(canonicalChat, chatAdded, rawMsgs, chatOldestTS, oldestInfo)
+					opt.SyncMgr.NotifyHistorySyncForAccount(accountID, canonicalChat, chatAdded, rawMsgs, chatOldestTS, oldestInfo)
 				}
 			}
 
@@ -152,9 +165,10 @@ func RegisterIngestionHandler(ctx context.Context, svc *Service, filter *privacy
 				if canon.Server == types.DefaultUserServer {
 					phone = canon.User
 				}
-				_ = st.UpdateDirectoryContactName(ctx, canon.String(), strings.TrimSpace(pn.GetPushname()), phone, "pushname")
+				_ = st.UpdateDirectoryContactNameForAccount(ctx, accountID, canon.String(), strings.TrimSpace(pn.GetPushname()), phone, "pushname")
 			}
 			logger.Info("history sync processed",
+				"account_id", accountID,
 				"sync_type", v.Data.GetSyncType().String(),
 				"total_convs", len(convs),
 				"matched_convs", matchedConvs,
@@ -163,6 +177,7 @@ func RegisterIngestionHandler(ctx context.Context, svc *Service, filter *privacy
 			)
 			if opt.Hub != nil {
 				opt.Hub.Publish("history_sync", map[string]any{
+					"account_id":    accountID,
 					"sync_type":     v.Data.GetSyncType().String(),
 					"total_convs":   len(convs),
 					"matched_convs": matchedConvs,
@@ -297,6 +312,7 @@ func recordDirectoryFromMessage(ctx context.Context, svc *Service, st *store.Sto
 		anchorFromMe = v.Info.IsFromMe
 	}
 	_ = st.UpsertDirectoryChat(ctx, store.DirectoryEntry{
+		AccountID:       svc.AccountID(),
 		JID:             canon.String(),
 		Name:            name,
 		Phone:           phone,
@@ -364,14 +380,16 @@ func recordDirectoryFromConversation(ctx context.Context, svc *Service, st *stor
 		}
 	}
 
+	accountID := svc.AccountID()
 	if !isGroup && lastTS <= 0 {
 		if name != "" || phone != "" {
-			_ = st.UpdateDirectoryContactName(ctx, canon.String(), name, phone, "history_sync")
+			_ = st.UpdateDirectoryContactNameForAccount(ctx, accountID, canon.String(), name, phone, "history_sync")
 		}
 		return
 	}
 
 	_ = st.UpsertDirectoryChat(ctx, store.DirectoryEntry{
+		AccountID:        accountID,
 		JID:              canon.String(),
 		Name:             name,
 		Phone:            phone,
@@ -394,6 +412,7 @@ func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *s
 	if logger == nil {
 		logger = slog.Default()
 	}
+	accountID := svc.AccountID()
 
 	msg, unwrappedEdit, _ := unwrapMessage(v.Message)
 	if msg == nil {
@@ -439,7 +458,7 @@ func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *s
 		if editTS <= 0 {
 			editTS = time.Now().Unix()
 		}
-		updated, err := st.UpdateMessageEdit(ctx, canonicalChat, targetID, newText, urlsJSON, editTS)
+		updated, err := st.UpdateMessageEditForAccount(ctx, accountID, canonicalChat, targetID, newText, urlsJSON, editTS)
 		if err != nil {
 			logger.Warn("failed to update edited message", "err", err)
 			return false
@@ -455,6 +474,7 @@ func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *s
 			msgTS = editTS
 		}
 		rec := store.MessageRecord{
+			AccountID:       accountID,
 			ID:              targetID,
 			ChatJID:         canonicalChat,
 			SenderJID:       v.Info.Sender.ToNonAD().String(),
@@ -531,7 +551,7 @@ func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *s
 			rm, _ = svc.Client.DecryptReaction(ctx, &evtCopy)
 		}
 		if rm != nil && rm.GetKey().GetID() != "" {
-			_ = st.UpdateMessageReaction(ctx, canonicalChat, rm.GetKey().GetID(), v.Info.Sender.ToNonAD().String(), resolveSenderName(), rm.GetText())
+			_ = st.UpdateMessageReactionForAccount(ctx, accountID, canonicalChat, rm.GetKey().GetID(), v.Info.Sender.ToNonAD().String(), resolveSenderName(), rm.GetText())
 		}
 		return false
 	}
@@ -541,11 +561,11 @@ func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *s
 		isPin := pin.GetType() == waE2E.PinInChatMessage_PIN_FOR_ALL
 		isUnpin := pin.GetType() == waE2E.PinInChatMessage_UNPIN_FOR_ALL
 		if targetID != "" && (isPin || isUnpin) {
-			if _, err := st.SetMessagePinned(ctx, canonicalChat, targetID, isPin); err != nil {
+			if _, err := st.SetMessagePinnedForAccount(ctx, accountID, canonicalChat, targetID, isPin); err != nil {
 				logger.Warn("failed to update pinned state", "msg_id", targetID, "err", err)
 			}
 		}
-		preview := st.GetMessagePreview(ctx, canonicalChat, targetID)
+		preview := st.GetMessagePreviewForAccount(ctx, accountID, canonicalChat, targetID)
 		var pinText string
 		if isUnpin {
 			if preview != "" {
@@ -561,6 +581,7 @@ func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *s
 			}
 		}
 		rec := store.MessageRecord{
+			AccountID:  accountID,
 			ID:         v.Info.ID,
 			ChatJID:    canonicalChat,
 			SenderJID:  v.Info.Sender.ToNonAD().String(),
@@ -636,7 +657,7 @@ func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *s
 		if editTS <= 0 {
 			editTS = time.Now().Unix()
 		}
-		updated, err := st.UpdateMessageEdit(ctx, canonicalChat, v.Info.ID, text, urlsJSON, editTS)
+		updated, err := st.UpdateMessageEditForAccount(ctx, accountID, canonicalChat, v.Info.ID, text, urlsJSON, editTS)
 		if err != nil {
 			logger.Warn("failed to update unwrapped edited message", "err", err)
 			return false
@@ -658,8 +679,8 @@ func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *s
 	urlsJSON := ExtractURLsJSON(text)
 
 	var mediaLocalPath string
-	if downloadable != nil && mediaStore != nil && st.ShouldDownloadMedia(ctx, canonicalChat) && mediaStore.AllowsMsgType(msgType) {
-		exists, hasMedia, _ := st.CheckMessageMediaStatus(ctx, canonicalChat, v.Info.ID)
+	if downloadable != nil && mediaStore != nil && st.ShouldDownloadMediaForAccount(ctx, accountID, canonicalChat) && mediaStore.AllowsMsgType(msgType) {
+		exists, hasMedia, _ := st.CheckMessageMediaStatusForAccount(ctx, accountID, canonicalChat, v.Info.ID)
 		if !exists || !hasMedia {
 			settings, err := st.GetAppSettings(ctx)
 			maxBytes := int64(20 * 1024 * 1024)
@@ -675,7 +696,7 @@ func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *s
 						mediaSize = dlSize
 					}
 					if exists && !hasMedia {
-						if upErr := st.UpdateMessageMedia(ctx, canonicalChat, v.Info.ID, savedRef, mediaSize); upErr != nil {
+						if upErr := st.UpdateMessageMediaForAccount(ctx, accountID, canonicalChat, v.Info.ID, savedRef, mediaSize); upErr != nil {
 							logger.Warn("failed to backfill message media ref", "msg_id", v.Info.ID, "err", upErr)
 						}
 					}
@@ -723,6 +744,7 @@ func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *s
 	}
 
 	rec := store.MessageRecord{
+		AccountID:       accountID,
 		ID:              v.Info.ID,
 		ChatJID:         canonicalChat,
 		SenderJID:       v.Info.Sender.ToNonAD().String(),
@@ -813,16 +835,21 @@ func downloadAndSaveMedia(ctx context.Context, svc *Service, mediaStore *mediast
 		return "", 0, nil
 	}
 
-	safeChat := strings.NewReplacer("@", "_", ".", "_", ":", "_", "/", "_", "\\", "_").Replace(chatJID)
+	safeAccount := SanitizePathSegment(svc.AccountID())
+	safeChat := SanitizePathSegment(chatJID)
 	safeID := strings.NewReplacer("/", "_", "\\", "_", ":", "_").Replace(msgID)
 	ext := inferMediaExtension(filename, mimetype)
-	relPath := filepath.ToSlash(filepath.Join(safeChat, safeID+ext))
+	relPath := filepath.ToSlash(filepath.Join(safeAccount, safeChat, safeID+ext))
 
 	savedRef, err := mediaStore.Save(ctx, relPath, data, cleanMediaMime(mimetype))
 	if err != nil {
 		return "", 0, err
 	}
 	return savedRef, int64(len(data)), nil
+}
+
+func SanitizePathSegment(raw string) string {
+	return strings.NewReplacer("@", "_", ".", "_", ":", "_", "/", "_", "\\", "_").Replace(strings.TrimSpace(raw))
 }
 
 func ExtractURLsJSON(text string) string {
@@ -869,12 +896,13 @@ func resolveMentions(ctx context.Context, svc *Service, st *store.Store, text st
 			}
 		}
 		if st != nil {
-			if name := st.LookupNameByUserID(ctx, jid.User); name != "" {
+			accID := svc.AccountID()
+			if name := st.LookupNameByUserIDForAccount(ctx, accID, jid.User); name != "" {
 				return name
 			}
 			if jid.Server == types.HiddenUserServer && svc != nil {
 				if pn, err := svc.GetPNForLID(ctx, jid); err == nil && !pn.IsEmpty() {
-					if name := st.LookupNameByUserID(ctx, pn.User); name != "" {
+					if name := st.LookupNameByUserIDForAccount(ctx, accID, pn.User); name != "" {
 						return name
 					}
 				}

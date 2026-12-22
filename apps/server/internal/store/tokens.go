@@ -10,17 +10,19 @@ import (
 )
 
 type TokenRecord struct {
-	Name       string         `json:"name"`
-	SHA256     string         `json:"sha256,omitempty"`
-	Chats      []string       `json:"chats"`
-	Groups     []string       `json:"groups"`
-	GroupRefs  []ChatGroupRef `json:"group_refs,omitempty"`
-	MaxAgeDays int            `json:"max_age_days"`
-	CreatedAt  int64          `json:"created_at"`
-	LastUsedAt int64          `json:"last_used_at,omitempty"`
+	Name        string         `json:"name"`
+	SHA256      string         `json:"sha256,omitempty"`
+	Chats       []string       `json:"chats"`
+	Groups      []string       `json:"groups"`
+	GroupRefs   []ChatGroupRef `json:"group_refs,omitempty"`
+	Accounts    []string       `json:"accounts"`
+	AccountRefs []AccountRef   `json:"account_refs,omitempty"`
+	MaxAgeDays  int            `json:"max_age_days"`
+	CreatedAt   int64          `json:"created_at"`
+	LastUsedAt  int64          `json:"last_used_at,omitempty"`
 }
 
-func (s *Store) normalizeTokenScope(ctx context.Context, chats, groups []string, defaultWildcardIfEmpty bool) ([]string, []string, error) {
+func (s *Store) normalizeTokenScope(ctx context.Context, chats, groups, accounts []string, defaultWildcardIfEmpty bool) ([]string, []string, []string, error) {
 	seenChats := make(map[string]bool, len(chats))
 	cleanChats := make([]string, 0, len(chats))
 	hasWildcard := false
@@ -40,24 +42,29 @@ func (s *Store) normalizeTokenScope(ctx context.Context, chats, groups []string,
 		}
 	}
 	if hasWildcard {
-		return []string{"*"}, []string{}, nil
+		return []string{"*"}, []string{}, []string{}, nil
 	}
 
 	cleanGroups, err := s.resolveGroupIDs(ctx, groups)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
-	if len(cleanChats) == 0 && len(cleanGroups) == 0 {
-		if defaultWildcardIfEmpty {
-			return []string{"*"}, []string{}, nil
-		}
-		return nil, nil, fmt.Errorf("%w: at least one chat, group, or '*' scope is required", ErrInvalidInput)
+	cleanAccounts, err := s.resolveAccountIDs(ctx, accounts)
+	if err != nil {
+		return nil, nil, nil, err
 	}
-	return cleanChats, cleanGroups, nil
+
+	if len(cleanChats) == 0 && len(cleanGroups) == 0 && len(cleanAccounts) == 0 {
+		if defaultWildcardIfEmpty {
+			return []string{"*"}, []string{}, []string{}, nil
+		}
+		return nil, nil, nil, fmt.Errorf("%w: at least one account, chat group, chat, or '*' scope is required", ErrInvalidInput)
+	}
+	return cleanChats, cleanGroups, cleanAccounts, nil
 }
 
-func (s *Store) hydrateTokenGroupRefs(ctx context.Context, tokens []TokenRecord) error {
+func (s *Store) hydrateTokenRefs(ctx context.Context, tokens []TokenRecord) error {
 	if len(tokens) == 0 {
 		return nil
 	}
@@ -65,31 +72,60 @@ func (s *Store) hydrateTokenGroupRefs(ctx context.Context, tokens []TokenRecord)
 	if err != nil {
 		return err
 	}
-	byID := make(map[string]ChatGroupRef, len(allGroups))
-	byName := make(map[string]ChatGroupRef, len(allGroups))
+	grpByID := make(map[string]ChatGroupRef, len(allGroups))
+	grpByName := make(map[string]ChatGroupRef, len(allGroups))
 	for _, g := range allGroups {
 		ref := ChatGroupRef{ID: g.ID, Name: g.Name, Color: g.Color}
-		byID[g.ID] = ref
-		byName[strings.ToLower(g.Name)] = ref
+		grpByID[g.ID] = ref
+		grpByName[strings.ToLower(g.Name)] = ref
 	}
+
+	allAccounts, err := s.ListAccounts(ctx)
+	if err != nil {
+		return err
+	}
+	accByID := make(map[string]AccountRef, len(allAccounts))
+	accByName := make(map[string]AccountRef, len(allAccounts))
+	for _, a := range allAccounts {
+		ref := AccountRef{ID: a.ID, Name: a.Name, Color: a.Color, Phone: a.Phone}
+		accByID[a.ID] = ref
+		accByName[strings.ToLower(a.Name)] = ref
+	}
+
 	for i := range tokens {
-		if len(tokens[i].Groups) == 0 {
-			continue
-		}
-		refs := make([]ChatGroupRef, 0, len(tokens[i].Groups))
-		seen := make(map[string]bool, len(tokens[i].Groups))
-		for _, g := range tokens[i].Groups {
-			ref, ok := byID[g]
-			if !ok {
-				ref, ok = byName[strings.ToLower(g)]
+		if len(tokens[i].Groups) > 0 {
+			refs := make([]ChatGroupRef, 0, len(tokens[i].Groups))
+			seen := make(map[string]bool, len(tokens[i].Groups))
+			for _, g := range tokens[i].Groups {
+				ref, ok := grpByID[g]
+				if !ok {
+					ref, ok = grpByName[strings.ToLower(g)]
+				}
+				if ok && !seen[ref.ID] {
+					seen[ref.ID] = true
+					refs = append(refs, ref)
+				}
 			}
-			if ok && !seen[ref.ID] {
-				seen[ref.ID] = true
-				refs = append(refs, ref)
+			if len(refs) > 0 {
+				tokens[i].GroupRefs = refs
 			}
 		}
-		if len(refs) > 0 {
-			tokens[i].GroupRefs = refs
+		if len(tokens[i].Accounts) > 0 {
+			refs := make([]AccountRef, 0, len(tokens[i].Accounts))
+			seen := make(map[string]bool, len(tokens[i].Accounts))
+			for _, a := range tokens[i].Accounts {
+				ref, ok := accByID[a]
+				if !ok {
+					ref, ok = accByName[strings.ToLower(a)]
+				}
+				if ok && !seen[ref.ID] {
+					seen[ref.ID] = true
+					refs = append(refs, ref)
+				}
+			}
+			if len(refs) > 0 {
+				tokens[i].AccountRefs = refs
+			}
 		}
 	}
 	return nil
@@ -97,7 +133,7 @@ func (s *Store) hydrateTokenGroupRefs(ctx context.Context, tokens []TokenRecord)
 
 func (s *Store) ListTokens(ctx context.Context) ([]TokenRecord, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT name, sha256, chats_json, COALESCE(groups_json, '[]'), max_age_days, created_at, COALESCE(last_used_at, 0)
+		SELECT name, sha256, chats_json, COALESCE(groups_json, '[]'), COALESCE(accounts_json, '[]'), max_age_days, created_at, COALESCE(last_used_at, 0)
 		FROM api_tokens
 		ORDER BY created_at DESC, LOWER(name) ASC
 	`)
@@ -109,8 +145,8 @@ func (s *Store) ListTokens(ctx context.Context) ([]TokenRecord, error) {
 	var out []TokenRecord
 	for rows.Next() {
 		var t TokenRecord
-		var chatsJSON, groupsJSON string
-		if err := rows.Scan(&t.Name, &t.SHA256, &chatsJSON, &groupsJSON, &t.MaxAgeDays, &t.CreatedAt, &t.LastUsedAt); err != nil {
+		var chatsJSON, groupsJSON, accountsJSON string
+		if err := rows.Scan(&t.Name, &t.SHA256, &chatsJSON, &groupsJSON, &accountsJSON, &t.MaxAgeDays, &t.CreatedAt, &t.LastUsedAt); err != nil {
 			return nil, fmt.Errorf("scan token: %w", err)
 		}
 		if err := json.Unmarshal([]byte(chatsJSON), &t.Chats); err != nil || t.Chats == nil {
@@ -119,27 +155,34 @@ func (s *Store) ListTokens(ctx context.Context) ([]TokenRecord, error) {
 		if err := json.Unmarshal([]byte(groupsJSON), &t.Groups); err != nil || t.Groups == nil {
 			t.Groups = []string{}
 		}
+		if err := json.Unmarshal([]byte(accountsJSON), &t.Accounts); err != nil || t.Accounts == nil {
+			t.Accounts = []string{}
+		}
 		out = append(out, t)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if err := s.hydrateTokenGroupRefs(ctx, out); err != nil {
+	if err := s.hydrateTokenRefs(ctx, out); err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
 func (s *Store) CreateToken(ctx context.Context, name, sha256Hex string, chats []string, maxAgeDays int) (TokenRecord, error) {
-	return s.CreateTokenWithScope(ctx, name, sha256Hex, chats, nil, maxAgeDays)
+	return s.CreateTokenWithFullScope(ctx, name, sha256Hex, chats, nil, nil, maxAgeDays)
 }
 
 func (s *Store) CreateTokenWithScope(ctx context.Context, name, sha256Hex string, chats, groups []string, maxAgeDays int) (TokenRecord, error) {
+	return s.CreateTokenWithFullScope(ctx, name, sha256Hex, chats, groups, nil, maxAgeDays)
+}
+
+func (s *Store) CreateTokenWithFullScope(ctx context.Context, name, sha256Hex string, chats, groups, accounts []string, maxAgeDays int) (TokenRecord, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return TokenRecord{}, fmt.Errorf("%w: token name is required", ErrInvalidInput)
 	}
-	cleanChats, cleanGroups, err := s.normalizeTokenScope(ctx, chats, groups, true)
+	cleanChats, cleanGroups, cleanAccounts, err := s.normalizeTokenScope(ctx, chats, groups, accounts, true)
 	if err != nil {
 		return TokenRecord{}, err
 	}
@@ -154,12 +197,16 @@ func (s *Store) CreateTokenWithScope(ctx context.Context, name, sha256Hex string
 	if err != nil {
 		return TokenRecord{}, err
 	}
+	accountsJSON, err := json.Marshal(cleanAccounts)
+	if err != nil {
+		return TokenRecord{}, err
+	}
 	now := time.Now().Unix()
 
 	_, err = s.db.ExecContext(ctx, `
-		INSERT INTO api_tokens (name, sha256, chats_json, groups_json, max_age_days, created_at)
-		VALUES (?, ?, ?, ?, ?, ?)
-	`, name, strings.ToLower(strings.TrimSpace(sha256Hex)), string(chatsJSON), string(groupsJSON), maxAgeDays, now)
+		INSERT INTO api_tokens (name, sha256, chats_json, groups_json, accounts_json, max_age_days, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+	`, name, strings.ToLower(strings.TrimSpace(sha256Hex)), string(chatsJSON), string(groupsJSON), string(accountsJSON), maxAgeDays, now)
 	if err != nil {
 		if isSQLiteUniqueErr(err) {
 			return TokenRecord{}, fmt.Errorf("%w: token %q already exists", ErrConflict, name)
@@ -171,20 +218,25 @@ func (s *Store) CreateTokenWithScope(ctx context.Context, name, sha256Hex string
 		Name:       name,
 		Chats:      cleanChats,
 		Groups:     cleanGroups,
+		Accounts:   cleanAccounts,
 		MaxAgeDays: maxAgeDays,
 		CreatedAt:  now,
 	}
 	recs := []TokenRecord{rec}
-	_ = s.hydrateTokenGroupRefs(ctx, recs)
+	_ = s.hydrateTokenRefs(ctx, recs)
 	return recs[0], nil
 }
 
 func (s *Store) UpdateToken(ctx context.Context, name string, chats, groups []string, maxAgeDays int) (TokenRecord, error) {
+	return s.UpdateTokenWithAccounts(ctx, name, chats, groups, nil, maxAgeDays)
+}
+
+func (s *Store) UpdateTokenWithAccounts(ctx context.Context, name string, chats, groups, accounts []string, maxAgeDays int) (TokenRecord, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return TokenRecord{}, ErrNotFound
 	}
-	cleanChats, cleanGroups, err := s.normalizeTokenScope(ctx, chats, groups, false)
+	cleanChats, cleanGroups, cleanAccounts, err := s.normalizeTokenScope(ctx, chats, groups, accounts, false)
 	if err != nil {
 		return TokenRecord{}, err
 	}
@@ -199,12 +251,16 @@ func (s *Store) UpdateToken(ctx context.Context, name string, chats, groups []st
 	if err != nil {
 		return TokenRecord{}, err
 	}
+	accountsJSON, err := json.Marshal(cleanAccounts)
+	if err != nil {
+		return TokenRecord{}, err
+	}
 
 	res, err := s.db.ExecContext(ctx, `
 		UPDATE api_tokens
-		SET chats_json = ?, groups_json = ?, max_age_days = ?
+		SET chats_json = ?, groups_json = ?, accounts_json = ?, max_age_days = ?
 		WHERE name = ?
-	`, string(chatsJSON), string(groupsJSON), maxAgeDays, name)
+	`, string(chatsJSON), string(groupsJSON), string(accountsJSON), maxAgeDays, name)
 	if err != nil {
 		return TokenRecord{}, fmt.Errorf("update token %q: %w", name, err)
 	}
@@ -213,12 +269,12 @@ func (s *Store) UpdateToken(ctx context.Context, name string, chats, groups []st
 	}
 
 	var rec TokenRecord
-	var rawChats, rawGroups string
+	var rawChats, rawGroups, rawAccounts string
 	err = s.db.QueryRowContext(ctx, `
-		SELECT name, chats_json, COALESCE(groups_json, '[]'), max_age_days, created_at, COALESCE(last_used_at, 0)
+		SELECT name, chats_json, COALESCE(groups_json, '[]'), COALESCE(accounts_json, '[]'), max_age_days, created_at, COALESCE(last_used_at, 0)
 		FROM api_tokens
 		WHERE name = ?
-	`, name).Scan(&rec.Name, &rawChats, &rawGroups, &rec.MaxAgeDays, &rec.CreatedAt, &rec.LastUsedAt)
+	`, name).Scan(&rec.Name, &rawChats, &rawGroups, &rawAccounts, &rec.MaxAgeDays, &rec.CreatedAt, &rec.LastUsedAt)
 	if err != nil {
 		return TokenRecord{}, fmt.Errorf("reload updated token %q: %w", name, err)
 	}
@@ -230,8 +286,12 @@ func (s *Store) UpdateToken(ctx context.Context, name string, chats, groups []st
 	if rec.Groups == nil {
 		rec.Groups = []string{}
 	}
+	_ = json.Unmarshal([]byte(rawAccounts), &rec.Accounts)
+	if rec.Accounts == nil {
+		rec.Accounts = []string{}
+	}
 	recs := []TokenRecord{rec}
-	_ = s.hydrateTokenGroupRefs(ctx, recs)
+	_ = s.hydrateTokenRefs(ctx, recs)
 	return recs[0], nil
 }
 

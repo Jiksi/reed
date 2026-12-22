@@ -61,11 +61,35 @@ function AuthedShellWrapper({
   authRequired: boolean
   onSignedOut: () => void
 }) {
-  const { waStatus, paused, activeJobs, setPaused } = useReedWorkspace()
+  const {
+    waStatus,
+    accounts,
+    selectedAccountId,
+    setSelectedAccountId,
+    addAccountOpen,
+    setAddAccountOpen,
+    setAccounts,
+    refreshAccounts,
+    paused,
+    activeJobs,
+    setPaused,
+  } = useReedWorkspace()
 
   return (
     <AppShell
       waStatus={waStatus}
+      accounts={accounts}
+      selectedAccountId={selectedAccountId}
+      onSelectedAccountChange={setSelectedAccountId}
+      addAccountOpen={addAccountOpen}
+      onAddAccountOpenChange={setAddAccountOpen}
+      onAccountCreated={(created) => {
+        setAccounts((prev) => {
+          const exists = prev.some((a) => a.id === created.id)
+          return exists ? prev.map((a) => (a.id === created.id ? created : a)) : [...prev, created]
+        })
+        void refreshAccounts()
+      }}
       paused={paused}
       activeJobs={activeJobs}
       onPausedChange={setPaused}

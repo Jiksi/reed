@@ -13,6 +13,9 @@ import (
 var reNumericMention = regexp.MustCompile(`@(\d{6,20})`)
 
 type DirectoryEntry struct {
+	AccountID        string `json:"account_id"`
+	AccountName      string `json:"account_name,omitempty"`
+	AccountColor     string `json:"account_color,omitempty"`
 	JID              string `json:"jid"`
 	Name             string `json:"name"`
 	Phone            string `json:"phone,omitempty"`
@@ -46,6 +49,7 @@ type DirectoryEntry struct {
 }
 
 type AllowedChatEntry struct {
+	AccountID            string `json:"account_id"`
 	JID                  string `json:"jid"`
 	Label                string `json:"label"`
 	MaxAgeDays           int    `json:"max_age_days"`
@@ -55,6 +59,7 @@ type AllowedChatEntry struct {
 }
 
 type WhitelistUpdate struct {
+	AccountID            string `json:"account_id,omitempty"`
 	JID                  string `json:"jid"`
 	Whitelisted          bool   `json:"whitelisted"`
 	Label                string `json:"label"`
@@ -94,6 +99,7 @@ func IsPlaceholderName(name, jid, phone string) bool {
 }
 
 func (s *Store) UpsertDirectoryChat(ctx context.Context, e DirectoryEntry) error {
+	accountID := NormalizeAccountID(e.AccountID)
 	jid := strings.TrimSpace(e.JID)
 	if jid == "" {
 		return nil
@@ -121,13 +127,13 @@ func (s *Store) UpsertDirectoryChat(ctx context.Context, e DirectoryEntry) error
 
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO chat_directory (
-			jid, name, phone, is_group, participant_count, last_message_at,
+			account_id, jid, name, phone, is_group, participant_count, last_message_at,
 			anchor_msg_id, anchor_sender_jid, anchor_ts, anchor_from_me, source, updated_at
 		) VALUES (
-			?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?,
+			?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?,
 			NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?, ?
 		)
-		ON CONFLICT(jid) DO UPDATE SET
+		ON CONFLICT(account_id, jid) DO UPDATE SET
 			name = CASE
 				WHEN NULLIF(excluded.name, '') IS NOT NULL AND (
 					excluded.source IN ('contacts', 'groups') OR
@@ -164,7 +170,7 @@ func (s *Store) UpsertDirectoryChat(ctx context.Context, e DirectoryEntry) error
 				ELSE excluded.source
 			END,
 			updated_at = excluded.updated_at
-	`, jid, cleanName, cleanPhone, isGroup, e.ParticipantCount, e.LastMessageAt,
+	`, accountID, jid, cleanName, cleanPhone, isGroup, e.ParticipantCount, e.LastMessageAt,
 		e.AnchorMsgID, e.AnchorSenderJID, e.AnchorTS, anchorFromMe, e.Source, e.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("upsert directory chat %q: %w", jid, err)
@@ -173,6 +179,11 @@ func (s *Store) UpsertDirectoryChat(ctx context.Context, e DirectoryEntry) error
 }
 
 func (s *Store) BackfillSenderNames(ctx context.Context, nameByJID map[string]string) (int64, error) {
+	return s.BackfillSenderNamesForAccount(ctx, DefaultAccountID, nameByJID)
+}
+
+func (s *Store) BackfillSenderNamesForAccount(ctx context.Context, accountID string, nameByJID map[string]string) (int64, error) {
+	accountID = NormalizeAccountID(accountID)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("begin backfill tx: %w", err)
@@ -182,8 +193,8 @@ func (s *Store) BackfillSenderNames(ctx context.Context, nameByJID map[string]st
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE chat_directory
 		SET name = NULL
-		WHERE name = jid OR name = phone OR name LIKE '%∙%'
-	`); err != nil {
+		WHERE account_id = ? AND (name = jid OR name = phone OR name LIKE '%∙%')
+	`, accountID); err != nil {
 		return 0, fmt.Errorf("clean placeholder directory names: %w", err)
 	}
 
@@ -192,7 +203,7 @@ func (s *Store) BackfillSenderNames(ctx context.Context, nameByJID map[string]st
 		msgStmt, err := tx.PrepareContext(ctx, `
 			UPDATE messages
 			SET sender_name = ?
-			WHERE sender_jid = ?
+			WHERE account_id = ? AND sender_jid = ?
 			  AND (sender_name IS NULL OR sender_name = '' OR sender_name = sender_jid OR sender_name LIKE '%∙%')
 		`)
 		if err != nil {
@@ -203,7 +214,7 @@ func (s *Store) BackfillSenderNames(ctx context.Context, nameByJID map[string]st
 		chatStmt, err := tx.PrepareContext(ctx, `
 			UPDATE chats
 			SET name = ?
-			WHERE jid = ?
+			WHERE account_id = ? AND jid = ?
 			  AND (name IS NULL OR name = '' OR name = jid OR name LIKE '%∙%')
 		`)
 		if err != nil {
@@ -215,14 +226,14 @@ func (s *Store) BackfillSenderNames(ctx context.Context, nameByJID map[string]st
 			if strings.TrimSpace(jid) == "" || IsPlaceholderName(name, jid, "") {
 				continue
 			}
-			res, err := msgStmt.ExecContext(ctx, name, jid)
+			res, err := msgStmt.ExecContext(ctx, name, accountID, jid)
 			if err != nil {
 				return 0, fmt.Errorf("backfill message sender %q: %w", jid, err)
 			}
 			if n, _ := res.RowsAffected(); n > 0 {
 				totalUpdated += n
 			}
-			_, _ = chatStmt.ExecContext(ctx, name, jid)
+			_, _ = chatStmt.ExecContext(ctx, name, accountID, jid)
 		}
 	}
 
@@ -233,6 +244,11 @@ func (s *Store) BackfillSenderNames(ctx context.Context, nameByJID map[string]st
 }
 
 func (s *Store) UpdateDirectoryContactName(ctx context.Context, jid, name, phone, source string) error {
+	return s.UpdateDirectoryContactNameForAccount(ctx, DefaultAccountID, jid, name, phone, source)
+}
+
+func (s *Store) UpdateDirectoryContactNameForAccount(ctx context.Context, accountID, jid, name, phone, source string) error {
+	accountID = NormalizeAccountID(accountID)
 	jid = strings.TrimSpace(jid)
 	if jid == "" {
 		return nil
@@ -270,8 +286,8 @@ func (s *Store) UpdateDirectoryContactName(ctx context.Context, jid, name, phone
 				ELSE ?
 			END,
 			updated_at = ?
-		WHERE jid = ?
-	`, cleanName, source, cleanName, cleanPhone, source, source, now, jid)
+		WHERE account_id = ? AND jid = ?
+	`, cleanName, source, cleanName, cleanPhone, source, source, now, accountID, jid)
 	if err != nil {
 		return fmt.Errorf("update directory contact name %q: %w", jid, err)
 	}
@@ -279,15 +295,21 @@ func (s *Store) UpdateDirectoryContactName(ctx context.Context, jid, name, phone
 }
 
 func (s *Store) PruneUnchattedContacts(ctx context.Context) (int64, error) {
+	return s.PruneUnchattedContactsForAccount(ctx, DefaultAccountID)
+}
+
+func (s *Store) PruneUnchattedContactsForAccount(ctx context.Context, accountID string) (int64, error) {
+	accountID = NormalizeAccountID(accountID)
 	res, err := s.db.ExecContext(ctx, `
 		DELETE FROM chat_directory
-		WHERE is_group = 0
+		WHERE account_id = ?
+		  AND is_group = 0
 		  AND COALESCE(last_message_at, 0) = 0
 		  AND source IN ('contacts', 'pushname', 'group_member', 'history_sync')
-		  AND jid NOT IN (SELECT jid FROM allowed_chats)
-		  AND jid NOT IN (SELECT chat_jid FROM messages)
-		  AND jid NOT IN (SELECT jid FROM chats WHERE COALESCE(last_message_at, 0) > 0)
-	`)
+		  AND jid NOT IN (SELECT jid FROM allowed_chats WHERE account_id = ?)
+		  AND jid NOT IN (SELECT chat_jid FROM messages WHERE account_id = ?)
+		  AND jid NOT IN (SELECT jid FROM chats WHERE account_id = ? AND COALESCE(last_message_at, 0) > 0)
+	`, accountID, accountID, accountID, accountID)
 	if err != nil {
 		return 0, fmt.Errorf("prune unchatted contacts: %w", err)
 	}
@@ -296,6 +318,11 @@ func (s *Store) PruneUnchattedContacts(ctx context.Context) (int64, error) {
 }
 
 func (s *Store) ReplaceGroupMembers(ctx context.Context, groupJID string, memberJIDs []string) error {
+	return s.ReplaceGroupMembersForAccount(ctx, DefaultAccountID, groupJID, memberJIDs)
+}
+
+func (s *Store) ReplaceGroupMembersForAccount(ctx context.Context, accountID, groupJID string, memberJIDs []string) error {
+	accountID = NormalizeAccountID(accountID)
 	groupJID = strings.TrimSpace(groupJID)
 	if groupJID == "" {
 		return nil
@@ -306,11 +333,11 @@ func (s *Store) ReplaceGroupMembers(ctx context.Context, groupJID string, member
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if _, err := tx.ExecContext(ctx, `DELETE FROM group_members WHERE group_jid = ?`, groupJID); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM group_members WHERE account_id = ? AND group_jid = ?`, accountID, groupJID); err != nil {
 		return fmt.Errorf("clear group members: %w", err)
 	}
 	if len(memberJIDs) > 0 {
-		stmt, err := tx.PrepareContext(ctx, `INSERT OR IGNORE INTO group_members (group_jid, member_jid) VALUES (?, ?)`)
+		stmt, err := tx.PrepareContext(ctx, `INSERT OR IGNORE INTO group_members (account_id, group_jid, member_jid) VALUES (?, ?, ?)`)
 		if err != nil {
 			return fmt.Errorf("prepare insert group member: %w", err)
 		}
@@ -320,7 +347,7 @@ func (s *Store) ReplaceGroupMembers(ctx context.Context, groupJID string, member
 			if m == "" {
 				continue
 			}
-			if _, err := stmt.ExecContext(ctx, groupJID, m); err != nil {
+			if _, err := stmt.ExecContext(ctx, accountID, groupJID, m); err != nil {
 				return fmt.Errorf("insert group member %q: %w", m, err)
 			}
 		}
@@ -329,9 +356,14 @@ func (s *Store) ReplaceGroupMembers(ctx context.Context, groupJID string, member
 }
 
 func (s *Store) GetGroupMembers(ctx context.Context, groupJID string) ([]string, error) {
+	return s.GetGroupMembersForAccount(ctx, DefaultAccountID, groupJID)
+}
+
+func (s *Store) GetGroupMembersForAccount(ctx context.Context, accountID, groupJID string) ([]string, error) {
+	accountID = NormalizeAccountID(accountID)
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT member_jid FROM group_members WHERE group_jid = ? ORDER BY member_jid ASC
-	`, strings.TrimSpace(groupJID))
+		SELECT member_jid FROM group_members WHERE account_id = ? AND group_jid = ? ORDER BY member_jid ASC
+	`, accountID, strings.TrimSpace(groupJID))
 	if err != nil {
 		return nil, fmt.Errorf("get group members: %w", err)
 	}
@@ -356,6 +388,7 @@ func scanDirectoryEntry(s rowScanner) (DirectoryEntry, error) {
 	var e DirectoryEntry
 	var isGroup, anchorFromMe, whitelisted, dlMedia, autoMembers, gapFromMe int
 	if err := s.Scan(
+		&e.AccountID, &e.AccountName, &e.AccountColor,
 		&e.JID, &e.Name, &e.Phone, &isGroup, &e.ParticipantCount, &e.LastMessageAt,
 		&e.AnchorMsgID, &e.AnchorSenderJID, &e.AnchorTS, &anchorFromMe, &e.Source, &e.UpdatedAt,
 		&whitelisted, &e.Label, &e.MaxAgeDays, &dlMedia, &autoMembers, &e.AddedAt,
@@ -376,6 +409,9 @@ func scanDirectoryEntry(s rowScanner) (DirectoryEntry, error) {
 }
 
 const directorySelectCols = `
+			COALESCE(acc.name, %s),
+			COALESCE(acc.color, ''),
+			%s,
 			COALESCE(NULLIF(d.name, ''), NULLIF(c.name, ''), NULLIF(a.label, ''), CASE WHEN NULLIF(d.phone, '') IS NOT NULL THEN '+' || d.phone ELSE %s END) AS display_name,
 			COALESCE(d.phone, ''),
 			COALESCE(d.is_group, c.is_group, CASE WHEN %s LIKE '%%@g.us' THEN 1 ELSE 0 END) AS is_group,
@@ -418,27 +454,34 @@ type DirectoryPage struct {
 	Counts  DirectoryCounts
 }
 
-const directoryVisibleExpr = `(COALESCE(d.is_group, c.is_group, CASE WHEN all_jids.jid LIKE '%@g.us' THEN 1 ELSE 0 END) = 1 OR a.jid IS NOT NULL OR MAX(COALESCE(d.last_message_at, 0), COALESCE(c.last_message_at, 0), COALESCE(ms.max_ts, 0)) > 0 OR COALESCE(ms.msg_count, 0) > 0)`
+const directoryVisibleExpr = `(COALESCE(d.is_group, c.is_group, CASE WHEN all_chats.jid LIKE '%@g.us' THEN 1 ELSE 0 END) = 1 OR a.jid IS NOT NULL OR MAX(COALESCE(d.last_message_at, 0), COALESCE(c.last_message_at, 0), COALESCE(ms.max_ts, 0)) > 0 OR COALESCE(ms.msg_count, 0) > 0)`
 
 const directoryAllCTE = `
-		WITH all_jids AS (
-			SELECT jid FROM chat_directory
+		WITH all_chats AS (
+			SELECT account_id, jid FROM chat_directory
 			UNION
-			SELECT jid FROM allowed_chats
+			SELECT account_id, jid FROM allowed_chats
 			UNION
-			SELECT jid FROM chats
+			SELECT account_id, jid FROM chats
 		)`
 
-func buildDirectoryFilters(query, chatType, whitelistedFilter, groupFilter string) (whitelistedOnly bool, jidExpr string, where []string, args []any) {
+func buildDirectoryFilters(accountFilter, query, chatType, whitelistedFilter, groupFilter string) (whitelistedOnly bool, accExpr, jidExpr string, where []string, args []any) {
 	wlNorm := strings.ToLower(strings.TrimSpace(whitelistedFilter))
 	grpFilter := strings.TrimSpace(groupFilter)
 	whitelistedOnly = wlNorm == "true" || wlNorm == "1" || wlNorm == "whitelisted" || grpFilter != ""
 
-	jidExpr = "all_jids.jid"
+	accExpr = "all_chats.account_id"
+	jidExpr = "all_chats.jid"
 	if whitelistedOnly {
+		accExpr = "a.account_id"
 		jidExpr = "a.jid"
 	} else {
 		where = append(where, directoryVisibleExpr)
+	}
+
+	if acc := strings.TrimSpace(accountFilter); acc != "" && !strings.EqualFold(acc, "all") {
+		where = append(where, fmt.Sprintf(`(%s = ? OR LOWER(COALESCE(acc.name, '')) = LOWER(?))`, accExpr))
+		args = append(args, acc, acc)
 	}
 
 	if q := strings.TrimSpace(query); q != "" {
@@ -462,18 +505,18 @@ func buildDirectoryFilters(query, chatType, whitelistedFilter, groupFilter strin
 
 	if grpFilter != "" {
 		if strings.EqualFold(grpFilter, "ungrouped") {
-			where = append(where, fmt.Sprintf(`NOT EXISTS (SELECT 1 FROM chat_group_members cgm WHERE cgm.chat_jid = %s)`, jidExpr))
+			where = append(where, fmt.Sprintf(`NOT EXISTS (SELECT 1 FROM chat_group_members cgm WHERE cgm.account_id = %s AND cgm.chat_jid = %s)`, accExpr, jidExpr))
 		} else {
-			where = append(where, fmt.Sprintf(`EXISTS (SELECT 1 FROM chat_group_members cgm JOIN chat_groups cg ON cg.id = cgm.group_id WHERE cgm.chat_jid = %s AND (cg.id = ? OR LOWER(cg.name) = LOWER(?)))`, jidExpr))
+			where = append(where, fmt.Sprintf(`EXISTS (SELECT 1 FROM chat_group_members cgm JOIN chat_groups cg ON cg.id = cgm.group_id WHERE cgm.account_id = %s AND cgm.chat_jid = %s AND (cg.id = ? OR LOWER(cg.name) = LOWER(?)))`, accExpr, jidExpr))
 			args = append(args, grpFilter, grpFilter)
 		}
 	}
-	return whitelistedOnly, jidExpr, where, args
+	return whitelistedOnly, accExpr, jidExpr, where, args
 }
 
-func buildDirectorySelectSQL(query, chatType, whitelistedFilter, groupFilter string) (sqlStr string, countSQL string, args []any) {
-	whitelistedOnly, jidExpr, where, args := buildDirectoryFilters(query, chatType, whitelistedFilter, groupFilter)
-	selectCols := fmt.Sprintf(directorySelectCols, jidExpr, jidExpr)
+func buildDirectorySelectSQL(accountFilter, query, chatType, whitelistedFilter, groupFilter string) (sqlStr string, countSQL string, args []any) {
+	whitelistedOnly, accExpr, jidExpr, where, args := buildDirectoryFilters(accountFilter, query, chatType, whitelistedFilter, groupFilter)
+	selectCols := fmt.Sprintf(directorySelectCols, accExpr, jidExpr, jidExpr, jidExpr)
 	whereClause := ""
 	if len(where) > 0 {
 		whereClause = "\n\t\tWHERE " + strings.Join(where, " AND ")
@@ -482,21 +525,23 @@ func buildDirectorySelectSQL(query, chatType, whitelistedFilter, groupFilter str
 	if whitelistedOnly {
 		fromClause := `
 		FROM allowed_chats a
-		LEFT JOIN chat_directory d ON d.jid = a.jid
-		LEFT JOIN chats c ON c.jid = a.jid
-		LEFT JOIN chat_msg_stats ms ON ms.chat_jid = a.jid` + whereClause
-		sqlStr = `SELECT a.jid,` + selectCols + fromClause + "\n\t\tORDER BY last_msg_at DESC, LOWER(display_name) ASC"
+		LEFT JOIN accounts acc ON acc.id = a.account_id
+		LEFT JOIN chat_directory d ON d.account_id = a.account_id AND d.jid = a.jid
+		LEFT JOIN chats c ON c.account_id = a.account_id AND c.jid = a.jid
+		LEFT JOIN chat_msg_stats ms ON ms.account_id = a.account_id AND ms.chat_jid = a.jid` + whereClause
+		sqlStr = `SELECT a.account_id,` + selectCols + fromClause + "\n\t\tORDER BY last_msg_at DESC, LOWER(display_name) ASC"
 		countSQL = `SELECT COUNT(*)` + fromClause
 	} else {
 		fromClause := `
-		FROM all_jids
-		LEFT JOIN chat_directory d ON d.jid = all_jids.jid
-		LEFT JOIN allowed_chats a ON a.jid = all_jids.jid
-		LEFT JOIN chats c ON c.jid = all_jids.jid
-		LEFT JOIN chat_msg_stats ms ON ms.chat_jid = all_jids.jid` + whereClause
+		FROM all_chats
+		LEFT JOIN accounts acc ON acc.id = all_chats.account_id
+		LEFT JOIN chat_directory d ON d.account_id = all_chats.account_id AND d.jid = all_chats.jid
+		LEFT JOIN allowed_chats a ON a.account_id = all_chats.account_id AND a.jid = all_chats.jid
+		LEFT JOIN chats c ON c.account_id = all_chats.account_id AND c.jid = all_chats.jid
+		LEFT JOIN chat_msg_stats ms ON ms.account_id = all_chats.account_id AND ms.chat_jid = all_chats.jid` + whereClause
 		sqlStr = directoryAllCTE + `
 		SELECT
-			all_jids.jid,` + selectCols + fromClause + `
+			all_chats.account_id,` + selectCols + fromClause + `
 		ORDER BY whitelisted DESC, last_msg_at DESC, LOWER(display_name) ASC`
 		countSQL = directoryAllCTE + ` SELECT COUNT(*)` + fromClause
 	}
@@ -507,21 +552,22 @@ func (s *Store) attachDirectoryGroups(ctx context.Context, entries []DirectoryEn
 	if len(entries) == 0 {
 		return nil
 	}
-	jids := make([]string, 0, len(entries))
+	keys := make([]ChatKey, 0, len(entries))
 	for _, e := range entries {
 		if e.Whitelisted {
-			jids = append(jids, e.JID)
+			keys = append(keys, ChatKey{AccountID: e.AccountID, ChatJID: e.JID})
 		}
 	}
-	if len(jids) == 0 {
+	if len(keys) == 0 {
 		return nil
 	}
-	byChat, err := s.GetGroupsByChatJIDs(ctx, jids)
+	byChat, err := s.GetGroupsByChatKeys(ctx, keys)
 	if err != nil {
 		return err
 	}
 	for i := range entries {
-		if refs := byChat[entries[i].JID]; len(refs) > 0 {
+		ck := ChatKey{AccountID: entries[i].AccountID, ChatJID: entries[i].JID}
+		if refs := byChat[ck]; len(refs) > 0 {
 			entries[i].Groups = refs
 		}
 	}
@@ -529,11 +575,15 @@ func (s *Store) attachDirectoryGroups(ctx context.Context, entries []DirectoryEn
 }
 
 func (s *Store) ListDirectory(ctx context.Context, query, chatType, whitelistedFilter string) ([]DirectoryEntry, error) {
-	return s.ListDirectoryFiltered(ctx, query, chatType, whitelistedFilter, "")
+	return s.ListDirectoryByAccount(ctx, "", query, chatType, whitelistedFilter, "")
 }
 
 func (s *Store) ListDirectoryFiltered(ctx context.Context, query, chatType, whitelistedFilter, groupFilter string) ([]DirectoryEntry, error) {
-	sqlStr, _, args := buildDirectorySelectSQL(query, chatType, whitelistedFilter, groupFilter)
+	return s.ListDirectoryByAccount(ctx, "", query, chatType, whitelistedFilter, groupFilter)
+}
+
+func (s *Store) ListDirectoryByAccount(ctx context.Context, accountFilter, query, chatType, whitelistedFilter, groupFilter string) ([]DirectoryEntry, error) {
+	sqlStr, _, args := buildDirectorySelectSQL(accountFilter, query, chatType, whitelistedFilter, groupFilter)
 
 	rows, err := s.db.QueryContext(ctx, sqlStr, args...)
 	if err != nil {
@@ -559,27 +609,39 @@ func (s *Store) ListDirectoryFiltered(ctx context.Context, query, chatType, whit
 }
 
 func (s *Store) GetDirectoryCounts(ctx context.Context) (DirectoryCounts, error) {
+	return s.GetDirectoryCountsByAccount(ctx, "")
+}
+
+func (s *Store) GetDirectoryCountsByAccount(ctx context.Context, accountFilter string) (DirectoryCounts, error) {
+	where := []string{directoryVisibleExpr}
+	var args []any
+	if acc := strings.TrimSpace(accountFilter); acc != "" && !strings.EqualFold(acc, "all") {
+		where = append(where, `(all_chats.account_id = ? OR LOWER(COALESCE(acc.name, '')) = LOWER(?))`)
+		args = append(args, acc, acc)
+	}
+
 	sqlStr := directoryAllCTE + `
 		SELECT
 			COUNT(*) AS total_all,
 			COALESCE(SUM(CASE WHEN a.jid IS NOT NULL THEN 1 ELSE 0 END), 0) AS total_whitelisted,
-			COALESCE(SUM(CASE WHEN COALESCE(d.is_group, c.is_group, CASE WHEN all_jids.jid LIKE '%@g.us' THEN 1 ELSE 0 END) = 1 THEN 1 ELSE 0 END), 0) AS total_group,
-			COALESCE(SUM(CASE WHEN COALESCE(d.is_group, c.is_group, CASE WHEN all_jids.jid LIKE '%@g.us' THEN 1 ELSE 0 END) = 0 THEN 1 ELSE 0 END), 0) AS total_dm,
+			COALESCE(SUM(CASE WHEN COALESCE(d.is_group, c.is_group, CASE WHEN all_chats.jid LIKE '%@g.us' THEN 1 ELSE 0 END) = 1 THEN 1 ELSE 0 END), 0) AS total_group,
+			COALESCE(SUM(CASE WHEN COALESCE(d.is_group, c.is_group, CASE WHEN all_chats.jid LIKE '%@g.us' THEN 1 ELSE 0 END) = 0 THEN 1 ELSE 0 END), 0) AS total_dm,
 			COALESCE(SUM(CASE WHEN a.jid IS NOT NULL AND (
 				(COALESCE(d.gap_cursor_msg_id, '') != '' AND COALESCE(d.gap_cursor_ts, 0) > COALESCE(d.gap_target_ts, 0))
 				OR
 				(COALESCE(d.anchor_msg_id, '') != '' AND COALESCE(d.anchor_ts, 0) > 0 AND COALESCE(d.anchor_msg_id, '') != COALESCE(d.gap_synced_anchor_id, '') AND (COALESCE(ms.max_ts, 0) = 0 OR COALESCE(d.anchor_ts, 0) > COALESCE(ms.max_ts, 0) + 60))
 			) THEN 1 ELSE 0 END), 0) AS total_gap,
 			COALESCE(SUM(CASE WHEN a.jid IS NOT NULL AND (COALESCE(d.anchor_msg_id, '') != '' OR COALESCE(ms.msg_count, 0) > 0) THEN 1 ELSE 0 END), 0) AS total_syncable
-		FROM all_jids
-		LEFT JOIN chat_directory d ON d.jid = all_jids.jid
-		LEFT JOIN allowed_chats a ON a.jid = all_jids.jid
-		LEFT JOIN chats c ON c.jid = all_jids.jid
-		LEFT JOIN chat_msg_stats ms ON ms.chat_jid = all_jids.jid
-		WHERE ` + directoryVisibleExpr
+		FROM all_chats
+		LEFT JOIN accounts acc ON acc.id = all_chats.account_id
+		LEFT JOIN chat_directory d ON d.account_id = all_chats.account_id AND d.jid = all_chats.jid
+		LEFT JOIN allowed_chats a ON a.account_id = all_chats.account_id AND a.jid = all_chats.jid
+		LEFT JOIN chats c ON c.account_id = all_chats.account_id AND c.jid = all_chats.jid
+		LEFT JOIN chat_msg_stats ms ON ms.account_id = all_chats.account_id AND ms.chat_jid = all_chats.jid
+		WHERE ` + strings.Join(where, " AND ")
 
 	var counts DirectoryCounts
-	if err := s.db.QueryRowContext(ctx, sqlStr).Scan(
+	if err := s.db.QueryRowContext(ctx, sqlStr, args...).Scan(
 		&counts.All,
 		&counts.Whitelisted,
 		&counts.Group,
@@ -593,16 +655,20 @@ func (s *Store) GetDirectoryCounts(ctx context.Context) (DirectoryCounts, error)
 }
 
 func (s *Store) ListDirectoryPage(ctx context.Context, query, chatType, whitelistedFilter string, limit, offset int) (DirectoryPage, error) {
-	return s.ListDirectoryPageFiltered(ctx, query, chatType, whitelistedFilter, "", limit, offset)
+	return s.ListDirectoryPageByAccount(ctx, "", query, chatType, whitelistedFilter, "", limit, offset)
 }
 
 func (s *Store) ListDirectoryPageFiltered(ctx context.Context, query, chatType, whitelistedFilter, groupFilter string, limit, offset int) (DirectoryPage, error) {
-	counts, err := s.GetDirectoryCounts(ctx)
+	return s.ListDirectoryPageByAccount(ctx, "", query, chatType, whitelistedFilter, groupFilter, limit, offset)
+}
+
+func (s *Store) ListDirectoryPageByAccount(ctx context.Context, accountFilter, query, chatType, whitelistedFilter, groupFilter string, limit, offset int) (DirectoryPage, error) {
+	counts, err := s.GetDirectoryCountsByAccount(ctx, accountFilter)
 	if err != nil {
 		return DirectoryPage{}, err
 	}
 
-	sqlStr, countSQL, args := buildDirectorySelectSQL(query, chatType, whitelistedFilter, groupFilter)
+	sqlStr, countSQL, args := buildDirectorySelectSQL(accountFilter, query, chatType, whitelistedFilter, groupFilter)
 	var total int
 	if err := s.db.QueryRowContext(ctx, countSQL, args...).Scan(&total); err != nil {
 		return DirectoryPage{}, fmt.Errorf("count directory: %w", err)
@@ -657,6 +723,11 @@ func ComputeHasRecentGap(e DirectoryEntry) bool {
 }
 
 func (s *Store) SaveGapCursor(ctx context.Context, chatJID, msgID, senderJID string, ts int64, fromMe bool, targetTS int64) error {
+	return s.SaveGapCursorForAccount(ctx, DefaultAccountID, chatJID, msgID, senderJID, ts, fromMe, targetTS)
+}
+
+func (s *Store) SaveGapCursorForAccount(ctx context.Context, accountID, chatJID, msgID, senderJID string, ts int64, fromMe bool, targetTS int64) error {
+	accountID = NormalizeAccountID(accountID)
 	fromMeInt := 0
 	if fromMe {
 		fromMeInt = 1
@@ -668,8 +739,8 @@ func (s *Store) SaveGapCursor(ctx context.Context, chatJID, msgID, senderJID str
 		    gap_cursor_ts = ?,
 		    gap_cursor_from_me = ?,
 		    gap_target_ts = ?
-		WHERE jid = ?
-	`, strings.TrimSpace(msgID), strings.TrimSpace(senderJID), ts, fromMeInt, targetTS, strings.TrimSpace(chatJID))
+		WHERE account_id = ? AND jid = ?
+	`, strings.TrimSpace(msgID), strings.TrimSpace(senderJID), ts, fromMeInt, targetTS, accountID, strings.TrimSpace(chatJID))
 	if err != nil {
 		return fmt.Errorf("save gap cursor %q: %w", chatJID, err)
 	}
@@ -677,6 +748,11 @@ func (s *Store) SaveGapCursor(ctx context.Context, chatJID, msgID, senderJID str
 }
 
 func (s *Store) CompleteGapSync(ctx context.Context, chatJID, syncedAnchorID string) error {
+	return s.CompleteGapSyncForAccount(ctx, DefaultAccountID, chatJID, syncedAnchorID)
+}
+
+func (s *Store) CompleteGapSyncForAccount(ctx context.Context, accountID, chatJID, syncedAnchorID string) error {
+	accountID = NormalizeAccountID(accountID)
 	_, err := s.db.ExecContext(ctx, `
 		UPDATE chat_directory
 		SET gap_cursor_msg_id = NULL,
@@ -685,8 +761,8 @@ func (s *Store) CompleteGapSync(ctx context.Context, chatJID, syncedAnchorID str
 		    gap_cursor_from_me = 0,
 		    gap_target_ts = 0,
 		    gap_synced_anchor_id = COALESCE(NULLIF(?, ''), gap_synced_anchor_id)
-		WHERE jid = ?
-	`, strings.TrimSpace(syncedAnchorID), strings.TrimSpace(chatJID))
+		WHERE account_id = ? AND jid = ?
+	`, strings.TrimSpace(syncedAnchorID), accountID, strings.TrimSpace(chatJID))
 	if err != nil {
 		return fmt.Errorf("complete gap sync %q: %w", chatJID, err)
 	}
@@ -694,6 +770,11 @@ func (s *Store) CompleteGapSync(ctx context.Context, chatJID, syncedAnchorID str
 }
 
 func (s *Store) ClearGapState(ctx context.Context, chatJID string) error {
+	return s.ClearGapStateForAccount(ctx, DefaultAccountID, chatJID)
+}
+
+func (s *Store) ClearGapStateForAccount(ctx context.Context, accountID, chatJID string) error {
+	accountID = NormalizeAccountID(accountID)
 	_, err := s.db.ExecContext(ctx, `
 		UPDATE chat_directory
 		SET gap_cursor_msg_id = NULL,
@@ -702,8 +783,8 @@ func (s *Store) ClearGapState(ctx context.Context, chatJID string) error {
 		    gap_cursor_from_me = 0,
 		    gap_target_ts = 0,
 		    gap_synced_anchor_id = NULL
-		WHERE jid = ?
-	`, strings.TrimSpace(chatJID))
+		WHERE account_id = ? AND jid = ?
+	`, accountID, strings.TrimSpace(chatJID))
 	if err != nil {
 		return fmt.Errorf("clear gap state %q: %w", chatJID, err)
 	}
@@ -711,24 +792,30 @@ func (s *Store) ClearGapState(ctx context.Context, chatJID string) error {
 }
 
 func (s *Store) GetDirectoryEntry(ctx context.Context, jid string) (DirectoryEntry, bool, error) {
+	return s.GetDirectoryEntryForAccount(ctx, DefaultAccountID, jid)
+}
+
+func (s *Store) GetDirectoryEntryForAccount(ctx context.Context, accountID, jid string) (DirectoryEntry, bool, error) {
+	accountID = NormalizeAccountID(accountID)
 	jid = strings.TrimSpace(jid)
 	if jid == "" {
 		return DirectoryEntry{}, false, nil
 	}
-	selectCols := fmt.Sprintf(directorySelectCols, "target.jid", "target.jid")
+	selectCols := fmt.Sprintf(directorySelectCols, "target.account_id", "target.jid", "target.jid", "target.jid")
 	sqlStr := `
-		WITH target AS (SELECT ? AS jid)
+		WITH target AS (SELECT ? AS account_id, ? AS jid)
 		SELECT
-			target.jid,` + selectCols + `
+			target.account_id,` + selectCols + `
 		FROM target
-		LEFT JOIN chat_directory d ON d.jid = target.jid
-		LEFT JOIN allowed_chats a ON a.jid = target.jid
-		LEFT JOIN chats c ON c.jid = target.jid
-		LEFT JOIN chat_msg_stats ms ON ms.chat_jid = target.jid
+		LEFT JOIN accounts acc ON acc.id = target.account_id
+		LEFT JOIN chat_directory d ON d.account_id = target.account_id AND d.jid = target.jid
+		LEFT JOIN allowed_chats a ON a.account_id = target.account_id AND a.jid = target.jid
+		LEFT JOIN chats c ON c.account_id = target.account_id AND c.jid = target.jid
+		LEFT JOIN chat_msg_stats ms ON ms.account_id = target.account_id AND ms.chat_jid = target.jid
 		WHERE d.jid IS NOT NULL OR a.jid IS NOT NULL OR c.jid IS NOT NULL
 		LIMIT 1`
 
-	row := s.db.QueryRowContext(ctx, sqlStr, jid)
+	row := s.db.QueryRowContext(ctx, sqlStr, accountID, jid)
 	e, err := scanDirectoryEntry(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return DirectoryEntry{}, false, nil
@@ -737,8 +824,9 @@ func (s *Store) GetDirectoryEntry(ctx context.Context, jid string) (DirectoryEnt
 		return DirectoryEntry{}, false, fmt.Errorf("get directory entry %q: %w", jid, err)
 	}
 	if e.Whitelisted {
-		if byChat, gErr := s.GetGroupsByChatJIDs(ctx, []string{e.JID}); gErr == nil {
-			if refs := byChat[e.JID]; len(refs) > 0 {
+		ck := ChatKey{AccountID: e.AccountID, ChatJID: e.JID}
+		if byChat, gErr := s.GetGroupsByChatKeys(ctx, []ChatKey{ck}); gErr == nil {
+			if refs := byChat[ck]; len(refs) > 0 {
 				e.Groups = refs
 			}
 		}
@@ -747,11 +835,21 @@ func (s *Store) GetDirectoryEntry(ctx context.Context, jid string) (DirectoryEnt
 }
 
 func (s *Store) GetAllowedChats(ctx context.Context) ([]AllowedChatEntry, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT jid, label, COALESCE(max_age_days, 0), COALESCE(download_media, 0), COALESCE(auto_whitelist_members, 0), COALESCE(added_at, 0)
-		FROM allowed_chats
-		ORDER BY LOWER(label) ASC
-	`)
+	return s.GetAllowedChatsForAccount(ctx, "")
+}
+
+func (s *Store) GetAllowedChatsForAccount(ctx context.Context, accountID string) ([]AllowedChatEntry, error) {
+	query := `
+		SELECT account_id, jid, label, COALESCE(max_age_days, 0), COALESCE(download_media, 0), COALESCE(auto_whitelist_members, 0), COALESCE(added_at, 0)
+		FROM allowed_chats`
+	var args []any
+	if acc := strings.TrimSpace(accountID); acc != "" && !strings.EqualFold(acc, "all") {
+		query += ` WHERE account_id = ?`
+		args = append(args, acc)
+	}
+	query += ` ORDER BY LOWER(label) ASC`
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("get allowed chats: %w", err)
 	}
@@ -761,7 +859,7 @@ func (s *Store) GetAllowedChats(ctx context.Context) ([]AllowedChatEntry, error)
 	for rows.Next() {
 		var e AllowedChatEntry
 		var dl, autoMembers int
-		if err := rows.Scan(&e.JID, &e.Label, &e.MaxAgeDays, &dl, &autoMembers, &e.AddedAt); err != nil {
+		if err := rows.Scan(&e.AccountID, &e.JID, &e.Label, &e.MaxAgeDays, &dl, &autoMembers, &e.AddedAt); err != nil {
 			return nil, fmt.Errorf("scan allowed chat: %w", err)
 		}
 		e.DownloadMedia = dl != 0
@@ -772,6 +870,7 @@ func (s *Store) GetAllowedChats(ctx context.Context) ([]AllowedChatEntry, error)
 }
 
 func (s *Store) UpsertAllowedChat(ctx context.Context, e AllowedChatEntry) error {
+	accountID := NormalizeAccountID(e.AccountID)
 	jid := strings.TrimSpace(e.JID)
 	if jid == "" {
 		return fmt.Errorf("jid is required")
@@ -793,33 +892,33 @@ func (s *Store) UpsertAllowedChat(ctx context.Context, e AllowedChatEntry) error
 		autoMembers = 1
 	}
 
-	finalLabel, err := s.uniqueLabel(ctx, jid, label)
+	finalLabel, err := s.uniqueLabel(ctx, accountID, jid, label)
 	if err != nil {
 		return err
 	}
 
 	_, err = s.db.ExecContext(ctx, `
-		INSERT INTO allowed_chats (jid, label, max_age_days, download_media, auto_whitelist_members, added_at)
-		VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT(jid) DO UPDATE SET
+		INSERT INTO allowed_chats (account_id, jid, label, max_age_days, download_media, auto_whitelist_members, added_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(account_id, jid) DO UPDATE SET
 			label = excluded.label,
 			max_age_days = excluded.max_age_days,
 			download_media = excluded.download_media,
 			auto_whitelist_members = excluded.auto_whitelist_members
-	`, jid, finalLabel, e.MaxAgeDays, dl, autoMembers, e.AddedAt)
+	`, accountID, jid, finalLabel, e.MaxAgeDays, dl, autoMembers, e.AddedAt)
 	if err != nil {
 		return fmt.Errorf("upsert allowed chat: %w", err)
 	}
 	return nil
 }
 
-func (s *Store) uniqueLabel(ctx context.Context, jid, base string) (string, error) {
+func (s *Store) uniqueLabel(ctx context.Context, accountID, jid, base string) (string, error) {
 	candidate := base
 	for i := 0; i < 20; i++ {
 		var existingJID string
 		err := s.db.QueryRowContext(ctx,
-			`SELECT jid FROM allowed_chats WHERE LOWER(label) = LOWER(?) LIMIT 1`,
-			candidate,
+			`SELECT jid FROM allowed_chats WHERE account_id = ? AND LOWER(label) = LOWER(?) LIMIT 1`,
+			accountID, candidate,
 		).Scan(&existingJID)
 		if errors.Is(err, sql.ErrNoRows) || existingJID == jid {
 			return candidate, nil
@@ -844,7 +943,12 @@ func (s *Store) uniqueLabel(ctx context.Context, jid, base string) (string, erro
 }
 
 func (s *Store) DeleteAllowedChat(ctx context.Context, jid string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM allowed_chats WHERE jid = ?`, strings.TrimSpace(jid))
+	return s.DeleteAllowedChatForAccount(ctx, DefaultAccountID, jid)
+}
+
+func (s *Store) DeleteAllowedChatForAccount(ctx context.Context, accountID, jid string) error {
+	accountID = NormalizeAccountID(accountID)
+	_, err := s.db.ExecContext(ctx, `DELETE FROM allowed_chats WHERE account_id = ? AND jid = ?`, accountID, strings.TrimSpace(jid))
 	if err != nil {
 		return fmt.Errorf("delete allowed chat: %w", err)
 	}
@@ -854,21 +958,21 @@ func (s *Store) DeleteAllowedChat(ctx context.Context, jid string) error {
 func (s *Store) BatchUpdateWhitelist(ctx context.Context, updates []WhitelistUpdate) error {
 	now := time.Now().Unix()
 	for _, u := range updates {
+		accountID := NormalizeAccountID(u.AccountID)
 		jid := strings.TrimSpace(u.JID)
 		if jid == "" {
 			continue
 		}
 		if !u.Whitelisted {
-			if err := s.DeleteAllowedChat(ctx, jid); err != nil {
+			if err := s.DeleteAllowedChatForAccount(ctx, accountID, jid); err != nil {
 				return err
 			}
 			continue
 		}
 		label := strings.TrimSpace(u.Label)
 		if label == "" {
-
 			var dirName sql.NullString
-			_ = s.db.QueryRowContext(ctx, `SELECT name FROM chat_directory WHERE jid = ?`, jid).Scan(&dirName)
+			_ = s.db.QueryRowContext(ctx, `SELECT name FROM chat_directory WHERE account_id = ? AND jid = ?`, accountID, jid).Scan(&dirName)
 			if strings.TrimSpace(dirName.String) != "" {
 				label = dirName.String
 			} else {
@@ -876,6 +980,7 @@ func (s *Store) BatchUpdateWhitelist(ctx context.Context, updates []WhitelistUpd
 			}
 		}
 		if err := s.UpsertAllowedChat(ctx, AllowedChatEntry{
+			AccountID:            accountID,
 			JID:                  jid,
 			Label:                label,
 			MaxAgeDays:           u.MaxAgeDays,
@@ -890,8 +995,13 @@ func (s *Store) BatchUpdateWhitelist(ctx context.Context, updates []WhitelistUpd
 }
 
 func (s *Store) IsChatWhitelisted(ctx context.Context, chatJID string) (string, bool, error) {
+	return s.IsChatWhitelistedForAccount(ctx, DefaultAccountID, chatJID)
+}
+
+func (s *Store) IsChatWhitelistedForAccount(ctx context.Context, accountID, chatJID string) (string, bool, error) {
+	accountID = NormalizeAccountID(accountID)
 	var label string
-	err := s.db.QueryRowContext(ctx, `SELECT label FROM allowed_chats WHERE jid = ?`, chatJID).Scan(&label)
+	err := s.db.QueryRowContext(ctx, `SELECT label FROM allowed_chats WHERE account_id = ? AND jid = ?`, accountID, chatJID).Scan(&label)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	}
@@ -902,8 +1012,13 @@ func (s *Store) IsChatWhitelisted(ctx context.Context, chatJID string) (string, 
 }
 
 func (s *Store) ShouldDownloadMedia(ctx context.Context, chatJID string) bool {
+	return s.ShouldDownloadMediaForAccount(ctx, DefaultAccountID, chatJID)
+}
+
+func (s *Store) ShouldDownloadMediaForAccount(ctx context.Context, accountID, chatJID string) bool {
+	accountID = NormalizeAccountID(accountID)
 	var perChat int
-	if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(download_media, 0) FROM allowed_chats WHERE jid = ?`, chatJID).Scan(&perChat); err == nil && perChat != 0 {
+	if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(download_media, 0) FROM allowed_chats WHERE account_id = ? AND jid = ?`, accountID, chatJID).Scan(&perChat); err == nil && perChat != 0 {
 		return true
 	}
 	var globalVal string
@@ -952,16 +1067,22 @@ func ReplaceMentionsInText(text string, nameByUserID map[string]string) (string,
 }
 
 type mentionUpdate struct {
-	id      string
-	chatJID string
-	newText string
+	accountID string
+	id        string
+	chatJID   string
+	newText   string
 }
 
 func (s *Store) BackfillMentions(ctx context.Context, nameByUserID map[string]string) (int64, error) {
+	return s.BackfillMentionsForAccount(ctx, DefaultAccountID, nameByUserID)
+}
+
+func (s *Store) BackfillMentionsForAccount(ctx context.Context, accountID string, nameByUserID map[string]string) (int64, error) {
+	accountID = NormalizeAccountID(accountID)
 	if len(nameByUserID) == 0 {
 		return 0, nil
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, chat_jid, text FROM messages WHERE text LIKE '%@%'`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, chat_jid, text FROM messages WHERE account_id = ? AND text LIKE '%@%'`, accountID)
 	if err != nil {
 		return 0, fmt.Errorf("query messages for mention backfill: %w", err)
 	}
@@ -973,7 +1094,7 @@ func (s *Store) BackfillMentions(ctx context.Context, nameByUserID map[string]st
 			return 0, fmt.Errorf("scan message for mention backfill: %w", scanErr)
 		}
 		if nextText, changed := ReplaceMentionsInText(text, nameByUserID); changed {
-			updates = append(updates, mentionUpdate{id: id, chatJID: chatJID, newText: nextText})
+			updates = append(updates, mentionUpdate{accountID: accountID, id: id, chatJID: chatJID, newText: nextText})
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -992,7 +1113,7 @@ func (s *Store) BackfillMentions(ctx context.Context, nameByUserID map[string]st
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	stmt, err := tx.PrepareContext(ctx, `UPDATE messages SET text = ? WHERE id = ? AND chat_jid = ?`)
+	stmt, err := tx.PrepareContext(ctx, `UPDATE messages SET text = ? WHERE account_id = ? AND id = ? AND chat_jid = ?`)
 	if err != nil {
 		return 0, fmt.Errorf("prepare mention update: %w", err)
 	}
@@ -1000,7 +1121,7 @@ func (s *Store) BackfillMentions(ctx context.Context, nameByUserID map[string]st
 
 	var totalUpdated int64
 	for _, u := range updates {
-		res, execErr := stmt.ExecContext(ctx, u.newText, u.id, u.chatJID)
+		res, execErr := stmt.ExecContext(ctx, u.newText, u.accountID, u.id, u.chatJID)
 		if execErr != nil {
 			return 0, fmt.Errorf("update mention message %q: %w", u.id, execErr)
 		}
@@ -1015,6 +1136,11 @@ func (s *Store) BackfillMentions(ctx context.Context, nameByUserID map[string]st
 }
 
 func (s *Store) LookupNameByUserID(ctx context.Context, userID string) string {
+	return s.LookupNameByUserIDForAccount(ctx, DefaultAccountID, userID)
+}
+
+func (s *Store) LookupNameByUserIDForAccount(ctx context.Context, accountID, userID string) string {
+	accountID = NormalizeAccountID(accountID)
 	userID = strings.TrimSpace(userID)
 	if userID == "" {
 		return ""
@@ -1026,9 +1152,9 @@ func (s *Store) LookupNameByUserID(ctx context.Context, userID string) string {
 	if err := s.db.QueryRowContext(ctx, `
 		SELECT COALESCE(name, '')
 		FROM chat_directory
-		WHERE phone = ? OR jid = ? OR jid = ?
+		WHERE account_id = ? AND (phone = ? OR jid = ? OR jid = ?)
 		LIMIT 1
-	`, userID, pnJID, lidJID).Scan(&candidate); err == nil {
+	`, accountID, userID, pnJID, lidJID).Scan(&candidate); err == nil {
 		candidate = strings.TrimSpace(candidate)
 		if !IsPlaceholderName(candidate, "", userID) {
 			return candidate
@@ -1039,9 +1165,9 @@ func (s *Store) LookupNameByUserID(ctx context.Context, userID string) string {
 	if err := s.db.QueryRowContext(ctx, `
 		SELECT COALESCE(label, '')
 		FROM allowed_chats
-		WHERE jid = ? OR jid = ?
+		WHERE account_id = ? AND (jid = ? OR jid = ?)
 		LIMIT 1
-	`, pnJID, lidJID).Scan(&candidate); err == nil {
+	`, accountID, pnJID, lidJID).Scan(&candidate); err == nil {
 		candidate = strings.TrimSpace(candidate)
 		if !IsPlaceholderName(candidate, "", userID) {
 			return candidate
@@ -1052,9 +1178,9 @@ func (s *Store) LookupNameByUserID(ctx context.Context, userID string) string {
 	if err := s.db.QueryRowContext(ctx, `
 		SELECT COALESCE(sender_name, '')
 		FROM messages
-		WHERE (sender_jid = ? OR sender_jid = ?) AND sender_name IS NOT NULL AND sender_name != ''
+		WHERE account_id = ? AND (sender_jid = ? OR sender_jid = ?) AND sender_name IS NOT NULL AND sender_name != ''
 		LIMIT 1
-	`, pnJID, lidJID).Scan(&candidate); err == nil {
+	`, accountID, pnJID, lidJID).Scan(&candidate); err == nil {
 		candidate = strings.TrimSpace(candidate)
 		if !IsPlaceholderName(candidate, "", userID) {
 			return candidate

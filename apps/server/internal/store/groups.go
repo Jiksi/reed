@@ -86,7 +86,7 @@ func (s *Store) ListChatGroups(ctx context.Context) ([]ChatGroup, error) {
 		SELECT g.id, g.name, COALESCE(g.color, ''), COUNT(a.jid), g.created_at, g.updated_at
 		FROM chat_groups g
 		LEFT JOIN chat_group_members m ON m.group_id = g.id
-		LEFT JOIN allowed_chats a ON a.jid = m.chat_jid
+		LEFT JOIN allowed_chats a ON a.account_id = m.account_id AND a.jid = m.chat_jid
 		GROUP BY g.id, g.name, g.color, g.created_at, g.updated_at
 		ORDER BY LOWER(g.name) ASC
 	`)
@@ -116,7 +116,7 @@ func (s *Store) GetChatGroup(ctx context.Context, idOrName string) (ChatGroup, e
 		SELECT g.id, g.name, COALESCE(g.color, ''), COUNT(a.jid), g.created_at, g.updated_at
 		FROM chat_groups g
 		LEFT JOIN chat_group_members m ON m.group_id = g.id
-		LEFT JOIN allowed_chats a ON a.jid = m.chat_jid
+		LEFT JOIN allowed_chats a ON a.account_id = m.account_id AND a.jid = m.chat_jid
 		WHERE g.id = ? OR LOWER(g.name) = LOWER(?)
 		GROUP BY g.id, g.name, g.color, g.created_at, g.updated_at
 		LIMIT 1
@@ -311,11 +311,16 @@ func (s *Store) resolveGroupIDs(ctx context.Context, refs []string) ([]string, e
 }
 
 func (s *Store) SetChatGroups(ctx context.Context, chatJID string, groupRefs []string) ([]ChatGroupRef, error) {
+	return s.SetChatGroupsForAccount(ctx, DefaultAccountID, chatJID, groupRefs)
+}
+
+func (s *Store) SetChatGroupsForAccount(ctx context.Context, accountID, chatJID string, groupRefs []string) ([]ChatGroupRef, error) {
+	accountID = NormalizeAccountID(accountID)
 	chatJID = strings.TrimSpace(chatJID)
 	if chatJID == "" {
 		return nil, ErrNotFound
 	}
-	if _, ok, err := s.IsChatWhitelisted(ctx, chatJID); err != nil {
+	if _, ok, err := s.IsChatWhitelistedForAccount(ctx, accountID, chatJID); err != nil {
 		return nil, err
 	} else if !ok {
 		return nil, ErrNotFound
@@ -332,15 +337,15 @@ func (s *Store) SetChatGroups(ctx context.Context, chatJID string, groupRefs []s
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if _, err := tx.ExecContext(ctx, `DELETE FROM chat_group_members WHERE chat_jid = ?`, chatJID); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM chat_group_members WHERE account_id = ? AND chat_jid = ?`, accountID, chatJID); err != nil {
 		return nil, fmt.Errorf("clear chat group members for %q: %w", chatJID, err)
 	}
 
 	now := time.Now().Unix()
 	if len(groupIDs) > 0 {
 		stmt, err := tx.PrepareContext(ctx, `
-			INSERT OR IGNORE INTO chat_group_members (group_id, chat_jid, added_at)
-			VALUES (?, ?, ?)
+			INSERT OR IGNORE INTO chat_group_members (group_id, account_id, chat_jid, added_at)
+			VALUES (?, ?, ?, ?)
 		`)
 		if err != nil {
 			return nil, fmt.Errorf("prepare insert chat group member: %w", err)
@@ -348,7 +353,7 @@ func (s *Store) SetChatGroups(ctx context.Context, chatJID string, groupRefs []s
 		defer stmt.Close()
 
 		for _, gid := range groupIDs {
-			if _, err := stmt.ExecContext(ctx, gid, chatJID, now); err != nil {
+			if _, err := stmt.ExecContext(ctx, gid, accountID, chatJID, now); err != nil {
 				return nil, fmt.Errorf("assign chat %q to group %q: %w", chatJID, gid, err)
 			}
 		}
@@ -358,11 +363,12 @@ func (s *Store) SetChatGroups(ctx context.Context, chatJID string, groupRefs []s
 		return nil, fmt.Errorf("commit set chat groups tx: %w", err)
 	}
 
-	byChat, err := s.GetGroupsByChatJIDs(ctx, []string{chatJID})
+	key := ChatKey{AccountID: accountID, ChatJID: chatJID}
+	byChat, err := s.GetGroupsByChatKeys(ctx, []ChatKey{key})
 	if err != nil {
 		return nil, err
 	}
-	out := byChat[chatJID]
+	out := byChat[key]
 	if out == nil {
 		out = []ChatGroupRef{}
 	}
@@ -370,11 +376,16 @@ func (s *Store) SetChatGroups(ctx context.Context, chatJID string, groupRefs []s
 }
 
 func (s *Store) AddChatToGroup(ctx context.Context, groupIDOrName, chatJID string) error {
+	return s.AddChatToGroupForAccount(ctx, DefaultAccountID, groupIDOrName, chatJID)
+}
+
+func (s *Store) AddChatToGroupForAccount(ctx context.Context, accountID, groupIDOrName, chatJID string) error {
+	accountID = NormalizeAccountID(accountID)
 	chatJID = strings.TrimSpace(chatJID)
 	if chatJID == "" {
 		return ErrNotFound
 	}
-	if _, ok, err := s.IsChatWhitelisted(ctx, chatJID); err != nil {
+	if _, ok, err := s.IsChatWhitelistedForAccount(ctx, accountID, chatJID); err != nil {
 		return err
 	} else if !ok {
 		return ErrNotFound
@@ -384,9 +395,9 @@ func (s *Store) AddChatToGroup(ctx context.Context, groupIDOrName, chatJID strin
 		return err
 	}
 	_, err = s.db.ExecContext(ctx, `
-		INSERT OR IGNORE INTO chat_group_members (group_id, chat_jid, added_at)
-		VALUES (?, ?, ?)
-	`, grp.ID, chatJID, time.Now().Unix())
+		INSERT OR IGNORE INTO chat_group_members (group_id, account_id, chat_jid, added_at)
+		VALUES (?, ?, ?, ?)
+	`, grp.ID, accountID, chatJID, time.Now().Unix())
 	if err != nil {
 		return fmt.Errorf("add chat %q to group %q: %w", chatJID, grp.Name, err)
 	}
@@ -394,13 +405,18 @@ func (s *Store) AddChatToGroup(ctx context.Context, groupIDOrName, chatJID strin
 }
 
 func (s *Store) RemoveChatFromGroup(ctx context.Context, groupIDOrName, chatJID string) error {
+	return s.RemoveChatFromGroupForAccount(ctx, DefaultAccountID, groupIDOrName, chatJID)
+}
+
+func (s *Store) RemoveChatFromGroupForAccount(ctx context.Context, accountID, groupIDOrName, chatJID string) error {
+	accountID = NormalizeAccountID(accountID)
 	grp, err := s.GetChatGroup(ctx, groupIDOrName)
 	if err != nil {
 		return err
 	}
 	_, err = s.db.ExecContext(ctx, `
-		DELETE FROM chat_group_members WHERE group_id = ? AND chat_jid = ?
-	`, grp.ID, strings.TrimSpace(chatJID))
+		DELETE FROM chat_group_members WHERE group_id = ? AND account_id = ? AND chat_jid = ?
+	`, grp.ID, accountID, strings.TrimSpace(chatJID))
 	if err != nil {
 		return fmt.Errorf("remove chat %q from group %q: %w", chatJID, grp.Name, err)
 	}
@@ -408,47 +424,66 @@ func (s *Store) RemoveChatFromGroup(ctx context.Context, groupIDOrName, chatJID 
 }
 
 func (s *Store) GetGroupsByChatJIDs(ctx context.Context, jids []string) (map[string][]ChatGroupRef, error) {
-	result := make(map[string][]ChatGroupRef)
-	if len(jids) == 0 {
+	keys := make([]ChatKey, 0, len(jids))
+	for _, j := range jids {
+		keys = append(keys, ChatKey{AccountID: DefaultAccountID, ChatJID: j})
+	}
+	byKey, err := s.GetGroupsByChatKeys(ctx, keys)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string][]ChatGroupRef, len(byKey))
+	for k, v := range byKey {
+		out[k.ChatJID] = v
+	}
+	return out, nil
+}
+
+func (s *Store) GetGroupsByChatKeys(ctx context.Context, keys []ChatKey) (map[ChatKey][]ChatGroupRef, error) {
+	result := make(map[ChatKey][]ChatGroupRef)
+	if len(keys) == 0 {
 		return result, nil
 	}
-	seen := make(map[string]bool, len(jids))
-	args := make([]any, 0, len(jids))
-	placeholders := make([]string, 0, len(jids))
-	for _, j := range jids {
-		j = strings.TrimSpace(j)
-		if j == "" || seen[j] {
+	seen := make(map[ChatKey]bool, len(keys))
+	var clauses []string
+	var args []any
+	for _, k := range keys {
+		ck := ChatKey{
+			AccountID: NormalizeAccountID(k.AccountID),
+			ChatJID:   strings.TrimSpace(k.ChatJID),
+		}
+		if ck.ChatJID == "" || seen[ck] {
 			continue
 		}
-		seen[j] = true
-		args = append(args, j)
-		placeholders = append(placeholders, "?")
+		seen[ck] = true
+		clauses = append(clauses, `(m.account_id = ? AND m.chat_jid = ?)`)
+		args = append(args, ck.AccountID, ck.ChatJID)
 	}
-	if len(args) == 0 {
+	if len(clauses) == 0 {
 		return result, nil
 	}
 
-	query := fmt.Sprintf(`
-		SELECT m.chat_jid, g.id, g.name, COALESCE(g.color, '')
+	query := `
+		SELECT m.account_id, m.chat_jid, g.id, g.name, COALESCE(g.color, '')
 		FROM chat_group_members m
 		JOIN chat_groups g ON g.id = m.group_id
-		WHERE m.chat_jid IN (%s)
+		WHERE ` + strings.Join(clauses, " OR ") + `
 		ORDER BY LOWER(g.name) ASC
-	`, strings.Join(placeholders, ","))
+	`
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("get groups by chat jids: %w", err)
+		return nil, fmt.Errorf("get groups by chat keys: %w", err)
 	}
 	defer rows.Close()
 
 	for rows.Next() {
-		var chatJID string
+		var ck ChatKey
 		var ref ChatGroupRef
-		if err := rows.Scan(&chatJID, &ref.ID, &ref.Name, &ref.Color); err != nil {
+		if err := rows.Scan(&ck.AccountID, &ck.ChatJID, &ref.ID, &ref.Name, &ref.Color); err != nil {
 			return nil, fmt.Errorf("scan chat group ref: %w", err)
 		}
-		result[chatJID] = append(result[chatJID], ref)
+		result[ck] = append(result[ck], ref)
 	}
 	return result, rows.Err()
 }
@@ -569,35 +604,38 @@ func (s *Store) resolveAuthorizedGroupID(ctx context.Context, groupRef string, s
 	return id, true, nil
 }
 
-// authorizedGroupNamesByChat returns sorted authorized group names for each chat JID.
-// A token bound only to individual chats receives no group names; a token bound to specific
+// authorizedGroupNamesByChatKeys returns sorted authorized group names for each (account_id, chat_jid).
+// A token bound only to individual chats/accounts receives no group names; a token bound to specific
 // groups receives only those groups (never out-of-scope groups a shared chat also belongs to).
-func (s *Store) authorizedGroupNamesByChat(ctx context.Context, jids []string, scope Scope) (map[string][]string, error) {
-	result := make(map[string][]string)
-	if len(jids) == 0 {
+func (s *Store) authorizedGroupNamesByChatKeys(ctx context.Context, keys []ChatKey, scope Scope) (map[ChatKey][]string, error) {
+	result := make(map[ChatKey][]string)
+	if len(keys) == 0 {
 		return result, nil
 	}
 	if !scope.isUnrestricted() && len(scope.AllowedGroups) == 0 {
 		return result, nil
 	}
 
-	seen := make(map[string]bool, len(jids))
+	seen := make(map[ChatKey]bool, len(keys))
 	var args []any
-	var jidPlaceholders []string
-	for _, j := range jids {
-		j = strings.TrimSpace(j)
-		if j == "" || seen[j] {
+	var keyClauses []string
+	for _, k := range keys {
+		ck := ChatKey{
+			AccountID: NormalizeAccountID(k.AccountID),
+			ChatJID:   strings.TrimSpace(k.ChatJID),
+		}
+		if ck.ChatJID == "" || seen[ck] {
 			continue
 		}
-		seen[j] = true
-		args = append(args, j)
-		jidPlaceholders = append(jidPlaceholders, "?")
+		seen[ck] = true
+		keyClauses = append(keyClauses, `(m.account_id = ? AND m.chat_jid = ?)`)
+		args = append(args, ck.AccountID, ck.ChatJID)
 	}
-	if len(jidPlaceholders) == 0 {
+	if len(keyClauses) == 0 {
 		return result, nil
 	}
 
-	where := []string{fmt.Sprintf(`m.chat_jid IN (%s)`, strings.Join(jidPlaceholders, ","))}
+	where := []string{"(" + strings.Join(keyClauses, " OR ") + ")"}
 	if !scope.isUnrestricted() {
 		var authClauses []string
 		for _, g := range scope.AllowedGroups {
@@ -615,7 +653,7 @@ func (s *Store) authorizedGroupNamesByChat(ctx context.Context, jids []string, s
 	}
 
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT m.chat_jid, g.name
+		SELECT m.account_id, m.chat_jid, g.name
 		FROM chat_group_members m
 		JOIN chat_groups g ON g.id = m.group_id
 		WHERE `+strings.Join(where, " AND ")+`
@@ -627,11 +665,12 @@ func (s *Store) authorizedGroupNamesByChat(ctx context.Context, jids []string, s
 	defer rows.Close()
 
 	for rows.Next() {
-		var chatJID, name string
-		if err := rows.Scan(&chatJID, &name); err != nil {
+		var ck ChatKey
+		var name string
+		if err := rows.Scan(&ck.AccountID, &ck.ChatJID, &name); err != nil {
 			return nil, fmt.Errorf("scan authorized group name: %w", err)
 		}
-		result[chatJID] = append(result[chatJID], name)
+		result[ck] = append(result[ck], name)
 	}
 	return result, rows.Err()
 }

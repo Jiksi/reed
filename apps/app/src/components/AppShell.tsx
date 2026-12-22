@@ -5,8 +5,10 @@ import {
   BookOpen,
   Check,
   CheckSquare,
+  ChevronDown,
   Globe,
   KeyRound,
+  Layers,
   LayoutDashboard,
   LogOut,
   MessageSquareText,
@@ -14,15 +16,19 @@ import {
   Pause,
   Play,
   Plug,
+  Plus,
   RefreshCw,
   ShieldCheck,
+  Smartphone,
   Sun,
 } from "lucide-react"
 import { toast } from "sonner"
-import { api, type SyncJob, type WAStatus } from "@/lib/api"
+import { api, type AccountWithStatus, type SyncJob, type WAStatus } from "@/lib/api"
+import { getGroupColorStyle } from "@/lib/groups"
 import type { TranslationKey } from "@/lib/i18n"
 import { LINKS } from "@/lib/links"
 import { cn } from "@/lib/utils"
+import { AddAccountDialog } from "@/components/AddAccountDialog"
 import { useLanguage } from "@/components/LanguageProvider"
 import { ReedLogo } from "@/components/ReedLogo"
 import { useTheme } from "@/components/ThemeProvider"
@@ -32,6 +38,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Separator } from "@/components/ui/separator"
@@ -56,6 +63,12 @@ import {
 
 interface AppShellProps {
   waStatus: WAStatus
+  accounts: AccountWithStatus[]
+  selectedAccountId: string
+  onSelectedAccountChange: (accountId: string) => void
+  addAccountOpen: boolean
+  onAddAccountOpenChange: (open: boolean) => void
+  onAccountCreated: (account: AccountWithStatus) => void
   paused: boolean
   activeJobs: SyncJob[]
   onPausedChange: (paused: boolean) => void
@@ -140,9 +153,13 @@ function getWAStatusMeta(
 function ReedSidebar({
   activeJobsCount,
   waStatus,
+  accounts,
+  selectedAccountId,
 }: {
   activeJobsCount: number
   waStatus: WAStatus
+  accounts: AccountWithStatus[]
+  selectedAccountId: string
 }) {
   const { pathname } = useLocation()
   const { setOpenMobile } = useSidebar()
@@ -151,11 +168,32 @@ function ReedSidebar({
   const isRouteActive = (item: NavItem) =>
     item.end ? pathname === "/app" || pathname === "/app/" : pathname.startsWith(item.to)
 
-  const statusMeta = getWAStatusMeta(waStatus, t)
-  const statusDetail = waStatus.phone
-    ? `+${waStatus.phone}${waStatus.push_name ? ` · ${waStatus.push_name}` : ""}`
-    : t(`waState.${waStatus.state}` as TranslationKey)
-  const statusTooltip = waStatus.phone
+  const selectedAccount =
+    selectedAccountId !== "all" ? accounts.find((a) => a.id === selectedAccountId) : undefined
+  const onlineCount = accounts.filter((a) => a.status?.state === "connected").length
+  const multiAccountSummary = accounts.length > 1 && !selectedAccount
+
+  const statusMeta = multiAccountSummary
+    ? {
+        label: t("accounts.onlineSummary", { online: onlineCount, total: accounts.length }),
+        dotClass:
+          onlineCount === accounts.length
+            ? "bg-emerald-500 dark:bg-[#8CF5BE] ring-4 ring-emerald-500/20 dark:ring-[#8CF5BE]/20"
+            : onlineCount > 0
+            ? "bg-amber-500 ring-4 ring-amber-500/20"
+            : "bg-muted-foreground/50",
+      }
+    : getWAStatusMeta(selectedAccount?.status ?? waStatus, t)
+
+  const effectiveStatus = selectedAccount?.status ?? waStatus
+  const statusDetail = multiAccountSummary
+    ? t("accounts.allAccountsLabel")
+    : effectiveStatus.phone
+    ? `+${effectiveStatus.phone}${effectiveStatus.push_name ? ` · ${effectiveStatus.push_name}` : ""}`
+    : t(`waState.${effectiveStatus.state}` as TranslationKey)
+  const statusTooltip = multiAccountSummary
+    ? `${statusMeta.label} (${accounts.map((a) => a.name).join(", ")})`
+    : effectiveStatus.phone
     ? `${statusMeta.label} (${statusDetail})`
     : statusMeta.label
 
@@ -262,6 +300,12 @@ function ReedSidebar({
 
 export function AppShell({
   waStatus,
+  accounts,
+  selectedAccountId,
+  onSelectedAccountChange,
+  addAccountOpen,
+  onAddAccountOpenChange,
+  onAccountCreated,
   paused,
   activeJobs,
   onPausedChange,
@@ -273,6 +317,10 @@ export function AppShell({
   const { theme, toggleTheme } = useTheme()
   const { language, setLanguage, t } = useLanguage()
   const [togglingPause, setTogglingPause] = useState(false)
+
+  const selectedAccount =
+    selectedAccountId !== "all" ? accounts.find((a) => a.id === selectedAccountId) : undefined
+  const onlineCount = accounts.filter((a) => a.status?.state === "connected").length
 
   const handleTogglePause = async () => {
     setTogglingPause(true)
@@ -295,7 +343,12 @@ export function AppShell({
 
   return (
     <SidebarProvider>
-      <ReedSidebar activeJobsCount={activeJobs.length} waStatus={waStatus} />
+      <ReedSidebar
+        activeJobsCount={activeJobs.length}
+        waStatus={waStatus}
+        accounts={accounts}
+        selectedAccountId={selectedAccountId}
+      />
 
       <SidebarInset className={cn(isChatsRoute && "h-svh overflow-hidden")}>
         <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b bg-background/95 px-3 backdrop-blur sm:gap-3 sm:px-4 md:px-6">
@@ -308,6 +361,123 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 gap-1.5 px-2 sm:px-2.5 text-xs font-medium max-w-[155px] sm:max-w-[210px]"
+                  title={t("accounts.switcherTooltip")}
+                >
+                  {selectedAccount ? (
+                    <>
+                      <span
+                        className={cn(
+                          "h-2 w-2 rounded-full shrink-0",
+                          getGroupColorStyle(selectedAccount.color).dot
+                        )}
+                      />
+                      <span className="truncate">{selectedAccount.name}</span>
+                      {selectedAccount.paused && (
+                        <Pause className="h-3 w-3 text-amber-500 shrink-0" />
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <Layers className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                      <span className="truncate hidden sm:inline">
+                        {accounts.length > 1
+                          ? `${t("accounts.allAccountsLabel")} (${onlineCount}/${accounts.length})`
+                          : t("accounts.allAccountsLabel")}
+                      </span>
+                      <span className="truncate sm:hidden">
+                        {accounts.length > 1 ? `${onlineCount}/${accounts.length}` : t("accounts.allShort")}
+                      </span>
+                    </>
+                  )}
+                  <ChevronDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64">
+                <div className="px-2 py-1.5 text-xs text-muted-foreground font-medium">
+                  {t("accounts.switcherTitle")}
+                </div>
+                <DropdownMenuItem
+                  onClick={() => onSelectedAccountChange("all")}
+                  className="justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Layers className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium truncate">{t("accounts.allAccountsLabel")}</div>
+                      <div className="text-[11px] text-muted-foreground truncate">
+                        {t("accounts.onlineSummary", { online: onlineCount, total: Math.max(accounts.length, 1) })}
+                      </div>
+                    </div>
+                  </div>
+                  {selectedAccountId === "all" && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                </DropdownMenuItem>
+
+                {accounts.length > 0 && <DropdownMenuSeparator />}
+
+                {accounts.map((acc) => {
+                  const colorStyle = getGroupColorStyle(acc.color)
+                  const st = acc.status
+                  const dotClass =
+                    st?.state === "connected"
+                      ? "bg-emerald-500 dark:bg-[#8CF5BE]"
+                      : st?.state === "qr_pending"
+                      ? "bg-amber-500"
+                      : st?.state === "connecting"
+                      ? "bg-sky-500 animate-pulse"
+                      : st?.state === "error" || st?.state === "logged_out"
+                      ? "bg-destructive"
+                      : "bg-muted-foreground/40"
+                  return (
+                    <DropdownMenuItem
+                      key={acc.id}
+                      onClick={() => onSelectedAccountChange(acc.id)}
+                      className="justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className={cn("h-2.5 w-2.5 rounded-full shrink-0", colorStyle.dot)} />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 text-xs font-medium truncate">
+                            <span className="truncate">{acc.name}</span>
+                            {acc.paused && (
+                              <Badge variant="warning" className="h-4 px-1 text-[10px]">
+                                {t("accounts.pausedBadge")}
+                              </Badge>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground truncate">
+                            <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", dotClass)} />
+                            <span className="truncate">
+                              {st?.phone || acc.phone
+                                ? `+${st?.phone || acc.phone}`
+                                : t(`waState.${st?.state ?? "disconnected"}` as TranslationKey)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      {selectedAccountId === acc.id && (
+                        <Check className="h-3.5 w-3.5 text-primary shrink-0" />
+                      )}
+                    </DropdownMenuItem>
+                  )
+                })}
+
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => onAddAccountOpenChange(true)}
+                  className="gap-2 text-primary focus:text-primary"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span className="text-xs font-medium">{t("accounts.addAccountButton")}</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
             {activeJobs.length > 0 && (
               <Link to="/app/ui/whitelist" className="shrink-0">
                 <Badge
@@ -414,6 +584,12 @@ export function AppShell({
             {t("header.pausedBanner")}
           </div>
         )}
+        {!paused && selectedAccount?.paused && (
+          <div className="border-b bg-amber-500/15 px-4 py-2 text-xs font-medium text-amber-800 dark:text-amber-200 md:px-6 flex items-center gap-2">
+            <Smartphone className="h-3.5 w-3.5 shrink-0" />
+            <span>{t("accounts.accountPausedBanner", { name: selectedAccount.name })}</span>
+          </div>
+        )}
 
         <div
           className={cn(
@@ -425,6 +601,13 @@ export function AppShell({
           {children}
         </div>
       </SidebarInset>
+
+      <AddAccountDialog
+        open={addAccountOpen}
+        onOpenChange={onAddAccountOpenChange}
+        accounts={accounts}
+        onCreated={onAccountCreated}
+      />
     </SidebarProvider>
   )
 }

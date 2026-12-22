@@ -7,11 +7,13 @@ export const Route = createFileRoute("/app/_authed/ui/whitelist")({
 })
 
 function AppWhitelistRoute() {
-  const { waStatus, syncJobs, setSyncJobs } = useReedWorkspace()
+  const { waStatus, accounts, selectedAccountId, syncJobs, setSyncJobs } = useReedWorkspace()
 
   return (
     <WhitelistPage
       waStatus={waStatus}
+      accounts={accounts}
+      selectedAccountId={selectedAccountId}
       syncJobs={syncJobs}
       onJobsUpdated={setSyncJobs}
     />

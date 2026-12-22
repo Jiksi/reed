@@ -15,13 +15,17 @@ var (
 )
 
 type Scope struct {
-	AllowedChats  []string
-	AllowedGroups []string
-	MaxAgeDays    int
-	EnforceScope  bool
+	AllowedChats    []string
+	AllowedGroups   []string
+	AllowedAccounts []string
+	MaxAgeDays      int
+	EnforceScope    bool
+	IncludePaused   bool
 }
 
 type ChatSummary struct {
+	AccountID     string   `json:"account_id,omitempty"`
+	Account       string   `json:"account,omitempty"`
 	Label         string   `json:"label"`
 	JID           string   `json:"jid,omitempty"`
 	IsGroup       bool     `json:"is_group"`
@@ -31,13 +35,16 @@ type ChatSummary struct {
 }
 
 type ListChatsOptions struct {
-	Query string
-	Group string
-	Limit int
-	Scope Scope
+	Account string
+	Query   string
+	Group   string
+	Limit   int
+	Scope   Scope
 }
 
 type MessageView struct {
+	AccountID       string            `json:"account_id,omitempty"`
+	Account         string            `json:"account,omitempty"`
 	ID              string            `json:"id"`
 	Chat            string            `json:"chat"`
 	ChatJID         string            `json:"chat_jid,omitempty"`
@@ -67,6 +74,7 @@ type SearchResult struct {
 }
 
 type GetMessagesOptions struct {
+	Account string
 	Chat    string
 	MsgType string
 	Limit   int
@@ -76,6 +84,7 @@ type GetMessagesOptions struct {
 }
 
 type SearchOptions struct {
+	Account string
 	Query   string
 	Chat    string
 	Group   string
@@ -88,6 +97,7 @@ type SearchOptions struct {
 }
 
 type GetContextOptions struct {
+	Account   string
 	Chat      string
 	MessageID string
 	Before    int
@@ -96,16 +106,19 @@ type GetContextOptions struct {
 }
 
 type ListLinksOptions struct {
-	Chat  string
-	Group string
-	Query string
-	Since *int64
-	Until *int64
-	Limit int
-	Scope Scope
+	Account string
+	Chat    string
+	Group   string
+	Query   string
+	Since   *int64
+	Until   *int64
+	Limit   int
+	Scope   Scope
 }
 
 type SharedLink struct {
+	AccountID string   `json:"account_id,omitempty"`
+	Account   string   `json:"account,omitempty"`
 	MessageID string   `json:"message_id"`
 	Chat      string   `json:"chat"`
 	Groups    []string `json:"groups,omitempty"`
@@ -116,6 +129,8 @@ type SharedLink struct {
 }
 
 type ChatStats struct {
+	AccountID     string           `json:"account_id,omitempty"`
+	Account       string           `json:"account,omitempty"`
 	Chat          string           `json:"chat"`
 	Groups        []string         `json:"groups,omitempty"`
 	TotalMessages int64            `json:"total_messages"`
@@ -152,17 +167,22 @@ func (s Scope) isUnrestricted() bool {
 			return true
 		}
 	}
-	if !s.EnforceScope && len(s.AllowedChats) == 0 && len(s.AllowedGroups) == 0 {
+	if !s.EnforceScope && len(s.AllowedChats) == 0 && len(s.AllowedGroups) == 0 && len(s.AllowedAccounts) == 0 {
 		return true
 	}
 	return false
 }
 
 func (s Scope) isEmpty() bool {
-	return s.EnforceScope && !s.isUnrestricted() && len(s.AllowedChats) == 0 && len(s.AllowedGroups) == 0
+	return s.EnforceScope && !s.isUnrestricted() && len(s.AllowedChats) == 0 && len(s.AllowedGroups) == 0 && len(s.AllowedAccounts) == 0
 }
 
+// appendScopeFilter appends authorization predicates for alias `a` (allowed_chats).
+// Also filters out paused accounts unless scope.IncludePaused is true.
 func appendScopeFilter(where []string, args []any, scope Scope) ([]string, []any, bool) {
+	if !scope.IncludePaused {
+		where = append(where, `EXISTS (SELECT 1 FROM accounts acc_p WHERE acc_p.id = a.account_id AND COALESCE(acc_p.paused, 0) = 0)`)
+	}
 	if scope.isUnrestricted() {
 		return where, args, true
 	}
@@ -175,6 +195,15 @@ func appendScopeFilter(where []string, args []any, scope Scope) ([]string, []any
 		c = strings.TrimSpace(c)
 		if c == "" {
 			continue
+		}
+		if idx := strings.Index(c, "::"); idx > 0 {
+			accPart := strings.TrimSpace(c[:idx])
+			chatPart := strings.TrimSpace(c[idx+2:])
+			if accPart != "" && chatPart != "" {
+				clauses = append(clauses, `(a.account_id = ? AND (LOWER(a.label) = LOWER(?) OR a.jid = ?))`)
+				args = append(args, accPart, chatPart, chatPart)
+				continue
+			}
 		}
 		clauses = append(clauses, `(LOWER(a.label) = LOWER(?) OR a.jid = ?)`)
 		args = append(args, c, c)
@@ -193,7 +222,24 @@ func appendScopeFilter(where []string, args []any, scope Scope) ([]string, []any
 			clauses = append(clauses, `EXISTS (
 				SELECT 1 FROM chat_group_members cgm
 				JOIN chat_groups cg ON cg.id = cgm.group_id
-				WHERE cgm.chat_jid = a.jid AND (`+strings.Join(grpClauses, " OR ")+`)
+				WHERE cgm.account_id = a.account_id AND cgm.chat_jid = a.jid AND (`+strings.Join(grpClauses, " OR ")+`)
+			)`)
+		}
+	}
+	if len(scope.AllowedAccounts) > 0 {
+		var accClauses []string
+		for _, acc := range scope.AllowedAccounts {
+			acc = strings.TrimSpace(acc)
+			if acc == "" {
+				continue
+			}
+			accClauses = append(accClauses, `(acc_s.id = ? OR LOWER(acc_s.name) = LOWER(?))`)
+			args = append(args, acc, acc)
+		}
+		if len(accClauses) > 0 {
+			clauses = append(clauses, `EXISTS (
+				SELECT 1 FROM accounts acc_s
+				WHERE acc_s.id = a.account_id AND (`+strings.Join(accClauses, " OR ")+`)
 			)`)
 		}
 	}
@@ -254,27 +300,76 @@ func appendMsgTypeFilter(where []string, args []any, msgType string) ([]string, 
 }
 
 func (s *Store) ResolveChat(ctx context.Context, chatRef string, scope Scope) (jid string, label string, err error) {
+	_, _, jid, label, err = s.ResolveChatAccount(ctx, "", chatRef, scope)
+	return jid, label, err
+}
+
+func (s *Store) ResolveChatAccount(ctx context.Context, accountRef, chatRef string, scope Scope) (accountID, accountName, jid, label string, err error) {
 	ref := strings.TrimSpace(chatRef)
 	if ref == "" {
-		return "", "", ErrNotFound
+		return "", "", "", "", ErrNotFound
 	}
 	where := []string{`(a.jid = ? OR LOWER(a.label) = LOWER(?))`}
 	args := []any{ref, ref}
+
+	if accRef := strings.TrimSpace(accountRef); accRef != "" && !strings.EqualFold(accRef, "all") {
+		resolvedAccID, allowed, accErr := s.resolveAuthorizedAccountID(ctx, accRef, scope)
+		if accErr != nil {
+			return "", "", "", "", accErr
+		}
+		if !allowed {
+			return "", "", "", "", ErrNotFound
+		}
+		where = append(where, `a.account_id = ?`)
+		args = append(args, resolvedAccID)
+	}
+
 	where, args, ok := appendScopeFilter(where, args, scope)
 	if !ok {
-		return "", "", ErrNotFound
+		return "", "", "", "", ErrNotFound
 	}
-	err = s.db.QueryRowContext(ctx,
-		`SELECT a.jid, a.label FROM allowed_chats a WHERE `+strings.Join(where, " AND ")+` LIMIT 1`,
-		args...,
-	).Scan(&jid, &label)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", "", ErrNotFound
-	}
+
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT a.account_id, COALESCE(acc.name, a.account_id), a.jid, a.label
+		FROM allowed_chats a
+		LEFT JOIN accounts acc ON acc.id = a.account_id
+		WHERE `+strings.Join(where, " AND ")+`
+		ORDER BY CASE WHEN a.account_id = 'default' THEN 0 ELSE 1 END, LOWER(COALESCE(acc.name, a.account_id)) ASC
+		LIMIT 5
+	`, args...)
 	if err != nil {
-		return "", "", fmt.Errorf("resolve chat: %w", err)
+		return "", "", "", "", fmt.Errorf("resolve chat: %w", err)
 	}
-	return jid, label, nil
+	defer rows.Close()
+
+	type match struct {
+		accountID   string
+		accountName string
+		jid         string
+		label       string
+	}
+	var matches []match
+	for rows.Next() {
+		var m match
+		if err := rows.Scan(&m.accountID, &m.accountName, &m.jid, &m.label); err != nil {
+			return "", "", "", "", fmt.Errorf("scan resolved chat: %w", err)
+		}
+		matches = append(matches, m)
+	}
+	if err := rows.Err(); err != nil {
+		return "", "", "", "", err
+	}
+	if len(matches) == 0 {
+		return "", "", "", "", ErrNotFound
+	}
+	if len(matches) > 1 {
+		names := make([]string, 0, len(matches))
+		for _, m := range matches {
+			names = append(names, m.accountName)
+		}
+		return "", "", "", "", fmt.Errorf("%w: %q matches multiple accounts (%s); specify the account parameter", ErrAmbiguousChat, ref, strings.Join(names, ", "))
+	}
+	return matches[0].accountID, matches[0].accountName, matches[0].jid, matches[0].label, nil
 }
 
 func (s *Store) ListChats(ctx context.Context, query string, limit int, scope Scope) ([]ChatSummary, error) {
@@ -302,6 +397,18 @@ func (s *Store) ListChatsFiltered(ctx context.Context, opts ListChatsOptions) ([
 		return nil, nil
 	}
 
+	if acc := strings.TrimSpace(opts.Account); acc != "" && !strings.EqualFold(acc, "all") {
+		accID, allowed, err := s.resolveAuthorizedAccountID(ctx, acc, opts.Scope)
+		if err != nil {
+			return nil, err
+		}
+		if !allowed {
+			return nil, nil
+		}
+		where = append(where, `a.account_id = ?`)
+		args = append(args, accID)
+	}
+
 	if grp := strings.TrimSpace(opts.Group); grp != "" {
 		groupID, allowed, err := s.resolveAuthorizedGroupID(ctx, grp, opts.Scope)
 		if err != nil {
@@ -310,16 +417,18 @@ func (s *Store) ListChatsFiltered(ctx context.Context, opts ListChatsOptions) ([
 		if !allowed {
 			return nil, nil
 		}
-		where = append(where, `EXISTS (SELECT 1 FROM chat_group_members cgm WHERE cgm.chat_jid = a.jid AND cgm.group_id = ?)`)
+		where = append(where, `EXISTS (SELECT 1 FROM chat_group_members cgm WHERE cgm.account_id = a.account_id AND cgm.chat_jid = a.jid AND cgm.group_id = ?)`)
 		args = append(args, groupID)
 	}
 
 	sqlStr := `
-		SELECT a.label, a.jid, COALESCE(c.is_group, CASE WHEN a.jid LIKE '%@g.us' THEN 1 ELSE 0 END),
+		SELECT a.account_id, COALESCE(acc.name, a.account_id), a.label, a.jid,
+		       COALESCE(c.is_group, CASE WHEN a.jid LIKE '%@g.us' THEN 1 ELSE 0 END),
 		       COALESCE(c.last_message_at, 0),
-		       (SELECT COUNT(*) FROM readable_messages r WHERE r.chat_jid = a.jid)
+		       (SELECT COUNT(*) FROM readable_messages r WHERE r.account_id = a.account_id AND r.chat_jid = a.jid)
 		FROM allowed_chats a
-		LEFT JOIN chats c ON c.jid = a.jid`
+		LEFT JOIN accounts acc ON acc.id = a.account_id
+		LEFT JOIN chats c ON c.account_id = a.account_id AND c.jid = a.jid`
 	if len(where) > 0 {
 		sqlStr += " WHERE " + strings.Join(where, " AND ")
 	}
@@ -333,24 +442,25 @@ func (s *Store) ListChatsFiltered(ctx context.Context, opts ListChatsOptions) ([
 	defer rows.Close()
 
 	var out []ChatSummary
-	var jids []string
+	var keys []ChatKey
 	for rows.Next() {
 		var item ChatSummary
 		var isGroup int
-		if err := rows.Scan(&item.Label, &item.JID, &isGroup, &item.LastMessageAt, &item.MessageCount); err != nil {
+		if err := rows.Scan(&item.AccountID, &item.Account, &item.Label, &item.JID, &isGroup, &item.LastMessageAt, &item.MessageCount); err != nil {
 			return nil, fmt.Errorf("scan chat: %w", err)
 		}
 		item.IsGroup = isGroup != 0
 		out = append(out, item)
-		jids = append(jids, item.JID)
+		keys = append(keys, ChatKey{AccountID: item.AccountID, ChatJID: item.JID})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	if len(out) > 0 {
-		if grpMap, err := s.authorizedGroupNamesByChat(ctx, jids, opts.Scope); err == nil && len(grpMap) > 0 {
+		if grpMap, err := s.authorizedGroupNamesByChatKeys(ctx, keys, opts.Scope); err == nil && len(grpMap) > 0 {
 			for i := range out {
-				if names := grpMap[out[i].JID]; len(names) > 0 {
+				ck := ChatKey{AccountID: out[i].AccountID, ChatJID: out[i].JID}
+				if names := grpMap[ck]; len(names) > 0 {
 					out[i].Groups = names
 				}
 			}
@@ -359,27 +469,18 @@ func (s *Store) ListChatsFiltered(ctx context.Context, opts ListChatsOptions) ([
 	return out, nil
 }
 
-func (s *Store) resolveChatWithRetention(ctx context.Context, chatRef string, scope Scope) (jid string, label string, minTS *int64, err error) {
-	ref := strings.TrimSpace(chatRef)
-	if ref == "" {
-		return "", "", nil, ErrNotFound
-	}
-	where := []string{`(a.jid = ? OR LOWER(a.label) = LOWER(?))`}
-	args := []any{ref, ref}
-	where, args, ok := appendScopeFilter(where, args, scope)
-	if !ok {
-		return "", "", nil, ErrNotFound
-	}
-	var chatMaxAge int
-	err = s.db.QueryRowContext(ctx,
-		`SELECT a.jid, a.label, COALESCE(a.max_age_days, 0) FROM allowed_chats a WHERE `+strings.Join(where, " AND ")+` LIMIT 1`,
-		args...,
-	).Scan(&jid, &label, &chatMaxAge)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", "", nil, ErrNotFound
-	}
+func (s *Store) resolveChatWithRetention(ctx context.Context, accountRef, chatRef string, scope Scope) (accountID, accountName, jid, label string, minTS *int64, err error) {
+	accountID, accountName, jid, label, err = s.ResolveChatAccount(ctx, accountRef, chatRef, scope)
 	if err != nil {
-		return "", "", nil, fmt.Errorf("resolve chat: %w", err)
+		return "", "", "", "", nil, err
+	}
+
+	var chatMaxAge int
+	if qErr := s.db.QueryRowContext(ctx,
+		`SELECT COALESCE(max_age_days, 0) FROM allowed_chats WHERE account_id = ? AND jid = ? LIMIT 1`,
+		accountID, jid,
+	).Scan(&chatMaxAge); qErr != nil && !errors.Is(qErr, sql.ErrNoRows) {
+		return "", "", "", "", nil, fmt.Errorf("query chat retention: %w", qErr)
 	}
 
 	now := time.Now()
@@ -404,18 +505,18 @@ func (s *Store) resolveChatWithRetention(ctx context.Context, chatRef string, sc
 			effectiveMin = scopeMin
 		}
 	}
-	return jid, label, effectiveMin, nil
+	return accountID, accountName, jid, label, effectiveMin, nil
 }
 
 func (s *Store) GetMessages(ctx context.Context, opts GetMessagesOptions) ([]MessageView, error) {
-	chatJID, chatLabel, minTS, err := s.resolveChatWithRetention(ctx, opts.Chat, opts.Scope)
+	accountID, accountName, chatJID, chatLabel, minTS, err := s.resolveChatWithRetention(ctx, opts.Account, opts.Chat, opts.Scope)
 	if err != nil {
 		return nil, err
 	}
 	limit := clampLimit(opts.Limit, 20, 100)
 
-	where := []string{`r.chat_jid = ?`}
-	args := []any{chatJID}
+	where := []string{`r.account_id = ?`, `r.chat_jid = ?`}
+	args := []any{accountID, chatJID}
 
 	where, args = appendMsgTypeFilter(where, args, opts.MsgType)
 
@@ -465,6 +566,8 @@ func (s *Store) GetMessages(ctx context.Context, opts GetMessagesOptions) ([]Mes
 		); err != nil {
 			return nil, fmt.Errorf("scan message: %w", err)
 		}
+		m.AccountID = accountID
+		m.Account = accountName
 		m.Chat = chatLabel
 		m.ChatJID = chatJID
 		m.FromMe = fromMe != 0
@@ -479,8 +582,9 @@ func (s *Store) GetMessages(ctx context.Context, opts GetMessagesOptions) ([]Mes
 		return nil, err
 	}
 	if len(out) > 0 {
-		if grpMap, err := s.authorizedGroupNamesByChat(ctx, []string{chatJID}, opts.Scope); err == nil {
-			if names := grpMap[chatJID]; len(names) > 0 {
+		ck := ChatKey{AccountID: accountID, ChatJID: chatJID}
+		if grpMap, err := s.authorizedGroupNamesByChatKeys(ctx, []ChatKey{ck}, opts.Scope); err == nil {
+			if names := grpMap[ck]; len(names) > 0 {
 				for i := range out {
 					out[i].Groups = names
 				}
@@ -501,17 +605,28 @@ func (s *Store) Search(ctx context.Context, opts SearchOptions) ([]SearchResult,
 	args := []any{ftsQuery}
 
 	if strings.TrimSpace(opts.Chat) != "" {
-		chatJID, _, err := s.ResolveChat(ctx, opts.Chat, opts.Scope)
+		accountID, _, chatJID, _, err := s.ResolveChatAccount(ctx, opts.Account, opts.Chat, opts.Scope)
 		if err != nil {
 			return nil, err
 		}
-		where = append(where, `r.chat_jid = ?`)
-		args = append(args, chatJID)
+		where = append(where, `r.account_id = ?`, `r.chat_jid = ?`)
+		args = append(args, accountID, chatJID)
 	} else {
 		var ok bool
 		where, args, ok = appendScopeFilter(where, args, opts.Scope)
 		if !ok {
 			return nil, nil
+		}
+		if acc := strings.TrimSpace(opts.Account); acc != "" && !strings.EqualFold(acc, "all") {
+			accID, allowed, err := s.resolveAuthorizedAccountID(ctx, acc, opts.Scope)
+			if err != nil {
+				return nil, err
+			}
+			if !allowed {
+				return nil, nil
+			}
+			where = append(where, `r.account_id = ?`)
+			args = append(args, accID)
 		}
 	}
 
@@ -523,7 +638,7 @@ func (s *Store) Search(ctx context.Context, opts SearchOptions) ([]SearchResult,
 		if !allowed {
 			return nil, nil
 		}
-		where = append(where, `EXISTS (SELECT 1 FROM chat_group_members cgm WHERE cgm.chat_jid = a.jid AND cgm.group_id = ?)`)
+		where = append(where, `EXISTS (SELECT 1 FROM chat_group_members cgm WHERE cgm.account_id = a.account_id AND cgm.chat_jid = a.jid AND cgm.group_id = ?)`)
 		args = append(args, groupID)
 	}
 
@@ -546,7 +661,8 @@ func (s *Store) Search(ctx context.Context, opts SearchOptions) ([]SearchResult,
 	}
 
 	sqlStr := `
-		SELECT r.id, a.label, r.chat_jid, COALESCE(NULLIF(r.sender_name, ''), a.label), r.is_from_me,
+		SELECT r.account_id, COALESCE(acc.name, r.account_id), r.id, a.label, r.chat_jid,
+		       COALESCE(NULLIF(r.sender_name, ''), a.label), r.is_from_me,
 		       r.ts, r.msg_type, COALESCE(r.text, ''), COALESCE(r.reply_to_id, ''),
 		       COALESCE(r.media_filename, ''), COALESCE(r.media_mimetype, ''), COALESCE(r.media_size, 0),
 		       COALESCE(r.media_local_path, ''), COALESCE(r.urls, ''),
@@ -555,7 +671,8 @@ func (s *Store) Search(ctx context.Context, opts SearchOptions) ([]SearchResult,
 		       snippet(messages_fts, 0, '[', ']', '…', 12)
 		FROM messages_fts
 		JOIN readable_messages r ON r.rid = messages_fts.rowid
-		JOIN allowed_chats a ON a.jid = r.chat_jid
+		JOIN allowed_chats a ON a.account_id = r.account_id AND a.jid = r.chat_jid
+		LEFT JOIN accounts acc ON acc.id = r.account_id
 		WHERE ` + strings.Join(where, " AND ") + `
 		ORDER BY r.ts DESC, r.rid DESC
 		LIMIT ?`
@@ -568,13 +685,13 @@ func (s *Store) Search(ctx context.Context, opts SearchOptions) ([]SearchResult,
 	defer rows.Close()
 
 	var out []SearchResult
-	var jids []string
+	var keys []ChatKey
 	for rows.Next() {
 		var res SearchResult
 		var fromMe, isPinned, isForwarded int
 		var urlsJSON, reactionsJSON string
 		if err := rows.Scan(
-			&res.ID, &res.Chat, &res.ChatJID, &res.Sender, &fromMe,
+			&res.AccountID, &res.Account, &res.ID, &res.Chat, &res.ChatJID, &res.Sender, &fromMe,
 			&res.Timestamp, &res.Type, &res.Text, &res.ReplyToID,
 			&res.MediaFilename, &res.MediaMimetype, &res.MediaSize, &res.MediaLocalPath, &urlsJSON,
 			&res.EditedAt, &isPinned, &reactionsJSON,
@@ -590,15 +707,16 @@ func (s *Store) Search(ctx context.Context, opts SearchOptions) ([]SearchResult,
 		res.Reactions = parseReactionsJSON(reactionsJSON)
 		res.IsForwarded = isForwarded != 0 || res.ForwardingScore > 0
 		out = append(out, res)
-		jids = append(jids, res.ChatJID)
+		keys = append(keys, ChatKey{AccountID: res.AccountID, ChatJID: res.ChatJID})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	if len(out) > 0 {
-		if grpMap, err := s.authorizedGroupNamesByChat(ctx, jids, opts.Scope); err == nil && len(grpMap) > 0 {
+		if grpMap, err := s.authorizedGroupNamesByChatKeys(ctx, keys, opts.Scope); err == nil && len(grpMap) > 0 {
 			for i := range out {
-				if names := grpMap[out[i].ChatJID]; len(names) > 0 {
+				ck := ChatKey{AccountID: out[i].AccountID, ChatJID: out[i].ChatJID}
+				if names := grpMap[ck]; len(names) > 0 {
 					out[i].Groups = names
 				}
 			}
@@ -608,7 +726,7 @@ func (s *Store) Search(ctx context.Context, opts SearchOptions) ([]SearchResult,
 }
 
 func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]MessageView, error) {
-	chatJID, chatLabel, err := s.ResolveChat(ctx, opts.Chat, opts.Scope)
+	accountID, accountName, chatJID, chatLabel, err := s.ResolveChatAccount(ctx, opts.Account, opts.Chat, opts.Scope)
 	if err != nil {
 		return nil, err
 	}
@@ -626,7 +744,7 @@ func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]Messa
 	var fromMe, isPinned, isForwarded int
 	var urlsJSON, reactionsJSON string
 	var minAgeClause string
-	targetArgs := []any{opts.MessageID, chatJID}
+	targetArgs := []any{accountID, opts.MessageID, chatJID}
 	if minTS := opts.Scope.minTimestamp(time.Now()); minTS != nil {
 		minAgeClause = ` AND r.ts >= ?`
 		targetArgs = append(targetArgs, *minTS)
@@ -640,7 +758,7 @@ func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]Messa
 		       COALESCE(r.edited_at, 0), COALESCE(r.is_pinned, 0), COALESCE(r.reactions, ''),
 		       COALESCE(r.is_forwarded, 0), COALESCE(r.forwarding_score, 0)
 		FROM readable_messages r
-		WHERE r.id = ? AND r.chat_jid = ?`+minAgeClause+`
+		WHERE r.account_id = ? AND r.id = ? AND r.chat_jid = ?`+minAgeClause+`
 		LIMIT 1`,
 		append([]any{chatLabel}, targetArgs...)...,
 	).Scan(
@@ -656,6 +774,8 @@ func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]Messa
 	if err != nil {
 		return nil, fmt.Errorf("find target message: %w", err)
 	}
+	target.AccountID = accountID
+	target.Account = accountName
 	target.Chat = chatLabel
 	target.ChatJID = chatJID
 	target.FromMe = fromMe != 0
@@ -665,11 +785,11 @@ func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]Messa
 	target.Reactions = parseReactionsJSON(reactionsJSON)
 	target.IsForwarded = isForwarded != 0 || target.ForwardingScore > 0
 
-	beforeMsgs, err := s.fetchAdjacent(ctx, chatJID, chatLabel, target.Timestamp, targetRID, beforeN, true, opts.Scope)
+	beforeMsgs, err := s.fetchAdjacent(ctx, accountID, accountName, chatJID, chatLabel, target.Timestamp, targetRID, beforeN, true, opts.Scope)
 	if err != nil {
 		return nil, err
 	}
-	afterMsgs, err := s.fetchAdjacent(ctx, chatJID, chatLabel, target.Timestamp, targetRID, afterN, false, opts.Scope)
+	afterMsgs, err := s.fetchAdjacent(ctx, accountID, accountName, chatJID, chatLabel, target.Timestamp, targetRID, afterN, false, opts.Scope)
 	if err != nil {
 		return nil, err
 	}
@@ -678,8 +798,9 @@ func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]Messa
 	out = append(out, beforeMsgs...)
 	out = append(out, target)
 	out = append(out, afterMsgs...)
-	if grpMap, err := s.authorizedGroupNamesByChat(ctx, []string{chatJID}, opts.Scope); err == nil {
-		if names := grpMap[chatJID]; len(names) > 0 {
+	ck := ChatKey{AccountID: accountID, ChatJID: chatJID}
+	if grpMap, err := s.authorizedGroupNamesByChatKeys(ctx, []ChatKey{ck}, opts.Scope); err == nil {
+		if names := grpMap[ck]; len(names) > 0 {
 			for i := range out {
 				out[i].Groups = names
 			}
@@ -688,7 +809,7 @@ func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]Messa
 	return out, nil
 }
 
-func (s *Store) fetchAdjacent(ctx context.Context, chatJID, chatLabel string, ts, rid int64, limit int, before bool, scope Scope) ([]MessageView, error) {
+func (s *Store) fetchAdjacent(ctx context.Context, accountID, accountName, chatJID, chatLabel string, ts, rid int64, limit int, before bool, scope Scope) ([]MessageView, error) {
 	if limit <= 0 {
 		return nil, nil
 	}
@@ -699,7 +820,7 @@ func (s *Store) fetchAdjacent(ctx context.Context, chatJID, chatLabel string, ts
 		order = "DESC"
 	}
 
-	args := []any{chatLabel, chatJID, ts, ts, rid}
+	args := []any{chatLabel, accountID, chatJID, ts, ts, rid}
 	var minAgeClause string
 	if minTS := scope.minTimestamp(time.Now()); minTS != nil {
 		minAgeClause = ` AND r.ts >= ?`
@@ -715,7 +836,7 @@ func (s *Store) fetchAdjacent(ctx context.Context, chatJID, chatLabel string, ts
 		       COALESCE(r.edited_at, 0), COALESCE(r.is_pinned, 0), COALESCE(r.reactions, ''),
 		       COALESCE(r.is_forwarded, 0), COALESCE(r.forwarding_score, 0)
 		FROM readable_messages r
-		WHERE r.chat_jid = ? AND (r.ts %s ? OR (r.ts = ? AND r.rid %s ?))%s
+		WHERE r.account_id = ? AND r.chat_jid = ? AND (r.ts %s ? OR (r.ts = ? AND r.rid %s ?))%s
 		ORDER BY r.ts %s, r.rid %s
 		LIMIT ?`, op, op, minAgeClause, order, order)
 
@@ -738,6 +859,8 @@ func (s *Store) fetchAdjacent(ctx context.Context, chatJID, chatLabel string, ts
 		); err != nil {
 			return nil, fmt.Errorf("scan adjacent message: %w", err)
 		}
+		m.AccountID = accountID
+		m.Account = accountName
 		m.Chat = chatLabel
 		m.ChatJID = chatJID
 		m.FromMe = fromMe != 0
@@ -761,20 +884,26 @@ func (s *Store) fetchAdjacent(ctx context.Context, chatJID, chatLabel string, ts
 }
 
 func (s *Store) GetChatStats(ctx context.Context, chatRef string, scope Scope) (ChatStats, error) {
-	chatJID, chatLabel, err := s.ResolveChat(ctx, chatRef, scope)
+	return s.GetChatStatsWithAccount(ctx, "", chatRef, scope)
+}
+
+func (s *Store) GetChatStatsWithAccount(ctx context.Context, accountRef, chatRef string, scope Scope) (ChatStats, error) {
+	accountID, accountName, chatJID, chatLabel, err := s.ResolveChatAccount(ctx, accountRef, chatRef, scope)
 	if err != nil {
 		return ChatStats{}, err
 	}
 
 	stats := ChatStats{
+		AccountID:   accountID,
+		Account:     accountName,
 		Chat:        chatLabel,
 		ByType:      make(map[string]int64),
 		TopSenders:  []SenderStat{},
 		DailyCounts: []DailyStat{},
 	}
 
-	where := `r.chat_jid = ?`
-	args := []any{chatJID}
+	where := `r.account_id = ? AND r.chat_jid = ?`
+	args := []any{accountID, chatJID}
 	if minTS := scope.minTimestamp(time.Now()); minTS != nil {
 		where += ` AND r.ts >= ?`
 		args = append(args, *minTS)
@@ -854,8 +983,9 @@ func (s *Store) GetChatStats(ctx context.Context, chatRef string, scope Scope) (
 	}
 	_ = dailyRows.Close()
 
-	if grpMap, err := s.authorizedGroupNamesByChat(ctx, []string{chatJID}, scope); err == nil {
-		if names := grpMap[chatJID]; len(names) > 0 {
+	ck := ChatKey{AccountID: accountID, ChatJID: chatJID}
+	if grpMap, err := s.authorizedGroupNamesByChatKeys(ctx, []ChatKey{ck}, scope); err == nil {
+		if names := grpMap[ck]; len(names) > 0 {
 			stats.Groups = names
 		}
 	}
@@ -870,17 +1000,28 @@ func (s *Store) ListSharedLinks(ctx context.Context, opts ListLinksOptions) ([]S
 	var args []any
 
 	if strings.TrimSpace(opts.Chat) != "" {
-		chatJID, _, err := s.ResolveChat(ctx, opts.Chat, opts.Scope)
+		accountID, _, chatJID, _, err := s.ResolveChatAccount(ctx, opts.Account, opts.Chat, opts.Scope)
 		if err != nil {
 			return nil, err
 		}
-		where = append(where, `r.chat_jid = ?`)
-		args = append(args, chatJID)
+		where = append(where, `r.account_id = ?`, `r.chat_jid = ?`)
+		args = append(args, accountID, chatJID)
 	} else {
 		var ok bool
 		where, args, ok = appendScopeFilter(where, args, opts.Scope)
 		if !ok {
 			return nil, nil
+		}
+		if acc := strings.TrimSpace(opts.Account); acc != "" && !strings.EqualFold(acc, "all") {
+			accID, allowed, err := s.resolveAuthorizedAccountID(ctx, acc, opts.Scope)
+			if err != nil {
+				return nil, err
+			}
+			if !allowed {
+				return nil, nil
+			}
+			where = append(where, `r.account_id = ?`)
+			args = append(args, accID)
 		}
 	}
 
@@ -892,7 +1033,7 @@ func (s *Store) ListSharedLinks(ctx context.Context, opts ListLinksOptions) ([]S
 		if !allowed {
 			return nil, nil
 		}
-		where = append(where, `EXISTS (SELECT 1 FROM chat_group_members cgm WHERE cgm.chat_jid = a.jid AND cgm.group_id = ?)`)
+		where = append(where, `EXISTS (SELECT 1 FROM chat_group_members cgm WHERE cgm.account_id = a.account_id AND cgm.chat_jid = a.jid AND cgm.group_id = ?)`)
 		args = append(args, groupID)
 	}
 
@@ -914,9 +1055,11 @@ func (s *Store) ListSharedLinks(ctx context.Context, opts ListLinksOptions) ([]S
 	}
 
 	sqlStr := `
-		SELECT r.id, a.label, r.chat_jid, COALESCE(NULLIF(r.sender_name, ''), a.label), r.ts, r.urls, COALESCE(r.text, '')
+		SELECT r.account_id, COALESCE(acc.name, r.account_id), r.id, a.label, r.chat_jid,
+		       COALESCE(NULLIF(r.sender_name, ''), a.label), r.ts, r.urls, COALESCE(r.text, '')
 		FROM readable_messages r
-		JOIN allowed_chats a ON a.jid = r.chat_jid
+		JOIN allowed_chats a ON a.account_id = r.account_id AND a.jid = r.chat_jid
+		LEFT JOIN accounts acc ON acc.id = r.account_id
 		WHERE ` + strings.Join(where, " AND ") + `
 		ORDER BY r.ts DESC, r.rid DESC
 		LIMIT ?`
@@ -929,15 +1072,17 @@ func (s *Store) ListSharedLinks(ctx context.Context, opts ListLinksOptions) ([]S
 	defer rows.Close()
 
 	var out []SharedLink
-	var linkJIDs []string
+	var linkKeys []ChatKey
 	for rows.Next() {
-		var msgID, chatLabel, chatJID, sender, urlsJSON, text string
+		var accountID, accountName, msgID, chatLabel, chatJID, sender, urlsJSON, text string
 		var ts int64
-		if err := rows.Scan(&msgID, &chatLabel, &chatJID, &sender, &ts, &urlsJSON, &text); err != nil {
+		if err := rows.Scan(&accountID, &accountName, &msgID, &chatLabel, &chatJID, &sender, &ts, &urlsJSON, &text); err != nil {
 			return nil, fmt.Errorf("scan shared link: %w", err)
 		}
 		for _, u := range parseURLsJSON(urlsJSON) {
 			out = append(out, SharedLink{
+				AccountID: accountID,
+				Account:   accountName,
 				MessageID: msgID,
 				Chat:      chatLabel,
 				Sender:    sender,
@@ -945,7 +1090,7 @@ func (s *Store) ListSharedLinks(ctx context.Context, opts ListLinksOptions) ([]S
 				URL:       u,
 				Context:   text,
 			})
-			linkJIDs = append(linkJIDs, chatJID)
+			linkKeys = append(linkKeys, ChatKey{AccountID: accountID, ChatJID: chatJID})
 			if len(out) >= limit {
 				break
 			}
@@ -958,9 +1103,9 @@ func (s *Store) ListSharedLinks(ctx context.Context, opts ListLinksOptions) ([]S
 		return nil, err
 	}
 	if len(out) > 0 {
-		if grpMap, err := s.authorizedGroupNamesByChat(ctx, linkJIDs, opts.Scope); err == nil && len(grpMap) > 0 {
+		if grpMap, err := s.authorizedGroupNamesByChatKeys(ctx, linkKeys, opts.Scope); err == nil && len(grpMap) > 0 {
 			for i := range out {
-				if names := grpMap[linkJIDs[i]]; len(names) > 0 {
+				if names := grpMap[linkKeys[i]]; len(names) > 0 {
 					out[i].Groups = names
 				}
 			}
@@ -970,19 +1115,31 @@ func (s *Store) ListSharedLinks(ctx context.Context, opts ListLinksOptions) ([]S
 }
 
 func (s *Store) ExportMessages(ctx context.Context, chatRef string, since, until *int64) ([]MessageView, string, error) {
+	return s.ExportMessagesForAccount(ctx, "", chatRef, since, until)
+}
+
+func (s *Store) ExportMessagesForAccount(ctx context.Context, accountRef, chatRef string, since, until *int64) ([]MessageView, string, error) {
 	where := []string{"1=1"}
 	var args []any
 	exportLabel := "all-whitelisted-chats"
 
+	scope := Scope{IncludePaused: true}
 	ref := strings.TrimSpace(chatRef)
 	if ref != "" && ref != "*" {
-		chatJID, chatLabel, err := s.ResolveChat(ctx, ref, Scope{})
+		accountID, _, chatJID, chatLabel, err := s.ResolveChatAccount(ctx, accountRef, ref, scope)
 		if err != nil {
 			return nil, "", err
 		}
 		exportLabel = chatLabel
-		where = append(where, `r.chat_jid = ?`)
-		args = append(args, chatJID)
+		where = append(where, `r.account_id = ?`, `r.chat_jid = ?`)
+		args = append(args, accountID, chatJID)
+	} else if acc := strings.TrimSpace(accountRef); acc != "" && !strings.EqualFold(acc, "all") {
+		accID, err := s.ResolveAccountID(ctx, acc)
+		if err != nil {
+			return nil, "", err
+		}
+		where = append(where, `r.account_id = ?`)
+		args = append(args, accID)
 	}
 	if since != nil {
 		where = append(where, `r.ts >= ?`)
@@ -994,14 +1151,16 @@ func (s *Store) ExportMessages(ctx context.Context, chatRef string, since, until
 	}
 
 	sqlStr := `
-		SELECT r.id, a.label, r.chat_jid, COALESCE(NULLIF(r.sender_name, ''), a.label), r.is_from_me,
+		SELECT r.account_id, COALESCE(acc.name, r.account_id), r.id, a.label, r.chat_jid,
+		       COALESCE(NULLIF(r.sender_name, ''), a.label), r.is_from_me,
 		       r.ts, r.msg_type, COALESCE(r.text, ''), COALESCE(r.reply_to_id, ''),
 		       COALESCE(r.media_filename, ''), COALESCE(r.media_mimetype, ''), COALESCE(r.media_size, 0),
 		       COALESCE(r.media_local_path, ''), COALESCE(r.urls, ''),
 		       COALESCE(r.edited_at, 0), COALESCE(r.is_pinned, 0), COALESCE(r.reactions, ''),
 		       COALESCE(r.is_forwarded, 0), COALESCE(r.forwarding_score, 0)
 		FROM readable_messages r
-		JOIN allowed_chats a ON a.jid = r.chat_jid
+		JOIN allowed_chats a ON a.account_id = r.account_id AND a.jid = r.chat_jid
+		LEFT JOIN accounts acc ON acc.id = r.account_id
 		WHERE ` + strings.Join(where, " AND ") + `
 		ORDER BY a.label ASC, r.ts ASC, r.rid ASC`
 
@@ -1017,7 +1176,7 @@ func (s *Store) ExportMessages(ctx context.Context, chatRef string, since, until
 		var fromMe, isPinned, isForwarded int
 		var urlsJSON, reactionsJSON string
 		if err := rows.Scan(
-			&m.ID, &m.Chat, &m.ChatJID, &m.Sender, &fromMe,
+			&m.AccountID, &m.Account, &m.ID, &m.Chat, &m.ChatJID, &m.Sender, &fromMe,
 			&m.Timestamp, &m.Type, &m.Text, &m.ReplyToID,
 			&m.MediaFilename, &m.MediaMimetype, &m.MediaSize, &m.MediaLocalPath, &urlsJSON,
 			&m.EditedAt, &isPinned, &reactionsJSON,
