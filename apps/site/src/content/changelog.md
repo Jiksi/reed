@@ -4,6 +4,10 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.2.1 (2026-12-22)
+
 ### Sync
 
 - Fixed: Exclude group-only contacts without DM history from the whitelist directory unless explicitly whitelisted. ([#26](https://github.com/Jiksi/reed/pull/26))
