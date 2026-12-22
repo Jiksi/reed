@@ -155,11 +155,17 @@ function ReedSidebar({
   waStatus,
   accounts,
   selectedAccountId,
+  paused,
+  togglingPause,
+  onTogglePause,
 }: {
   activeJobsCount: number
   waStatus: WAStatus
   accounts: AccountWithStatus[]
   selectedAccountId: string
+  paused: boolean
+  togglingPause: boolean
+  onTogglePause: () => void
 }) {
   const { pathname } = useLocation()
   const { setOpenMobile } = useSidebar()
@@ -256,16 +262,42 @@ function ReedSidebar({
             <SidebarMenu>{renderMenuItems(securityNavItems)}</SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+
+        <SidebarGroup className="mt-auto pb-1">
+          <SidebarGroupContent>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton size="sm" asChild tooltip="Documentation">
+                  <a href={LINKS.docs} target="_blank" rel="noreferrer" onClick={() => setOpenMobile(false)}>
+                    <BookOpen />
+                    <span>Docs</span>
+                  </a>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
       </SidebarContent>
 
       <SidebarFooter className="border-t border-sidebar-border">
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="sm" asChild tooltip="Documentation">
-              <a href={LINKS.docs} target="_blank" rel="noreferrer" onClick={() => setOpenMobile(false)}>
-                <BookOpen />
-                <span>Docs</span>
-              </a>
+            <SidebarMenuButton
+              size="sm"
+              disabled={togglingPause}
+              onClick={onTogglePause}
+              tooltip={paused ? t("header.resumeTooltip") : t("header.pauseTooltip")}
+              aria-label={paused ? t("header.resumeService") : t("header.pauseKillSwitch")}
+              className={cn(
+                paused
+                  ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 font-medium hover:bg-amber-500/20 hover:text-amber-800 dark:hover:text-amber-200"
+                  : "text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300"
+              )}
+            >
+              {paused ? <Play className="shrink-0" /> : <Pause className="shrink-0" />}
+              <span className="truncate">
+                {paused ? t("header.resumeService") : t("header.pauseKillSwitch")}
+              </span>
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
@@ -348,6 +380,9 @@ export function AppShell({
         waStatus={waStatus}
         accounts={accounts}
         selectedAccountId={selectedAccountId}
+        paused={paused}
+        togglingPause={togglingPause}
+        onTogglePause={handleTogglePause}
       />
 
       <SidebarInset className={cn(isChatsRoute && "h-svh overflow-hidden")}>
@@ -492,32 +527,6 @@ export function AppShell({
                 </Badge>
               </Link>
             )}
-
-            <Button
-              variant={paused ? "default" : "outline"}
-              size="sm"
-              disabled={togglingPause}
-              onClick={handleTogglePause}
-              title={paused ? t("header.resumeService") : t("header.pauseKillSwitch")}
-              aria-label={paused ? t("header.resumeService") : t("header.pauseKillSwitch")}
-              className={cn(
-                "h-8 px-2 sm:px-2.5 text-xs",
-                !paused &&
-                  "border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
-              )}
-            >
-              {paused ? (
-                <>
-                  <Play className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">{t("header.resumeService")}</span>
-                </>
-              ) : (
-                <>
-                  <Pause className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">{t("header.pauseKillSwitch")}</span>
-                </>
-              )}
-            </Button>
 
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>

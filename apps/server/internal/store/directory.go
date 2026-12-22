@@ -46,6 +46,11 @@ type DirectoryEntry struct {
 	GapSyncedAnchorID    string         `json:"-"`
 	HasRecentGap         bool           `json:"has_recent_gap"`
 	Groups               []ChatGroupRef `json:"groups,omitempty"`
+	LastMessageText      string         `json:"last_message_text,omitempty"`
+	LastMessageRedacted  string         `json:"last_message_redacted,omitempty"`
+	LastMessageType      string         `json:"last_message_type,omitempty"`
+	LastMessageFromMe    bool           `json:"last_message_from_me,omitempty"`
+	LastMessageSender    string         `json:"last_message_sender,omitempty"`
 }
 
 type AllowedChatEntry struct {
@@ -574,6 +579,57 @@ func (s *Store) attachDirectoryGroups(ctx context.Context, entries []DirectoryEn
 	return nil
 }
 
+func (s *Store) attachDirectoryLastMessages(ctx context.Context, entries []DirectoryEntry) error {
+	if len(entries) == 0 {
+		return nil
+	}
+	var pairs []string
+	var args []any
+	idxByKey := make(map[ChatKey]int, len(entries))
+	for i, e := range entries {
+		if !e.Whitelisted || e.MessageCount == 0 {
+			continue
+		}
+		ck := ChatKey{AccountID: NormalizeAccountID(e.AccountID), ChatJID: e.JID}
+		idxByKey[ck] = i
+		pairs = append(pairs, `(m.account_id = ? AND m.chat_jid = ?)`)
+		args = append(args, ck.AccountID, ck.ChatJID)
+	}
+	if len(pairs) == 0 {
+		return nil
+	}
+
+	sqlStr := `
+		SELECT account_id, chat_jid, COALESCE(text, ''), COALESCE(msg_type, ''), COALESCE(is_from_me, 0), COALESCE(sender_name, '')
+		FROM (
+			SELECT m.account_id, m.chat_jid, m.text, m.msg_type, m.is_from_me, m.sender_name,
+			       ROW_NUMBER() OVER (PARTITION BY m.account_id, m.chat_jid ORDER BY m.ts DESC, m.rowid DESC) AS rn
+			FROM messages m
+			WHERE ` + strings.Join(pairs, " OR ") + `
+		)
+		WHERE rn = 1`
+	rows, err := s.db.QueryContext(ctx, sqlStr, args...)
+	if err != nil {
+		return fmt.Errorf("attach directory last messages: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var accID, chatJID, text, msgType, sender string
+		var fromMe int
+		if err := rows.Scan(&accID, &chatJID, &text, &msgType, &fromMe, &sender); err != nil {
+			return fmt.Errorf("scan directory last message: %w", err)
+		}
+		if idx, ok := idxByKey[ChatKey{AccountID: accID, ChatJID: chatJID}]; ok {
+			entries[idx].LastMessageText = text
+			entries[idx].LastMessageType = msgType
+			entries[idx].LastMessageFromMe = fromMe != 0
+			entries[idx].LastMessageSender = sender
+		}
+	}
+	return rows.Err()
+}
+
 func (s *Store) ListDirectory(ctx context.Context, query, chatType, whitelistedFilter string) ([]DirectoryEntry, error) {
 	return s.ListDirectoryByAccount(ctx, "", query, chatType, whitelistedFilter, "")
 }
@@ -603,6 +659,9 @@ func (s *Store) ListDirectoryByAccount(ctx context.Context, accountFilter, query
 		return nil, err
 	}
 	if err := s.attachDirectoryGroups(ctx, out); err != nil {
+		return nil, err
+	}
+	if err := s.attachDirectoryLastMessages(ctx, out); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -701,6 +760,9 @@ func (s *Store) ListDirectoryPageByAccount(ctx context.Context, accountFilter, q
 		return DirectoryPage{}, err
 	}
 	if err := s.attachDirectoryGroups(ctx, out); err != nil {
+		return DirectoryPage{}, err
+	}
+	if err := s.attachDirectoryLastMessages(ctx, out); err != nil {
 		return DirectoryPage{}, err
 	}
 	return DirectoryPage{

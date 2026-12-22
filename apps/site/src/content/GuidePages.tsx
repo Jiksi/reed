@@ -20,7 +20,7 @@ export function WebUiPage() {
       <p>
         Displays live WhatsApp linked-device QR pairing or online status, indexed chat/message
         metrics, 14-day MCP/API query volume, live diagnostic logs, recent backfill sync jobs, and
-        the top-bar <strong className="text-foreground">Pause Kill-Switch</strong>.
+        the sidebar <strong className="text-foreground">Pause AI Access</strong> control.
       </p>
       <ScreenshotFigure
         lightSrc={shotUrl("dashboard-light.png")}
@@ -212,7 +212,7 @@ export function PrivacyPage() {
       <p>
         Every AI REST or MCP access writes a metadata-only entry (timestamp, token name, endpoint,
         query params, result count, HTTP status) without storing message content. Triggering{" "}
-        <strong className="text-foreground">Pause Kill-Switch</strong> in the Web UI or running{" "}
+        <strong className="text-foreground">Pause AI Access</strong> in the Web UI sidebar or running{" "}
         <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">reed pause</code> immediately
         stops WhatsApp ingestion and returns HTTP <code className="rounded bg-secondary px-1 py-0.5 text-xs">503</code>{" "}
         on AI endpoints until resumed.

@@ -33,6 +33,7 @@ type MessageRecord struct {
 	MediaMimetype   string
 	MediaSize       int64
 	MediaLocalPath  string
+	MediaMeta       string
 	URLs            string
 	EditedAt        int64
 	IsPinned        bool
@@ -91,20 +92,27 @@ func (s *Store) SaveMessageCounted(ctx context.Context, msg MessageRecord) (bool
 	res, err := tx.ExecContext(ctx, `
 		INSERT OR IGNORE INTO messages (
 			account_id, id, chat_jid, sender_jid, sender_name, ts, text, msg_type, reply_to_id, is_from_me,
-			media_filename, media_mimetype, media_size, media_local_path, urls,
+			media_filename, media_mimetype, media_size, media_local_path, media_meta, urls,
 			edited_at, is_pinned, reactions, is_forwarded, forwarding_score
 		) VALUES (
 			?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''), ?,
-			NULLIF(?, ''), NULLIF(?, ''), ?, NULLIF(?, ''), NULLIF(?, ''),
+			NULLIF(?, ''), NULLIF(?, ''), ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''),
 			?, ?, NULLIF(?, ''), ?, ?
 		)
 	`, accountID, msg.ID, msg.ChatJID, msg.SenderJID, msg.SenderName, msg.Timestamp, msg.Text, msg.MsgType, msg.ReplyToID, isFromMe,
-		msg.MediaFilename, msg.MediaMimetype, mediaSize, msg.MediaLocalPath, msg.URLs,
+		msg.MediaFilename, msg.MediaMimetype, mediaSize, msg.MediaLocalPath, msg.MediaMeta, msg.URLs,
 		msg.EditedAt, isPinned, msg.Reactions, isForwarded, msg.ForwardingScore)
 	if err != nil {
 		return false, fmt.Errorf("insert message: %w", err)
 	}
 	affected, _ := res.RowsAffected()
+	if affected == 0 && strings.TrimSpace(msg.MediaMeta) != "" {
+		_, _ = tx.ExecContext(ctx, `
+			UPDATE messages
+			SET media_meta = COALESCE(NULLIF(media_meta, ''), ?)
+			WHERE account_id = ? AND chat_jid = ? AND id = ?
+		`, msg.MediaMeta, accountID, msg.ChatJID, msg.ID)
+	}
 
 	if err := tx.Commit(); err != nil {
 		return false, fmt.Errorf("commit save tx: %w", err)
@@ -412,4 +420,90 @@ func (s *Store) UpdateMessageMediaForAccount(ctx context.Context, accountID, cha
 		return fmt.Errorf("update message media: %w", err)
 	}
 	return nil
+}
+
+type MissingMediaMessage struct {
+	AccountID     string
+	ID            string
+	ChatJID       string
+	MsgType       string
+	MediaFilename string
+	MediaMimetype string
+	MediaSize     int64
+	MediaMeta     string
+}
+
+// EnableDownloadMediaForAllWhitelisted enables download_media on all whitelisted chats
+// (optionally scoped to a single account) and returns the number of rows updated.
+func (s *Store) EnableDownloadMediaForAllWhitelisted(ctx context.Context, accountID string) (int64, error) {
+	acc := strings.TrimSpace(accountID)
+	var (
+		res sql.Result
+		err error
+	)
+	if acc != "" && !strings.EqualFold(acc, "all") {
+		res, err = s.db.ExecContext(ctx, `
+			UPDATE allowed_chats
+			SET download_media = 1
+			WHERE account_id = ? AND COALESCE(download_media, 0) = 0
+		`, NormalizeAccountID(acc))
+	} else {
+		res, err = s.db.ExecContext(ctx, `
+			UPDATE allowed_chats
+			SET download_media = 1
+			WHERE COALESCE(download_media, 0) = 0
+		`)
+	}
+	if err != nil {
+		return 0, fmt.Errorf("enable download_media for whitelisted chats: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n, nil
+}
+
+// ListMissingMediaMessages returns whitelisted media messages that do not yet have a stored
+// media_local_path and have saved media_meta pointer metadata for CDN download.
+func (s *Store) ListMissingMediaMessages(ctx context.Context, accountID string, limit int) ([]MissingMediaMessage, error) {
+	if limit <= 0 || limit > 2000 {
+		limit = 500
+	}
+	where := []string{
+		`m.msg_type IN ('image', 'video', 'audio', 'document', 'sticker')`,
+		`COALESCE(m.media_local_path, '') = ''`,
+		`COALESCE(m.media_meta, '') != ''`,
+	}
+	var args []any
+	if acc := strings.TrimSpace(accountID); acc != "" && !strings.EqualFold(acc, "all") {
+		where = append(where, `m.account_id = ?`)
+		args = append(args, NormalizeAccountID(acc))
+	}
+	args = append(args, limit)
+
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT m.account_id, m.id, m.chat_jid, m.msg_type,
+		       COALESCE(m.media_filename, ''), COALESCE(m.media_mimetype, ''),
+		       COALESCE(m.media_size, 0), COALESCE(m.media_meta, '')
+		FROM messages m
+		JOIN allowed_chats a ON a.account_id = m.account_id AND a.jid = m.chat_jid
+		WHERE `+strings.Join(where, " AND ")+`
+		ORDER BY m.ts DESC
+		LIMIT ?
+	`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list missing media messages: %w", err)
+	}
+	defer rows.Close()
+
+	var out []MissingMediaMessage
+	for rows.Next() {
+		var item MissingMediaMessage
+		if err := rows.Scan(
+			&item.AccountID, &item.ID, &item.ChatJID, &item.MsgType,
+			&item.MediaFilename, &item.MediaMimetype, &item.MediaSize, &item.MediaMeta,
+		); err != nil {
+			return nil, fmt.Errorf("scan missing media message: %w", err)
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
 }

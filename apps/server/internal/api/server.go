@@ -76,6 +76,10 @@ type MultiSyncController interface {
 	StartSyncAllForAccount(ctx context.Context, accountID string, maxChunksPerChat int, onlyGaps bool) ([]store.SyncJob, error)
 }
 
+type MediaBackfiller interface {
+	StartMediaBackfill(ctx context.Context, accountID string) (enabledChats int64, queued int, err error)
+}
+
 type ServerConfig struct {
 	Listen           string
 	PublicURL        string
@@ -307,6 +311,7 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 			pr.Get("/search", s.handleAdminSearch)
 			pr.Get("/chats/{chat}/stats", s.handleAdminChatStats)
 			pr.Get("/media/{chat}/{id}", s.handleAdminMedia)
+			pr.Post("/media/backfill", s.handleAdminMediaBackfill)
 			pr.Get("/export", s.handleAdminExport)
 
 			pr.Get("/tokens", s.handleAdminListTokens)

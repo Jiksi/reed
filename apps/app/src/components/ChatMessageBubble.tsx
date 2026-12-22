@@ -33,6 +33,13 @@ export interface ChatMessageBubbleProps {
   isFirstInGroup: boolean
   language: Language
   t: TranslateFn
+  onOpenImage?: (message: AdminMessage) => void
+}
+
+export function buildMessageMediaUrl(m: AdminMessage): string {
+  return `/api/admin/media/${encodeURIComponent(m.chat_jid)}/${encodeURIComponent(m.id)}${
+    m.account_id ? `?account=${encodeURIComponent(m.account_id)}` : ""
+  }`
 }
 
 const SENDER_COLOR_CLASSES = [
@@ -212,6 +219,7 @@ export const ChatMessageBubble = memo(function ChatMessageBubble({
   isFirstInGroup,
   language,
   t,
+  onOpenImage,
 }: ChatMessageBubbleProps) {
   const displayText = aiView ? m.redacted_text : m.text
   const groupedReactions = groupReactions(m.reactions)
@@ -219,9 +227,7 @@ export const ChatMessageBubble = memo(function ChatMessageBubble({
   const isForwarded = Boolean(m.forwarded || (m.forwarding_score && m.forwarding_score > 0))
   const isForwardedManyTimes = Boolean(m.forwarding_score && m.forwarding_score >= 5)
 
-  const mediaUrl = `/api/admin/media/${encodeURIComponent(m.chat_jid)}/${encodeURIComponent(m.id)}${
-    m.account_id ? `?account=${encodeURIComponent(m.account_id)}` : ""
-  }`
+  const mediaUrl = buildMessageMediaUrl(m)
   const showSenderHeader = isGroup && !m.from_me && isFirstInGroup
   const showTopBadges = Boolean(m.pinned || m.is_redacted)
 
@@ -277,18 +283,26 @@ export const ChatMessageBubble = memo(function ChatMessageBubble({
               : "rounded-tl-[4px] bg-card border border-border/70 text-card-foreground"
           )}
         >
-          {(showSenderHeader || showTopBadges) && (
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-1 text-xs">
-              {showSenderHeader ? (
+          {(showSenderHeader || showTopBadges || isForwarded) && (
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-1 text-xs">
+              {showSenderHeader && (
                 <span className={cn("font-semibold truncate max-w-[240px]", getSenderColorClass(m.sender))}>
                   {m.sender}
                 </span>
-              ) : (
-                <span />
               )}
 
-              {showTopBadges && (
-                <div className="flex flex-wrap items-center gap-1 ml-auto">
+              {(isForwarded || showTopBadges) && (
+                <div className={cn("flex flex-wrap items-center gap-1", showSenderHeader && "ml-auto")}>
+                  {isForwarded && (
+                    <span className="inline-flex items-center gap-1 text-[11px] italic text-muted-foreground select-none mr-0.5">
+                      <Forward className="h-3 w-3 shrink-0" />
+                      <span>
+                        {isForwardedManyTimes
+                          ? t("chats.forwardedManyTimesBadge")
+                          : t("chats.forwardedBadge")}
+                      </span>
+                    </span>
+                  )}
                   {m.pinned && (
                     <Badge variant="secondary" className="text-[10px] py-0 px-1.5 gap-0.5">
                       <Pin className="h-2.5 w-2.5" />
@@ -303,17 +317,6 @@ export const ChatMessageBubble = memo(function ChatMessageBubble({
                   )}
                 </div>
               )}
-            </div>
-          )}
-
-          {isForwarded && (
-            <div className="mb-1 flex items-center gap-1 text-[11px] italic text-muted-foreground select-none">
-              <Forward className="h-3 w-3 shrink-0" />
-              <span>
-                {isForwardedManyTimes
-                  ? t("chats.forwardedManyTimesBadge")
-                  : t("chats.forwardedBadge")}
-              </span>
             </div>
           )}
 
@@ -338,12 +341,18 @@ export const ChatMessageBubble = memo(function ChatMessageBubble({
 
           {m.has_media && m.type === "image" && (
             <div className="my-1 space-y-1">
-              <img
-                src={mediaUrl}
-                alt={m.media_filename || "image"}
-                className="max-h-64 max-w-full rounded-xl border border-border/50 object-contain bg-black/5"
-                loading="lazy"
-              />
+              <button
+                type="button"
+                onClick={() => onOpenImage?.(m)}
+                className="block max-w-full rounded-xl overflow-hidden border border-border/50 bg-black/5 focus:outline-none focus:ring-2 focus:ring-primary/50"
+              >
+                <img
+                  src={mediaUrl}
+                  alt={m.media_filename || "image"}
+                  className="max-h-64 max-w-full object-contain"
+                  loading="lazy"
+                />
+              </button>
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
                 <span className="truncate max-w-[200px]">
                   {m.media_filename || formatMsgTypeLabel(m.type, t)}
@@ -507,6 +516,151 @@ export const ChatMessageBubble = memo(function ChatMessageBubble({
             ))}
           </div>
         )}
+      </div>
+    </div>
+  )
+})
+
+export interface ChatImageAlbumBubbleProps {
+  messages: AdminMessage[]
+  aiView: boolean
+  isGroup: boolean
+  isFirstInGroup: boolean
+  language: Language
+  t: TranslateFn
+  onOpenGallery: (messages: AdminMessage[], initialIndex: number) => void
+}
+
+export const ChatImageAlbumBubble = memo(function ChatImageAlbumBubble({
+  messages,
+  aiView,
+  isGroup,
+  isFirstInGroup,
+  language,
+  t,
+  onOpenGallery,
+}: ChatImageAlbumBubbleProps) {
+  const first = messages[0]
+  const last = messages[messages.length - 1]
+  const showSenderHeader = isGroup && !first.from_me && isFirstInGroup
+  const anyRedacted = messages.some((m) => m.is_redacted)
+  const anyPinned = messages.some((m) => m.pinned)
+  const anyForwarded = messages.some((m) => m.forwarded || (m.forwarding_score && m.forwarding_score > 0))
+  const anyForwardedMany = messages.some((m) => m.forwarding_score && m.forwarding_score >= 5)
+  const showTopBadges = anyPinned || anyRedacted
+
+  const previewItems = messages.slice(0, 4)
+  const extraCount = Math.max(0, messages.length - 4)
+  const captionMsg = messages.find((m) => Boolean(aiView ? m.redacted_text : m.text))
+  const captionText = captionMsg ? (aiView ? captionMsg.redacted_text : captionMsg.text) : ""
+
+  return (
+    <div
+      className={cn(
+        "flex w-full",
+        first.from_me ? "justify-end" : "justify-start",
+        isFirstInGroup ? "pt-2.5" : "pt-0.5"
+      )}
+    >
+      <div
+        className={cn(
+          "flex flex-col max-w-[86%] sm:max-w-[74%] lg:max-w-[66%]",
+          first.from_me ? "items-end" : "items-start"
+        )}
+      >
+        <div
+          className={cn(
+            "relative w-fit min-w-[220px] max-w-[320px] sm:max-w-[360px] rounded-2xl px-2.5 py-2 text-[13.5px] shadow-[0_1px_2px_rgba(0,0,0,0.06)]",
+            first.from_me
+              ? "rounded-tr-[4px] bg-[hsl(var(--chat-outgoing))] border border-[hsl(var(--chat-outgoing-border))] text-foreground"
+              : "rounded-tl-[4px] bg-card border border-border/70 text-card-foreground"
+          )}
+        >
+          {(showSenderHeader || showTopBadges || anyForwarded) && (
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-1.5 px-0.5 text-xs">
+              {showSenderHeader && (
+                <span className={cn("font-semibold truncate max-w-[240px]", getSenderColorClass(first.sender))}>
+                  {first.sender}
+                </span>
+              )}
+              {(anyForwarded || showTopBadges) && (
+                <div className={cn("flex flex-wrap items-center gap-1", showSenderHeader && "ml-auto")}>
+                  {anyForwarded && (
+                    <span className="inline-flex items-center gap-1 text-[11px] italic text-muted-foreground select-none mr-0.5">
+                      <Forward className="h-3 w-3 shrink-0" />
+                      <span>
+                        {anyForwardedMany
+                          ? t("chats.forwardedManyTimesBadge")
+                          : t("chats.forwardedBadge")}
+                      </span>
+                    </span>
+                  )}
+                  {anyPinned && (
+                    <Badge variant="secondary" className="text-[10px] py-0 px-1.5 gap-0.5">
+                      <Pin className="h-2.5 w-2.5" />
+                      {t("chats.pinnedBadge")}
+                    </Badge>
+                  )}
+                  {anyRedacted && (
+                    <Badge variant="warning" className="text-[10px] py-0 px-1.5 gap-0.5">
+                      <ShieldAlert className="h-2.5 w-2.5" />
+                      {aiView ? t("chats.redactedForAi") : t("chats.containsRedactedData")}
+                    </Badge>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div
+            className={cn(
+              "grid gap-1 overflow-hidden rounded-xl",
+              previewItems.length === 2 ? "grid-cols-2" : "grid-cols-2"
+            )}
+          >
+            {previewItems.map((imgMsg, idx) => {
+              const isFourthWithExtra = idx === 3 && extraCount > 0
+              const url = buildMessageMediaUrl(imgMsg)
+              return (
+                <button
+                  key={imgMsg.id}
+                  type="button"
+                  onClick={() => onOpenGallery(messages, idx)}
+                  className={cn(
+                    "relative overflow-hidden bg-black/10 focus:outline-none focus:ring-2 focus:ring-primary/50",
+                    previewItems.length === 3 && idx === 0 && "row-span-2 h-full",
+                    previewItems.length === 2 ? "aspect-square" : previewItems.length === 3 && idx === 0 ? "min-h-[160px]" : "aspect-square"
+                  )}
+                >
+                  <img
+                    src={url}
+                    alt={imgMsg.media_filename || `image-${idx + 1}`}
+                    className="h-full w-full object-cover transition-transform duration-150 hover:scale-[1.03]"
+                    loading="lazy"
+                  />
+                  {isFourthWithExtra && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-black/55 text-lg font-semibold text-white">
+                      +{extraCount}
+                    </div>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+
+          {captionText && (
+            <div className="mt-1.5 px-0.5 whitespace-pre-wrap break-words leading-[1.45]">
+              {renderFormattedText(captionText)}
+            </div>
+          )}
+
+          <div className="mt-1.5 flex items-center justify-between gap-2 px-0.5 text-[10px] text-muted-foreground/85">
+            <span>{t("chats.albumCount", { count: messages.length })}</span>
+            <span title={formatUnixDate(last.ts, language)} className="whitespace-nowrap">
+              {formatTimeHM(last.ts, language)}
+            </span>
+          </div>
+        </div>
       </div>
     </div>
   )

@@ -710,6 +710,7 @@ func (s *Server) handleAdminDirectory(w http.ResponseWriter, r *http.Request) {
 		if entries == nil {
 			entries = []store.DirectoryEntry{}
 		}
+		redactDirectoryPreviews(entries, s.cfg.Redactor)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"count":   len(entries),
 			"total":   page.Total,
@@ -729,10 +730,24 @@ func (s *Server) handleAdminDirectory(w http.ResponseWriter, r *http.Request) {
 	if entries == nil {
 		entries = []store.DirectoryEntry{}
 	}
+	redactDirectoryPreviews(entries, s.cfg.Redactor)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"count":   len(entries),
 		"entries": entries,
 	})
+}
+
+func redactDirectoryPreviews(entries []store.DirectoryEntry, redactor *privacy.Redactor) {
+	for i := range entries {
+		if entries[i].LastMessageText == "" {
+			continue
+		}
+		if redactor != nil {
+			entries[i].LastMessageRedacted = redactor.Redact(entries[i].LastMessageText)
+		} else {
+			entries[i].LastMessageRedacted = entries[i].LastMessageText
+		}
+	}
 }
 
 func (s *Server) handleAdminUpdateWhitelist(w http.ResponseWriter, r *http.Request) {
@@ -1053,6 +1068,42 @@ func (s *Server) handleAdminSyncAll(w http.ResponseWriter, r *http.Request) {
 		"count":     len(jobs),
 		"only_gaps": req.OnlyGaps,
 		"jobs":      jobs,
+	})
+}
+
+func (s *Server) handleAdminMediaBackfill(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		AccountID string `json:"account_id"`
+	}
+	_ = json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req)
+
+	var backfiller MediaBackfiller
+	if b, ok := s.cfg.AccountMgr.(MediaBackfiller); ok {
+		backfiller = b
+	} else if b, ok := s.cfg.WAControl.(MediaBackfiller); ok {
+		backfiller = b
+	}
+	if backfiller != nil {
+		enabledChats, queued, err := backfiller.StartMediaBackfill(r.Context(), req.AccountID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "media_backfill_error", err.Error())
+			return
+		}
+		writeJSON(w, http.StatusAccepted, map[string]any{
+			"enabled_chats": enabledChats,
+			"queued":        queued,
+		})
+		return
+	}
+
+	enabledChats, err := s.cfg.Store.EnableDownloadMediaForAllWhitelisted(r.Context(), req.AccountID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "media_backfill_error", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{
+		"enabled_chats": enabledChats,
+		"queued":        0,
 	})
 }
 
