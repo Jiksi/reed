@@ -54,13 +54,13 @@ export function McpPage() {
           [
             <code key="t1" className="text-foreground">list_chats</code>,
             "—",
-            <code>query, limit</code>,
-            "List whitelisted chats accessible to your token (default limit 20, max 100).",
+            <code>query, group, limit</code>,
+            "List whitelisted chats accessible to your token with authorized groups metadata (default limit 20, max 100).",
           ],
           [
             <code key="t2" className="text-foreground">search_messages</code>,
             <code>query</code>,
-            <code>chat, from, msg_type, since, until, limit</code>,
+            <code>chat, group, from, msg_type, since, until, limit</code>,
             "Full-text FTS5 search across allowed messages. since/until accept 24h, 7d, 30d, unix seconds, RFC3339, or YYYY-MM-DD.",
           ],
           [
@@ -84,7 +84,7 @@ export function McpPage() {
           [
             <code key="t6" className="text-foreground">list_shared_links</code>,
             "—",
-            <code>chat, query, since, until, limit</code>,
+            <code>chat, group, query, since, until, limit</code>,
             "List HTTP/HTTPS URLs shared in allowed chats.",
           ],
           [
@@ -143,8 +143,8 @@ export function RestApiPage() {
           ],
           [
             <code key="e2" className="text-foreground">GET /chats</code>,
-            <code>q, limit</code>,
-            "List whitelisted chats in token scope.",
+            <code>q, group, limit</code>,
+            "List whitelisted chats and authorized groups in token scope.",
           ],
           [
             <code key="e3" className="text-foreground">GET /chats/&#123;chat&#125;/messages</code>,
@@ -163,7 +163,7 @@ export function RestApiPage() {
           ],
           [
             <code key="e6" className="text-foreground">GET /search</code>,
-            <code>q, chat, from, msg_type, since, until, limit</code>,
+            <code>q, chat, group, from, msg_type, since, until, limit</code>,
             "Full-text FTS5 search.",
           ],
           [
@@ -173,7 +173,7 @@ export function RestApiPage() {
           ],
           [
             <code key="e8" className="text-foreground">GET /links</code>,
-            <code>chat, q, since, until, limit</code>,
+            <code>chat, group, q, since, until, limit</code>,
             "Shared URLs extracted from messages.",
           ],
         ]}
@@ -217,8 +217,12 @@ export function CliPage() {
             "Start stdio MCP server wrapping the local REST API (uses REED_URL and REED_TOKEN).",
           ],
           [
-            <code key="c3" className="text-foreground">reed tokens new --name &lt;name&gt; [--chats &quot;*&quot;] [--max-age 90]</code>,
-            "Create a new bearer token (prints raw token once; stores SHA-256 hash only).",
+            <code key="c3" className="text-foreground">reed tokens new --name &lt;name&gt; [--chats &quot;*&quot;] [--groups &quot;work&quot;] [--max-age 90]</code>,
+            "Create a new bearer token scoped to chats and/or dynamic chat groups (prints raw token once; stores SHA-256 hash only).",
+          ],
+          [
+            <code key="c3b" className="text-foreground">reed tokens update --name &lt;name&gt; [--chats ...] [--groups ...] [--max-age 90]</code>,
+            "Edit a token's group/chat scope and max age in place without rotating its secret bearer token.",
           ],
           [
             <code key="c4" className="text-foreground">reed tokens list</code>,
@@ -254,8 +258,11 @@ export function CliPage() {
       <SectionHeading id="token-management">Token Management Examples</SectionHeading>
       <CodeBlock
         language="bash"
-        code={`# Create a token scoped to two chats with 30-day history cap
-./bin/reed tokens new --name cursor-eng --chats "Engineering Core,Infra Alerts" --max-age 30
+        code={`# Create a token scoped dynamically to a chat group plus an individual chat
+./bin/reed tokens new --name cursor-eng --groups "work" --chats "Infra Alerts" --max-age 30
+
+# Edit an existing token's scope in place (secret unchanged)
+./bin/reed tokens update --name cursor-eng --groups "work,clients" --max-age 60
 
 # List active tokens
 ./bin/reed tokens list

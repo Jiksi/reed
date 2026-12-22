@@ -28,18 +28,20 @@ export function getDirectoryPageCacheKey(
   tab: string,
   query: string,
   page: number,
-  pageSize: number
+  pageSize: number,
+  group = "all"
 ): string {
-  return `directory:page:${tab}:${query}:${page}:${pageSize}`
+  return `directory:page:${tab}:${group}:${query}:${page}:${pageSize}`
 }
 
 export function getDirectoryPageCache(
   tab: string,
   query: string,
   page: number,
-  pageSize: number
+  pageSize: number,
+  group = "all"
 ): DirectoryPageCache | undefined {
-  return getCached<DirectoryPageCache>(getDirectoryPageCacheKey(tab, query, page, pageSize))
+  return getCached<DirectoryPageCache>(getDirectoryPageCacheKey(tab, query, page, pageSize, group))
 }
 
 export function setDirectoryPageCache(
@@ -47,9 +49,10 @@ export function setDirectoryPageCache(
   query: string,
   page: number,
   pageSize: number,
-  value: DirectoryPageCache
+  value: DirectoryPageCache,
+  group = "all"
 ): void {
-  setCached(getDirectoryPageCacheKey(tab, query, page, pageSize), value)
+  setCached(getDirectoryPageCacheKey(tab, query, page, pageSize, group), value)
 }
 
 export function invalidateDirectoryCache(): void {

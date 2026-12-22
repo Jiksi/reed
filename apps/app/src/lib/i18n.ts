@@ -263,6 +263,26 @@ export const translations = {
     "whitelist.showingRange": "Menampilkan {start}–{end} dari {total}",
     "whitelist.perPage": "Per halaman",
     "whitelist.pageOf": "Halaman {page} dari {total}",
+    "whitelist.groupsFilterAll": "Semua Koleksi",
+    "whitelist.groupsFilterUngrouped": "Tanpa Grup",
+    "whitelist.manageGroups": "Kelola Grup",
+    "whitelist.newGroupBtn": "Buat Grup",
+    "whitelist.addGroupPill": "Grup",
+    "whitelist.noGroupsYet": "Belum ada grup chat.",
+    "whitelist.groupsDialogTitle": "Kelola Grup Chat (Koleksi)",
+    "whitelist.groupsDialogDesc":
+      "Kelompokkan chat whitelisted (mis. work, personal, clients) untuk filter dashboard dan scope token dinamis.",
+    "whitelist.groupNamePlaceholder": "Nama grup baru (mis. work, clients)…",
+    "whitelist.createGroupBtn": "Tambah",
+    "whitelist.groupCreatedToast": "Grup \"{name}\" dibuat",
+    "whitelist.groupUpdatedToast": "Grup diperbarui menjadi \"{name}\"",
+    "whitelist.groupDeletedToast": "Grup \"{name}\" dihapus",
+    "whitelist.groupDeleteConfirm":
+      "Hapus grup \"{name}\" ({count} chat)? Chat tetap di-whitelist, tetapi token yang hanya terikat ke grup ini tidak akan lagi membaca chat-nya.",
+    "whitelist.groupAssignedToast": "Grup untuk \"{label}\" diperbarui",
+    "whitelist.groupChatCount": "{count} chat",
+    "whitelist.renameGroupBtn": "Ubah",
+    "whitelist.colAiLabelGroups": "Label AI & Grup",
 
     "chats.title": "Chat Explorer & Search",
     "chats.subtitle":
@@ -356,6 +376,9 @@ export const translations = {
     "chats.searchToggle": "Cari Global",
     "chats.moreActions": "Menu lainnya",
     "chats.filterType": "Filter Tipe",
+    "chats.allGroupsOption": "Semua Grup",
+    "chats.ungroupedOption": "Tanpa Grup",
+    "chats.noChatsInGroup": "Tidak ada chat di grup ini.",
 
     "mcp.title": "MCP & Scoped Tokens",
     "mcp.subtitle":
@@ -374,8 +397,10 @@ export const translations = {
     "mcp.noTokensStrong": "Buat Token Baru",
     "mcp.noTokensAfter": " untuk mulai menghubungkan MCP.",
     "mcp.allChatsScope": "Semua Chat (*)",
+    "mcp.emptyScopeBadge": "Tidak ada akses (0 chat)",
     "mcp.daysUnit": "{days} hari",
     "mcp.neverUsed": "Belum pernah",
+    "mcp.editBtn": "Edit",
     "mcp.revokeBtn": "Cabut",
     "mcp.integrationTitle":
       "Integrasi Klien MCP (Antigravity / Claude Desktop / Cursor)",
@@ -385,9 +410,9 @@ export const translations = {
     "mcp.stdioTab": "Stdio (reed mcp)",
     "mcp.catalogTitle": "Katalog MCP Tools (7 Read-Only Tools)",
     "mcp.toolListChats":
-      "Daftar chat whitelisted beserta jumlah pesan & aktivitas terakhir.",
+      "Daftar chat whitelisted beserta grup, jumlah pesan & aktivitas terakhir (mendukung filter group).",
     "mcp.toolSearchMessages":
-      "Full-text search (FTS5) dengan filter chat, pengirim, msg_type, dan tanggal.",
+      "Full-text search (FTS5) dengan filter chat, group, pengirim, msg_type, dan tanggal.",
     "mcp.toolGetChatMessages":
       "Ambil pesan terbaru atau paginasi mundur dari satu chat.",
     "mcp.toolGetMessageContext":
@@ -395,25 +420,36 @@ export const translations = {
     "mcp.toolGetChatStats":
       "Ringkasan statistik chat: total pesan, top pengirim, dan breakdown tipe.",
     "mcp.toolListSharedLinks":
-      "Daftar URL/tautan yang pernah dibagikan di chat yang diizinkan.",
+      "Daftar URL/tautan yang dibagikan di chat yang diizinkan (mendukung filter group).",
     "mcp.toolGetMessageMedia":
       "Ambil foto/audio inline atau metadata + URL presigned video/dokumen dari Local Disk atau Crate.",
     "mcp.createDialogTitle": "Buat Bearer Token Baru",
     "mcp.createDialogDesc":
       "Token mentah hanya ditampilkan satu kali setelah dibuat.",
+    "mcp.editDialogTitle": "Edit Scope Token: {name}",
+    "mcp.editDialogDesc":
+      "Perubahan langsung aktif tanpa mengganti secret bearer token Anda.",
     "mcp.tokenNameLabel": "Nama Token",
     "mcp.tokenNamePlaceholder": "mis. antigravity-local atau claude-kerja",
     "mcp.maxAgeLabel": "Batas Umur Pesan (hari)",
-    "mcp.allowedScopeLabel": "Scope Chat yang Diizinkan",
+    "mcp.allowedScopeLabel": "Scope Akses (Grup & Chat)",
     "mcp.allWhitelistedOption": "Semua Chat Whitelisted (*)",
+    "mcp.groupsScopeSection": "Grup Chat (Dinamis)",
+    "mcp.groupsScopeHint":
+      "Menambah/menghapus chat di grup langsung memperbarui akses token ini.",
+    "mcp.noGroupsHint": "Belum ada grup chat. Buat di halaman Whitelist & Sync.",
+    "mcp.individualChatsSection": "Chat Individual (Opsional)",
     "mcp.noWhitelistedHint": "Belum ada chat whitelisted.",
     "mcp.creating": "Membuat…",
+    "mcp.saving": "Menyimpan…",
     "mcp.generateToken": "Generate Token",
+    "mcp.saveChanges": "Simpan Perubahan",
+    "mcp.updatedToast": "Scope token \"{name}\" diperbarui",
     "mcp.revealDialogTitle": "Token Berhasil Dibuat",
     "mcp.revealDialogDesc":
       "Salin token di bawah ini sekarang — token mentah tidak disimpan dan tidak akan ditampilkan lagi.",
     "mcp.copyRawToken": "Salin Token Mentah",
-    "mcp.minOneChatError": "Pilih minimal 1 chat atau centang Semua Chat (*)",
+    "mcp.minOneChatError": "Pilih minimal 1 grup, 1 chat, atau centang Semua Chat (*)",
     "mcp.revokeConfirm":
       "Cabut token \"{name}\"? Klien AI yang memakai token ini akan langsung mendapat 401.",
     "mcp.revokeSuccess": "Token \"{name}\" dicabut",
@@ -840,6 +876,26 @@ export const translations = {
     "whitelist.showingRange": "Showing {start}–{end} of {total}",
     "whitelist.perPage": "Per page",
     "whitelist.pageOf": "Page {page} of {total}",
+    "whitelist.groupsFilterAll": "All Collections",
+    "whitelist.groupsFilterUngrouped": "Ungrouped",
+    "whitelist.manageGroups": "Manage Groups",
+    "whitelist.newGroupBtn": "New Group",
+    "whitelist.addGroupPill": "Group",
+    "whitelist.noGroupsYet": "No chat groups yet.",
+    "whitelist.groupsDialogTitle": "Manage Chat Groups (Collections)",
+    "whitelist.groupsDialogDesc":
+      "Organize whitelisted chats (e.g. work, personal, clients) for dashboard filtering and dynamic token scopes.",
+    "whitelist.groupNamePlaceholder": "New group name (e.g. work, clients)…",
+    "whitelist.createGroupBtn": "Create",
+    "whitelist.groupCreatedToast": "Group \"{name}\" created",
+    "whitelist.groupUpdatedToast": "Group updated to \"{name}\"",
+    "whitelist.groupDeletedToast": "Group \"{name}\" deleted",
+    "whitelist.groupDeleteConfirm":
+      "Delete group \"{name}\" ({count} chats)? Chats stay whitelisted, but tokens scoped only to this group will lose access to its chats.",
+    "whitelist.groupAssignedToast": "Updated groups for \"{label}\"",
+    "whitelist.groupChatCount": "{count} chats",
+    "whitelist.renameGroupBtn": "Rename",
+    "whitelist.colAiLabelGroups": "AI Label & Groups",
 
     "chats.title": "Chat Explorer & Search",
     "chats.subtitle":
@@ -933,6 +989,9 @@ export const translations = {
     "chats.searchToggle": "Global Search",
     "chats.moreActions": "More options",
     "chats.filterType": "Message Type",
+    "chats.allGroupsOption": "All Groups",
+    "chats.ungroupedOption": "Ungrouped",
+    "chats.noChatsInGroup": "No chats in this group.",
 
     "mcp.title": "MCP & Scoped Tokens",
     "mcp.subtitle":
@@ -951,8 +1010,10 @@ export const translations = {
     "mcp.noTokensStrong": "Create New Token",
     "mcp.noTokensAfter": " to start connecting MCP.",
     "mcp.allChatsScope": "All Chats (*)",
+    "mcp.emptyScopeBadge": "No access (0 chats)",
     "mcp.daysUnit": "{days} days",
     "mcp.neverUsed": "Never",
+    "mcp.editBtn": "Edit",
     "mcp.revokeBtn": "Revoke",
     "mcp.integrationTitle":
       "MCP Client Integration (Antigravity / Claude Desktop / Cursor)",
@@ -962,9 +1023,9 @@ export const translations = {
     "mcp.stdioTab": "Stdio (reed mcp)",
     "mcp.catalogTitle": "MCP Tools Catalog (7 Read-Only Tools)",
     "mcp.toolListChats":
-      "List whitelisted chats with message counts & recent activity.",
+      "List whitelisted chats with groups, message counts & recent activity (supports group filter).",
     "mcp.toolSearchMessages":
-      "Full-text search (FTS5) filtered by chat, sender, msg_type, and dates.",
+      "Full-text search (FTS5) filtered by chat, group, sender, msg_type, and dates.",
     "mcp.toolGetChatMessages":
       "Fetch latest messages or paginate backwards in a single chat.",
     "mcp.toolGetMessageContext":
@@ -972,26 +1033,37 @@ export const translations = {
     "mcp.toolGetChatStats":
       "Chat statistics summary: total messages, top senders, and type breakdown.",
     "mcp.toolListSharedLinks":
-      "List URLs/links shared across allowed chats.",
+      "List URLs/links shared across allowed chats (supports group filter).",
     "mcp.toolGetMessageMedia":
       "Retrieve inline photos/audio or metadata + pre-signed URLs for videos/documents from Local Disk or Crate.",
     "mcp.createDialogTitle": "Create New Bearer Token",
     "mcp.createDialogDesc":
       "The raw token is shown only once immediately after creation.",
+    "mcp.editDialogTitle": "Edit Token Scope: {name}",
+    "mcp.editDialogDesc":
+      "Changes take effect immediately without rotating your secret bearer token.",
     "mcp.tokenNameLabel": "Token Name",
     "mcp.tokenNamePlaceholder": "e.g. antigravity-local or claude-work",
     "mcp.maxAgeLabel": "Message Age Limit (days)",
-    "mcp.allowedScopeLabel": "Allowed Chat Scope",
+    "mcp.allowedScopeLabel": "Allowed Scope (Groups & Chats)",
     "mcp.allWhitelistedOption": "All Whitelisted Chats (*)",
+    "mcp.groupsScopeSection": "Chat Groups (Dynamic)",
+    "mcp.groupsScopeHint":
+      "Adding or removing chats in a group updates this token's access automatically.",
+    "mcp.noGroupsHint": "No chat groups yet. Create them in Whitelist & Sync.",
+    "mcp.individualChatsSection": "Individual Chats (Optional)",
     "mcp.noWhitelistedHint": "No whitelisted chats yet.",
     "mcp.creating": "Creating…",
+    "mcp.saving": "Saving…",
     "mcp.generateToken": "Generate Token",
+    "mcp.saveChanges": "Save Changes",
+    "mcp.updatedToast": "Token \"{name}\" scope updated",
     "mcp.revealDialogTitle": "Token Created",
     "mcp.revealDialogDesc":
       "Copy the token below now — raw tokens are not stored and will not be shown again.",
     "mcp.copyRawToken": "Copy Raw Token",
     "mcp.minOneChatError":
-      "Select at least 1 chat or check All Whitelisted Chats (*)",
+      "Select at least 1 group, 1 chat, or check All Whitelisted Chats (*)",
     "mcp.revokeConfirm":
       "Revoke token \"{name}\"? AI clients using this token will immediately receive 401.",
     "mcp.revokeSuccess": "Token \"{name}\" revoked",

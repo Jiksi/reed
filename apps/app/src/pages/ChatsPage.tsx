@@ -31,6 +31,7 @@ import {
   type AdminMessage,
   type AdminSearchResult,
   api,
+  type ChatGroup,
   type ChatStats,
   type DirectoryEntry,
   type WAStatus,
@@ -41,6 +42,7 @@ import {
   setCached,
   setMessagesCache,
 } from "@/lib/cache"
+import { getGroupColorStyle } from "@/lib/groups"
 import { cn, formatNumber, formatRelativeTime, formatUnixDate } from "@/lib/utils"
 import { ChatMessageBubble, formatMsgTypeLabel } from "@/components/ChatMessageBubble"
 import { useLanguage } from "@/components/LanguageProvider"
@@ -134,6 +136,8 @@ export function ChatsPage({
   const cachedChats = getDirectoryWhitelistedCache()
   const [mode, setMode] = useState<"viewer" | "search">("viewer")
   const [chats, setChats] = useState<DirectoryEntry[]>(() => cachedChats ?? [])
+  const [groups, setGroups] = useState<ChatGroup[]>([])
+  const [selectedGroup, setSelectedGroup] = useState<string>("all")
   const [chatFilter, setChatFilter] = useState("")
   const deferredChatFilter = useDeferredValue(chatFilter)
   const [selectedChat, setSelectedChat] = useState<string>(urlChat)
@@ -161,16 +165,17 @@ export function ChatsPage({
 
   const [searchQuery, setSearchQuery] = useState("")
   const [searchChat, setSearchChat] = useState("all")
+  const [searchGroup, setSearchGroup] = useState("all")
   const [searchType, setSearchType] = useState("all")
   const [searchResults, setSearchResults] = useState<AdminSearchResult[]>([])
   const [searching, setSearching] = useState(false)
   const [syncingAll, setSyncingAll] = useState(false)
 
   const refreshChatList = useCallback(() => {
-    api
-      .directory({ whitelisted: "true" })
-      .then((res) => {
+    Promise.all([api.directory({ whitelisted: "true" }), api.groups().catch(() => ({ count: 0, groups: [] }))])
+      .then(([res, grpRes]) => {
         setChats(res.entries)
+        setGroups(grpRes.groups)
         setCached("directory:whitelisted", res.entries)
         setSelectedChat((prev) => {
           if (prev) return prev
@@ -265,11 +270,16 @@ export function ChatsPage({
 
   const visibleChats = useMemo(() => {
     const q = deferredChatFilter.trim().toLowerCase()
-    if (!q) return chats
-    return chats.filter(
-      (c) => (c.label || c.name).toLowerCase().includes(q) || c.jid.toLowerCase().includes(q)
-    )
-  }, [chats, deferredChatFilter])
+    return chats.filter((c) => {
+      if (selectedGroup === "ungrouped") {
+        if (c.groups && c.groups.length > 0) return false
+      } else if (selectedGroup !== "all") {
+        if (!c.groups?.some((g) => g.id === selectedGroup)) return false
+      }
+      if (!q) return true
+      return (c.label || c.name).toLowerCase().includes(q) || c.jid.toLowerCase().includes(q)
+    })
+  }, [chats, deferredChatFilter, selectedGroup])
 
   const chatVirtualizer = useVirtualizer({
     count: visibleChats.length,
@@ -531,6 +541,7 @@ export function ChatsPage({
       const res = await api.search({
         q: searchQuery.trim(),
         chat: searchChat,
+        group: searchGroup,
         msg_type: searchType,
         limit: 50,
       })
@@ -614,7 +625,21 @@ export function ChatsPage({
                 className="pl-8 h-9"
               />
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              {groups.length > 0 && (
+                <select
+                  value={searchGroup}
+                  onChange={(e) => setSearchGroup(e.target.value)}
+                  className="h-9 flex-1 sm:flex-none sm:w-36 rounded-md border border-input bg-background px-2 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
+                >
+                  <option value="all">{t("chats.allGroupsOption")}</option>
+                  {groups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <select
                 value={searchChat}
                 onChange={(e) => setSearchChat(e.target.value)}
@@ -827,10 +852,65 @@ export function ChatsPage({
           </DropdownMenu>
         </div>
 
+        {groups.length > 0 && (
+          <div
+            data-thin-scroll
+            className="px-3 py-1.5 border-b flex items-center gap-1.5 overflow-x-auto shrink-0"
+          >
+            <button
+              type="button"
+              onClick={() => setSelectedGroup("all")}
+              className={cn(
+                "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap transition-colors shrink-0",
+                selectedGroup === "all"
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-card text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {t("chats.allGroupsOption")}
+            </button>
+            {groups.map((g) => {
+              const style = getGroupColorStyle(g.color)
+              const active = selectedGroup === g.id
+              return (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => setSelectedGroup(active ? "all" : g.id)}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap transition-colors shrink-0",
+                    active ? style.pillActive : style.pill
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "h-1.5 w-1.5 rounded-full shrink-0",
+                      active ? "bg-current opacity-80" : style.dot
+                    )}
+                  />
+                  <span>{g.name}</span>
+                </button>
+              )
+            })}
+            <button
+              type="button"
+              onClick={() => setSelectedGroup(selectedGroup === "ungrouped" ? "all" : "ungrouped")}
+              className={cn(
+                "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap transition-colors shrink-0",
+                selectedGroup === "ungrouped"
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-dashed border-border bg-card text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {t("chats.ungroupedOption")}
+            </button>
+          </div>
+        )}
+
         <div ref={chatListRef} data-thin-scroll className="flex-1 min-h-0 overflow-y-auto">
           {visibleChats.length === 0 ? (
             <div className="p-8 text-center text-xs text-muted-foreground">
-              {t("chats.noWhitelistedChats")}
+              {selectedGroup !== "all" ? t("chats.noChatsInGroup") : t("chats.noWhitelistedChats")}
             </div>
           ) : (
             <div
@@ -879,12 +959,37 @@ export function ChatsPage({
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2 mt-0.5 text-xs text-muted-foreground">
-                        <span className="truncate">
-                          {c.is_group ? t("chats.groupBadge") : t("chats.dmBadge")} ·{" "}
-                          {t("chats.messagesCount", {
-                            count: formatNumber(c.message_count, language),
-                          })}
-                        </span>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="truncate">
+                            {c.is_group ? t("chats.groupBadge") : t("chats.dmBadge")} ·{" "}
+                            {t("chats.messagesCount", {
+                              count: formatNumber(c.message_count, language),
+                            })}
+                          </span>
+                          {c.groups && c.groups.length > 0 && (
+                            <span className="inline-flex items-center gap-1 shrink-0">
+                              {c.groups.slice(0, 2).map((g) => {
+                                const style = getGroupColorStyle(g.color)
+                                return (
+                                  <span
+                                    key={g.id}
+                                    className={cn(
+                                      "inline-flex items-center gap-1 rounded-full border px-1.5 py-0 text-[10px] leading-4 max-w-[72px] truncate",
+                                      style.pill
+                                    )}
+                                  >
+                                    {g.name}
+                                  </span>
+                                )
+                              })}
+                              {c.groups.length > 2 && (
+                                <span className="text-[10px] text-muted-foreground">
+                                  +{c.groups.length - 2}
+                                </span>
+                              )}
+                            </span>
+                          )}
+                        </div>
                         {c.has_recent_gap && (
                           <span
                             title={t("chats.notLatestBadge")}
@@ -932,8 +1037,29 @@ export function ChatsPage({
                 </div>
 
                 <div className="min-w-0 flex-1" title={currentChatEntry?.jid}>
-                  <div className="font-semibold text-sm truncate leading-tight">
-                    {selectedChat}
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-semibold text-sm truncate leading-tight">
+                      {selectedChat}
+                    </span>
+                    {currentChatEntry?.groups && currentChatEntry.groups.length > 0 && (
+                      <div className="hidden sm:flex items-center gap-1 shrink-0">
+                        {currentChatEntry.groups.map((g) => {
+                          const style = getGroupColorStyle(g.color)
+                          return (
+                            <span
+                              key={g.id}
+                              className={cn(
+                                "inline-flex items-center gap-1 rounded-full border px-1.5 py-0 text-[10px] font-medium leading-4",
+                                style.pill
+                              )}
+                            >
+                              <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", style.dot)} />
+                              {g.name}
+                            </span>
+                          )
+                        })}
+                      </div>
+                    )}
                   </div>
                   <div className="text-[11px] text-muted-foreground truncate leading-tight">
                     {currentChatEntry
