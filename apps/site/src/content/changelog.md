@@ -11,7 +11,7 @@ What changed in each reed release, newest first. Download a release from [GitHub
 ### Dashboard
 
 - Fixed: Keep the sticky top navbar visible after switching languages while scrolled down. ([#27](https://github.com/Jiksi/reed/pull/27))
-- Fixed: Prevent a blank area at the bottom of mobile Chat Explorer when scrolling.
+- Fixed: Prevent a blank area at the bottom of mobile Chat Explorer when scrolling. ([#28](https://github.com/Jiksi/reed/pull/28))
 
 ## 0.2.0 (2026-12-18)
 
