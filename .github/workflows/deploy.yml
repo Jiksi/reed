@@ -1,0 +1,95 @@
+name: Deploy to server
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-server
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/server/go.mod
+          cache-dependency-path: apps/server/go.sum
+
+      - name: Read version from package.json
+        id: meta
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=${VERSION:-0.0.0-dev}" >> "$GITHUB_OUTPUT"
+
+      - name: Cross-compile reed binary (linux/arm64)
+        working-directory: apps/server
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: arm64
+        run: |
+          go build -tags timetzdata -trimpath \
+            -ldflags="-s -w -X github.com/Jiksi/reed/apps/server/internal/version.Version=${{ steps.meta.outputs.version }}" \
+            -o /tmp/reed ./cmd/reed
+          ls -lh /tmp/reed
+
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Setup SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Upload binary and restart reed container
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          scp -i ~/.ssh/id_deploy /tmp/reed "${DEPLOY_USER}@${DEPLOY_HOST}:/home/server/reed/reed.new"
+          ssh -i ~/.ssh/id_deploy "${DEPLOY_USER}@${DEPLOY_HOST}" bash -s <<'EOF'
+            set -euo pipefail
+            cd /home/server/reed
+            chmod +x reed.new
+            mv -f reed.new reed
+            docker-compose up -d --build reed
+            docker image prune -f >/dev/null 2>&1 || true
+
+            for i in $(seq 1 15); do
+              if curl -sf http://127.0.0.1:8787/health >/dev/null; then
+                echo "OK: reed healthy after deploy"
+                exit 0
+              fi
+              sleep 1
+            done
+
+            echo "FAIL: reed healthcheck timed out"
+            docker logs --tail 30 reed
+            exit 1
+          EOF
