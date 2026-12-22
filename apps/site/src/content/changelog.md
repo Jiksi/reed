@@ -6,15 +6,15 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ### MCP & API
 
-- Added: Dynamic token scopes combining chat groups and individual chats, optional group filtering on list_chats, search_messages, and list_shared_links, and in-place token scope editing.
+- Added: Dynamic token scopes combining chat groups and individual chats, optional group filtering on list_chats, search_messages, and list_shared_links, and in-place token scope editing. ([#31](https://github.com/Jiksi/reed/pull/31))
 
 ### Dashboard
 
-- Added: Manage chat groups, assign inline group pills on Whitelist & Sync, filter by group in Whitelist and Chat Explorer, and edit token scopes without rotating secrets.
+- Added: Manage chat groups, assign inline group pills on Whitelist & Sync, filter by group in Whitelist and Chat Explorer, and edit token scopes without rotating secrets. ([#31](https://github.com/Jiksi/reed/pull/31))
 
 ### Self-hosting
 
-- Changed: Adds SQLite migration 009 for chat groups and token group scopes; back up data/ before upgrading.
+- Changed: Adds SQLite migration 009 for chat groups and token group scopes; back up data/ before upgrading. ([#31](https://github.com/Jiksi/reed/pull/31))
 
 ### Site
 
