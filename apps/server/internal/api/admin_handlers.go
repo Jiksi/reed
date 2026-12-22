@@ -251,6 +251,7 @@ func (s *Server) handleAdminDirectory(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("q")
 	chatType := r.URL.Query().Get("type")
 	wl := r.URL.Query().Get("whitelisted")
+	group := r.URL.Query().Get("group")
 
 	limit, err := parseOptionalInt(r.URL.Query().Get("limit"), 0)
 	if err != nil || limit < 0 {
@@ -267,7 +268,7 @@ func (s *Server) handleAdminDirectory(w http.ResponseWriter, r *http.Request) {
 		if limit > 200 {
 			limit = 200
 		}
-		page, err := s.cfg.Store.ListDirectoryPage(r.Context(), q, chatType, wl, limit, offset)
+		page, err := s.cfg.Store.ListDirectoryPageFiltered(r.Context(), q, chatType, wl, group, limit, offset)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 			return
@@ -287,7 +288,7 @@ func (s *Server) handleAdminDirectory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	entries, err := s.cfg.Store.ListDirectory(r.Context(), q, chatType, wl)
+	entries, err := s.cfg.Store.ListDirectoryFiltered(r.Context(), q, chatType, wl, group)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
@@ -737,6 +738,7 @@ func (s *Server) handleAdminSearch(w http.ResponseWriter, r *http.Request) {
 	results, err := s.cfg.Store.Search(r.Context(), store.SearchOptions{
 		Query:   q,
 		Chat:    r.URL.Query().Get("chat"),
+		Group:   r.URL.Query().Get("group"),
 		From:    r.URL.Query().Get("from"),
 		MsgType: r.URL.Query().Get("msg_type"),
 		Since:   since,
@@ -861,6 +863,150 @@ func (s *Server) handleAdminMedia(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.Copy(w, rc)
 }
 
+func (s *Server) handleAdminListChatGroups(w http.ResponseWriter, r *http.Request) {
+	groups, err := s.cfg.Store.ListChatGroups(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
+	if groups == nil {
+		groups = []store.ChatGroup{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"count":  len(groups),
+		"groups": groups,
+	})
+}
+
+func (s *Server) handleAdminCreateChatGroup(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name  string `json:"name"`
+		Color string `json:"color"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON payload")
+		return
+	}
+	grp, err := s.cfg.Store.CreateChatGroup(r.Context(), req.Name, req.Color)
+	if errors.Is(err, store.ErrInvalidInput) {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	if errors.Is(err, store.ErrConflict) {
+		writeError(w, http.StatusConflict, "group_exists", err.Error())
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
+	if s.cfg.EventHub != nil {
+		s.cfg.EventHub.Publish("groups_updated", map[string]any{"action": "created", "id": grp.ID})
+	}
+	writeJSON(w, http.StatusCreated, grp)
+}
+
+func (s *Server) handleAdminUpdateChatGroup(w http.ResponseWriter, r *http.Request) {
+	id, err := url.PathUnescape(chi.URLParam(r, "id"))
+	if err != nil || strings.TrimSpace(id) == "" {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid group id")
+		return
+	}
+	var req struct {
+		Name  string `json:"name"`
+		Color string `json:"color"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON payload")
+		return
+	}
+	grp, err := s.cfg.Store.UpdateChatGroup(r.Context(), id, req.Name, req.Color)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "group not found")
+		return
+	}
+	if errors.Is(err, store.ErrInvalidInput) {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	if errors.Is(err, store.ErrConflict) {
+		writeError(w, http.StatusConflict, "group_exists", err.Error())
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
+	if s.cfg.EventHub != nil {
+		s.cfg.EventHub.Publish("groups_updated", map[string]any{"action": "updated", "id": grp.ID})
+	}
+	writeJSON(w, http.StatusOK, grp)
+}
+
+func (s *Server) handleAdminDeleteChatGroup(w http.ResponseWriter, r *http.Request) {
+	id, err := url.PathUnescape(chi.URLParam(r, "id"))
+	if err != nil || strings.TrimSpace(id) == "" {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid group id")
+		return
+	}
+	deleted, err := s.cfg.Store.DeleteChatGroup(r.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
+	if !deleted {
+		writeError(w, http.StatusNotFound, "not_found", "group not found")
+		return
+	}
+	if s.cfg.DynamicAuth != nil {
+		_ = s.cfg.DynamicAuth.Reload(r.Context())
+	}
+	if s.cfg.EventHub != nil {
+		s.cfg.EventHub.Publish("groups_updated", map[string]any{"action": "deleted", "id": id})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "id": id})
+}
+
+func (s *Server) handleAdminSetChatGroups(w http.ResponseWriter, r *http.Request) {
+	jid, err := url.PathUnescape(chi.URLParam(r, "jid"))
+	if err != nil || strings.TrimSpace(jid) == "" {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid chat jid")
+		return
+	}
+	var req struct {
+		GroupIDs []string `json:"group_ids"`
+		Groups   []string `json:"groups"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON payload")
+		return
+	}
+	refs := req.GroupIDs
+	if refs == nil {
+		refs = req.Groups
+	}
+	assigned, err := s.cfg.Store.SetChatGroups(r.Context(), jid, refs)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "chat not found or not whitelisted")
+		return
+	}
+	if errors.Is(err, store.ErrInvalidInput) {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
+	if s.cfg.EventHub != nil {
+		s.cfg.EventHub.Publish("groups_updated", map[string]any{"action": "assigned", "chat_jid": jid})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"jid":    jid,
+		"groups": assigned,
+	})
+}
+
 func (s *Server) handleAdminListTokens(w http.ResponseWriter, r *http.Request) {
 	tokens, err := s.cfg.Store.ListTokens(r.Context())
 	if err != nil {
@@ -883,6 +1029,7 @@ func (s *Server) handleAdminCreateToken(w http.ResponseWriter, r *http.Request) 
 	var req struct {
 		Name       string   `json:"name"`
 		Chats      []string `json:"chats"`
+		Groups     []string `json:"groups"`
 		MaxAgeDays int      `json:"max_age_days"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
@@ -893,9 +1040,6 @@ func (s *Server) handleAdminCreateToken(w http.ResponseWriter, r *http.Request) 
 	if req.Name == "" {
 		writeError(w, http.StatusBadRequest, "bad_request", "token name is required")
 		return
-	}
-	if len(req.Chats) == 0 {
-		req.Chats = []string{"*"}
 	}
 	if req.MaxAgeDays <= 0 {
 		req.MaxAgeDays = 90
@@ -910,7 +1054,15 @@ func (s *Server) handleAdminCreateToken(w http.ResponseWriter, r *http.Request) 
 	sum := sha256.Sum256([]byte(rawToken))
 	hashHex := hex.EncodeToString(sum[:])
 
-	rec, err := s.cfg.Store.CreateToken(r.Context(), req.Name, hashHex, req.Chats, req.MaxAgeDays)
+	rec, err := s.cfg.Store.CreateTokenWithScope(r.Context(), req.Name, hashHex, req.Chats, req.Groups, req.MaxAgeDays)
+	if errors.Is(err, store.ErrInvalidInput) {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	if errors.Is(err, store.ErrConflict) {
+		writeError(w, http.StatusConflict, "token_create_failed", err.Error())
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusConflict, "token_create_failed", err.Error())
 		return
@@ -920,6 +1072,47 @@ func (s *Server) handleAdminCreateToken(w http.ResponseWriter, r *http.Request) 
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"token":  rawToken,
+		"record": rec,
+	})
+}
+
+func (s *Server) handleAdminUpdateToken(w http.ResponseWriter, r *http.Request) {
+	name, err := url.PathUnescape(chi.URLParam(r, "name"))
+	if err != nil || strings.TrimSpace(name) == "" {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid token name")
+		return
+	}
+	var req struct {
+		Chats      []string `json:"chats"`
+		Groups     []string `json:"groups"`
+		MaxAgeDays int      `json:"max_age_days"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON payload")
+		return
+	}
+	if req.MaxAgeDays <= 0 {
+		writeError(w, http.StatusBadRequest, "bad_request", "max_age_days must be at least 1")
+		return
+	}
+
+	rec, err := s.cfg.Store.UpdateToken(r.Context(), name, req.Chats, req.Groups, req.MaxAgeDays)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "token not found")
+		return
+	}
+	if errors.Is(err, store.ErrInvalidInput) {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
+	if s.cfg.DynamicAuth != nil {
+		_ = s.cfg.DynamicAuth.Reload(r.Context())
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
 		"record": rec,
 	})
 }

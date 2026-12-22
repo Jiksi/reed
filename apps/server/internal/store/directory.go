@@ -26,22 +26,23 @@ type DirectoryEntry struct {
 	Source           string `json:"source"`
 	UpdatedAt        int64  `json:"updated_at"`
 
-	Whitelisted          bool   `json:"whitelisted"`
-	Label                string `json:"label"`
-	MaxAgeDays           int    `json:"max_age_days"`
-	DownloadMedia        bool   `json:"download_media"`
-	AutoWhitelistMembers bool   `json:"auto_whitelist_members"`
-	AddedAt              int64  `json:"added_at,omitempty"`
-	MessageCount         int64  `json:"message_count"`
-	OldestMessageAt      int64  `json:"oldest_message_at,omitempty"`
-	NewestMessageAt      int64  `json:"newest_message_at,omitempty"`
-	GapCursorMsgID       string `json:"-"`
-	GapCursorSenderJID   string `json:"-"`
-	GapCursorTS          int64  `json:"-"`
-	GapCursorFromMe      bool   `json:"-"`
-	GapTargetTS          int64  `json:"-"`
-	GapSyncedAnchorID    string `json:"-"`
-	HasRecentGap         bool   `json:"has_recent_gap"`
+	Whitelisted          bool           `json:"whitelisted"`
+	Label                string         `json:"label"`
+	MaxAgeDays           int            `json:"max_age_days"`
+	DownloadMedia        bool           `json:"download_media"`
+	AutoWhitelistMembers bool           `json:"auto_whitelist_members"`
+	AddedAt              int64          `json:"added_at,omitempty"`
+	MessageCount         int64          `json:"message_count"`
+	OldestMessageAt      int64          `json:"oldest_message_at,omitempty"`
+	NewestMessageAt      int64          `json:"newest_message_at,omitempty"`
+	GapCursorMsgID       string         `json:"-"`
+	GapCursorSenderJID   string         `json:"-"`
+	GapCursorTS          int64          `json:"-"`
+	GapCursorFromMe      bool           `json:"-"`
+	GapTargetTS          int64          `json:"-"`
+	GapSyncedAnchorID    string         `json:"-"`
+	HasRecentGap         bool           `json:"has_recent_gap"`
+	Groups               []ChatGroupRef `json:"groups,omitempty"`
 }
 
 type AllowedChatEntry struct {
@@ -428,9 +429,10 @@ const directoryAllCTE = `
 			SELECT jid FROM chats
 		)`
 
-func buildDirectoryFilters(query, chatType, whitelistedFilter string) (whitelistedOnly bool, jidExpr string, where []string, args []any) {
+func buildDirectoryFilters(query, chatType, whitelistedFilter, groupFilter string) (whitelistedOnly bool, jidExpr string, where []string, args []any) {
 	wlNorm := strings.ToLower(strings.TrimSpace(whitelistedFilter))
-	whitelistedOnly = wlNorm == "true" || wlNorm == "1" || wlNorm == "whitelisted"
+	grpFilter := strings.TrimSpace(groupFilter)
+	whitelistedOnly = wlNorm == "true" || wlNorm == "1" || wlNorm == "whitelisted" || grpFilter != ""
 
 	jidExpr = "all_jids.jid"
 	if whitelistedOnly {
@@ -457,11 +459,20 @@ func buildDirectoryFilters(query, chatType, whitelistedFilter string) (whitelist
 			where = append(where, `a.jid IS NULL`)
 		}
 	}
+
+	if grpFilter != "" {
+		if strings.EqualFold(grpFilter, "ungrouped") {
+			where = append(where, fmt.Sprintf(`NOT EXISTS (SELECT 1 FROM chat_group_members cgm WHERE cgm.chat_jid = %s)`, jidExpr))
+		} else {
+			where = append(where, fmt.Sprintf(`EXISTS (SELECT 1 FROM chat_group_members cgm JOIN chat_groups cg ON cg.id = cgm.group_id WHERE cgm.chat_jid = %s AND (cg.id = ? OR LOWER(cg.name) = LOWER(?)))`, jidExpr))
+			args = append(args, grpFilter, grpFilter)
+		}
+	}
 	return whitelistedOnly, jidExpr, where, args
 }
 
-func buildDirectorySelectSQL(query, chatType, whitelistedFilter string) (sqlStr string, countSQL string, args []any) {
-	whitelistedOnly, jidExpr, where, args := buildDirectoryFilters(query, chatType, whitelistedFilter)
+func buildDirectorySelectSQL(query, chatType, whitelistedFilter, groupFilter string) (sqlStr string, countSQL string, args []any) {
+	whitelistedOnly, jidExpr, where, args := buildDirectoryFilters(query, chatType, whitelistedFilter, groupFilter)
 	selectCols := fmt.Sprintf(directorySelectCols, jidExpr, jidExpr)
 	whereClause := ""
 	if len(where) > 0 {
@@ -492,8 +503,37 @@ func buildDirectorySelectSQL(query, chatType, whitelistedFilter string) (sqlStr 
 	return sqlStr, countSQL, args
 }
 
+func (s *Store) attachDirectoryGroups(ctx context.Context, entries []DirectoryEntry) error {
+	if len(entries) == 0 {
+		return nil
+	}
+	jids := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if e.Whitelisted {
+			jids = append(jids, e.JID)
+		}
+	}
+	if len(jids) == 0 {
+		return nil
+	}
+	byChat, err := s.GetGroupsByChatJIDs(ctx, jids)
+	if err != nil {
+		return err
+	}
+	for i := range entries {
+		if refs := byChat[entries[i].JID]; len(refs) > 0 {
+			entries[i].Groups = refs
+		}
+	}
+	return nil
+}
+
 func (s *Store) ListDirectory(ctx context.Context, query, chatType, whitelistedFilter string) ([]DirectoryEntry, error) {
-	sqlStr, _, args := buildDirectorySelectSQL(query, chatType, whitelistedFilter)
+	return s.ListDirectoryFiltered(ctx, query, chatType, whitelistedFilter, "")
+}
+
+func (s *Store) ListDirectoryFiltered(ctx context.Context, query, chatType, whitelistedFilter, groupFilter string) ([]DirectoryEntry, error) {
+	sqlStr, _, args := buildDirectorySelectSQL(query, chatType, whitelistedFilter, groupFilter)
 
 	rows, err := s.db.QueryContext(ctx, sqlStr, args...)
 	if err != nil {
@@ -509,7 +549,13 @@ func (s *Store) ListDirectory(ctx context.Context, query, chatType, whitelistedF
 		}
 		out = append(out, e)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := s.attachDirectoryGroups(ctx, out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (s *Store) GetDirectoryCounts(ctx context.Context) (DirectoryCounts, error) {
@@ -547,12 +593,16 @@ func (s *Store) GetDirectoryCounts(ctx context.Context) (DirectoryCounts, error)
 }
 
 func (s *Store) ListDirectoryPage(ctx context.Context, query, chatType, whitelistedFilter string, limit, offset int) (DirectoryPage, error) {
+	return s.ListDirectoryPageFiltered(ctx, query, chatType, whitelistedFilter, "", limit, offset)
+}
+
+func (s *Store) ListDirectoryPageFiltered(ctx context.Context, query, chatType, whitelistedFilter, groupFilter string, limit, offset int) (DirectoryPage, error) {
 	counts, err := s.GetDirectoryCounts(ctx)
 	if err != nil {
 		return DirectoryPage{}, err
 	}
 
-	sqlStr, countSQL, args := buildDirectorySelectSQL(query, chatType, whitelistedFilter)
+	sqlStr, countSQL, args := buildDirectorySelectSQL(query, chatType, whitelistedFilter, groupFilter)
 	var total int
 	if err := s.db.QueryRowContext(ctx, countSQL, args...).Scan(&total); err != nil {
 		return DirectoryPage{}, fmt.Errorf("count directory: %w", err)
@@ -582,6 +632,9 @@ func (s *Store) ListDirectoryPage(ctx context.Context, query, chatType, whitelis
 		out = append(out, e)
 	}
 	if err := rows.Err(); err != nil {
+		return DirectoryPage{}, err
+	}
+	if err := s.attachDirectoryGroups(ctx, out); err != nil {
 		return DirectoryPage{}, err
 	}
 	return DirectoryPage{
@@ -682,6 +735,13 @@ func (s *Store) GetDirectoryEntry(ctx context.Context, jid string) (DirectoryEnt
 	}
 	if err != nil {
 		return DirectoryEntry{}, false, fmt.Errorf("get directory entry %q: %w", jid, err)
+	}
+	if e.Whitelisted {
+		if byChat, gErr := s.GetGroupsByChatJIDs(ctx, []string{e.JID}); gErr == nil {
+			if refs := byChat[e.JID]; len(refs) > 0 {
+				e.Groups = refs
+			}
+		}
 	}
 	return e, true, nil
 }

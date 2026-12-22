@@ -6,6 +6,7 @@ export type ReedEventType =
   | "new_message"
   | "directory_updated"
   | "whitelist_updated"
+  | "groups_updated"
   | "settings_updated"
   | "connectors_updated"
   | "paused_changed"
@@ -26,6 +27,7 @@ export function useReedEvents(
       "new_message",
       "directory_updated",
       "whitelist_updated",
+      "groups_updated",
       "settings_updated",
       "connectors_updated",
       "paused_changed",

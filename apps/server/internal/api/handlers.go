@@ -31,6 +31,7 @@ type errorBody struct {
 type apiMessage struct {
 	ID              string                  `json:"id"`
 	Chat            string                  `json:"chat"`
+	Groups          []string                `json:"groups,omitempty"`
 	Sender          string                  `json:"sender"`
 	FromMe          bool                    `json:"from_me"`
 	Timestamp       string                  `json:"timestamp"`
@@ -80,6 +81,7 @@ func (s *Server) toAPIMessage(m store.MessageView) apiMessage {
 	return apiMessage{
 		ID:              m.ID,
 		Chat:            m.Chat,
+		Groups:          m.Groups,
 		Sender:          m.Sender,
 		FromMe:          m.FromMe,
 		Timestamp:       time.Unix(m.Timestamp, 0).Format(time.RFC3339),
@@ -121,13 +123,20 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListChats(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("q")
+	group := r.URL.Query().Get("group")
 	limit, err := parseOptionalInt(r.URL.Query().Get("limit"), 20)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid limit")
 		return
 	}
 
-	chats, err := s.cfg.Store.ListChats(r.Context(), q, limit, ScopeFromContext(r.Context()))
+	scope := ScopeFromContext(r.Context())
+	chats, err := s.cfg.Store.ListChatsFiltered(r.Context(), store.ListChatsOptions{
+		Query: q,
+		Group: group,
+		Limit: limit,
+		Scope: scope,
+	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to list chats")
 		return
@@ -135,11 +144,16 @@ func (s *Server) handleListChats(w http.ResponseWriter, r *http.Request) {
 	if chats == nil {
 		chats = []store.ChatSummary{}
 	}
+	authGroups, _ := s.cfg.Store.AuthorizedGroups(r.Context(), scope)
 	setAuditCount(r.Context(), len(chats))
-	writeJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"count": len(chats),
 		"chats": chats,
-	})
+	}
+	if len(authGroups) > 0 {
+		resp["groups"] = authGroups
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) handleGetMessages(w http.ResponseWriter, r *http.Request) {
@@ -239,6 +253,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	results, err := s.cfg.Store.Search(r.Context(), store.SearchOptions{
 		Query:   q,
 		Chat:    r.URL.Query().Get("chat"),
+		Group:   r.URL.Query().Get("group"),
 		From:    r.URL.Query().Get("from"),
 		MsgType: r.URL.Query().Get("msg_type"),
 		Since:   since,
@@ -340,6 +355,7 @@ func (s *Server) handleListLinks(w http.ResponseWriter, r *http.Request) {
 
 	links, err := s.cfg.Store.ListSharedLinks(r.Context(), store.ListLinksOptions{
 		Chat:  r.URL.Query().Get("chat"),
+		Group: r.URL.Query().Get("group"),
 		Query: r.URL.Query().Get("q"),
 		Since: since,
 		Until: until,

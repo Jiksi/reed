@@ -111,7 +111,7 @@ export function ReedWorkspaceProvider({ children }: { children: React.ReactNode 
       setWAStatus(payload as WAStatus)
     } else if (type === "paused_changed" && typeof payload?.paused === "boolean") {
       setPaused(payload.paused)
-    } else if (type === "directory_updated" || type === "whitelist_updated") {
+    } else if (type === "directory_updated" || type === "whitelist_updated" || type === "groups_updated") {
       invalidateCache("directory:")
       setLastEventTick((n) => n + 1)
     } else if (type === "settings_updated") {

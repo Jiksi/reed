@@ -74,6 +74,21 @@ export interface DirectoryResponse {
   entries: DirectoryEntry[]
 }
 
+export interface ChatGroup {
+  id: string
+  name: string
+  color?: string
+  chat_count: number
+  created_at: number
+  updated_at: number
+}
+
+export interface ChatGroupRef {
+  id: string
+  name: string
+  color?: string
+}
+
 export interface DirectoryEntry {
   jid: string
   name: string
@@ -95,6 +110,7 @@ export interface DirectoryEntry {
   oldest_message_at?: number
   newest_message_at?: number
   has_recent_gap?: boolean
+  groups?: ChatGroupRef[]
 }
 
 export interface WhitelistUpdateItem {
@@ -157,6 +173,8 @@ export interface ChatStats {
 export interface TokenRecord {
   name: string
   chats: string[]
+  groups: string[]
+  group_refs?: ChatGroupRef[]
   max_age_days: number
   created_at: number
   last_used_at?: number
@@ -348,6 +366,7 @@ export const api = {
     q?: string
     type?: string
     whitelisted?: string
+    group?: string
     limit?: number
     offset?: number
   }) => {
@@ -355,11 +374,40 @@ export const api = {
     if (params?.q) sp.set("q", params.q)
     if (params?.type && params.type !== "all") sp.set("type", params.type)
     if (params?.whitelisted && params.whitelisted !== "all") sp.set("whitelisted", params.whitelisted)
+    if (params?.group && params.group !== "all") sp.set("group", params.group)
     if (params?.limit && params.limit > 0) sp.set("limit", String(params.limit))
     if (params?.offset && params.offset > 0) sp.set("offset", String(params.offset))
     const qs = sp.toString()
     return reqJSON<DirectoryResponse>(`/api/admin/directory${qs ? `?${qs}` : ""}`)
   },
+
+  groups: () => reqJSON<{ count: number; groups: ChatGroup[] }>("/api/admin/groups"),
+
+  createGroup: (data: { name: string; color?: string }) =>
+    reqJSON<ChatGroup>("/api/admin/groups", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  updateGroup: (id: string, data: { name: string; color?: string }) =>
+    reqJSON<ChatGroup>(`/api/admin/groups/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+
+  deleteGroup: (id: string) =>
+    reqJSON<{ deleted: boolean; id: string }>(`/api/admin/groups/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+
+  setChatGroups: (jid: string, groupIds: string[]) =>
+    reqJSON<{ jid: string; groups: ChatGroupRef[] }>(
+      `/api/admin/chats/${encodeURIComponent(jid)}/groups`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ group_ids: groupIds }),
+      }
+    ),
 
   updateWhitelist: (updates: WhitelistUpdateItem[]) =>
     reqJSON<{ updated: number; added_members?: number }>("/api/admin/whitelist", {
@@ -420,9 +468,10 @@ export const api = {
     )
   },
 
-  search: (params: { q: string; chat?: string; msg_type?: string; limit?: number }) => {
+  search: (params: { q: string; chat?: string; group?: string; msg_type?: string; limit?: number }) => {
     const sp = new URLSearchParams({ q: params.q })
     if (params.chat && params.chat !== "all") sp.set("chat", params.chat)
+    if (params.group && params.group !== "all") sp.set("group", params.group)
     if (params.msg_type && params.msg_type !== "all") sp.set("msg_type", params.msg_type)
     if (params.limit) sp.set("limit", String(params.limit))
     return reqJSON<{ query: string; count: number; results: AdminSearchResult[] }>(
@@ -444,9 +493,15 @@ export const api = {
 
   tokens: () => reqJSON<{ count: number; tokens: TokenRecord[] }>("/api/admin/tokens"),
 
-  createToken: (data: { name: string; chats: string[]; max_age_days: number }) =>
+  createToken: (data: { name: string; chats: string[]; groups?: string[]; max_age_days: number }) =>
     reqJSON<{ token: string; record: TokenRecord }>("/api/admin/tokens", {
       method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  updateToken: (name: string, data: { chats: string[]; groups: string[]; max_age_days: number }) =>
+    reqJSON<{ record: TokenRecord }>(`/api/admin/tokens/${encodeURIComponent(name)}`, {
+      method: "PATCH",
       body: JSON.stringify(data),
     }),
 

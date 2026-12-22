@@ -299,9 +299,19 @@ func openStoreWithSeed(cfgPath string) (*config.Config, *store.Store, error) {
 	return cfg, st, nil
 }
 
+func splitCSV(raw string) []string {
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
+}
+
 func tokensCmd(args []string) error {
 	if len(args) < 1 {
-		return fmt.Errorf("usage: reed tokens <new|revoke|list> [flags]")
+		return fmt.Errorf("usage: reed tokens <new|update|revoke|list> [flags]")
 	}
 	sub := args[0]
 	switch sub {
@@ -321,7 +331,14 @@ func tokensCmd(args []string) error {
 			return err
 		}
 		for _, t := range tokens {
-			fmt.Printf("%s\tchats=%s\tmax_age_days=%d\n", t.Name, strings.Join(t.Chats, ","), t.MaxAgeDays)
+			groupNames := make([]string, 0, len(t.GroupRefs))
+			for _, g := range t.GroupRefs {
+				groupNames = append(groupNames, g.Name)
+			}
+			if len(groupNames) == 0 && len(t.Groups) > 0 {
+				groupNames = t.Groups
+			}
+			fmt.Printf("%s\tchats=%s\tgroups=%s\tmax_age_days=%d\n", t.Name, strings.Join(t.Chats, ","), strings.Join(groupNames, ","), t.MaxAgeDays)
 		}
 		return nil
 
@@ -329,7 +346,8 @@ func tokensCmd(args []string) error {
 		fs := flag.NewFlagSet("tokens new", flag.ContinueOnError)
 		cfgPath := fs.String("config", "config.yaml", "path to config.yaml")
 		name := fs.String("name", "", "token name")
-		chats := fs.String("chats", "*", "comma-separated chat labels/JIDs or *")
+		chats := fs.String("chats", "", "comma-separated chat labels/JIDs or * (defaults to * when --groups is empty)")
+		groups := fs.String("groups", "", "comma-separated chat group names or IDs")
 		maxAge := fs.Int("max-age", 90, "max message age in days")
 		if err := fs.Parse(args[1:]); err != nil {
 			return err
@@ -352,19 +370,43 @@ func tokensCmd(args []string) error {
 		sum := sha256.Sum256([]byte(rawToken))
 		hashHex := hex.EncodeToString(sum[:])
 
-		var chatList []string
-		for _, c := range strings.Split(*chats, ",") {
-			if trimmed := strings.TrimSpace(c); trimmed != "" {
-				chatList = append(chatList, trimmed)
-			}
-		}
+		chatList := splitCSV(*chats)
+		groupList := splitCSV(*groups)
 
-		if _, err := st.CreateToken(context.Background(), *name, hashHex, chatList, *maxAge); err != nil {
+		if _, err := st.CreateTokenWithScope(context.Background(), *name, hashHex, chatList, groupList, *maxAge); err != nil {
 			return err
 		}
 
 		fmt.Printf("Token %q created and saved.\n", *name)
 		fmt.Printf("Raw token (save now, will not be shown again):\n%s\n", rawToken)
+		return nil
+
+	case "update":
+		fs := flag.NewFlagSet("tokens update", flag.ContinueOnError)
+		cfgPath := fs.String("config", "config.yaml", "path to config.yaml")
+		name := fs.String("name", "", "token name")
+		chats := fs.String("chats", "", "comma-separated chat labels/JIDs or *")
+		groups := fs.String("groups", "", "comma-separated chat group names or IDs")
+		maxAge := fs.Int("max-age", 90, "max message age in days")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		if strings.TrimSpace(*name) == "" {
+			return fmt.Errorf("--name is required")
+		}
+
+		_, st, err := openStoreWithSeed(*cfgPath)
+		if err != nil {
+			return err
+		}
+		defer st.Close()
+
+		chatList := splitCSV(*chats)
+		groupList := splitCSV(*groups)
+		if _, err := st.UpdateToken(context.Background(), *name, chatList, groupList, *maxAge); err != nil {
+			return err
+		}
+		fmt.Printf("Token %q scope updated (bearer secret unchanged).\n", *name)
 		return nil
 
 	case "revoke":
@@ -395,7 +437,7 @@ func tokensCmd(args []string) error {
 		return nil
 
 	default:
-		return fmt.Errorf("unknown tokens subcommand %q (expected new, revoke, or list)", sub)
+		return fmt.Errorf("unknown tokens subcommand %q (expected new, update, revoke, or list)", sub)
 	}
 }
 
@@ -672,7 +714,7 @@ func printUsage() {
 	fmt.Fprintln(os.Stderr, "  mcp      Start stdio MCP server wrapping local REST API")
 	fmt.Fprintln(os.Stderr, "  owner    Manage owner passkeys & recovery invites (invite, passkeys, revoke, logout-all)")
 	fmt.Fprintln(os.Stderr, "  groups   List joined WhatsApp groups and their JIDs")
-	fmt.Fprintln(os.Stderr, "  tokens   Manage API bearer tokens (new, revoke, list)")
+	fmt.Fprintln(os.Stderr, "  tokens   Manage API bearer tokens (new, update, revoke, list)")
 	fmt.Fprintln(os.Stderr, "  purge    Delete all stored messages for a chat (--chat)")
 	fmt.Fprintln(os.Stderr, "  pause    Emergency kill switch: stop ingestion and API (503)")
 	fmt.Fprintln(os.Stderr, "  resume   Resume ingestion and API")

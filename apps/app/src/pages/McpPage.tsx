@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react"
-import { Check, Copy, KeyRound, Plus, Terminal, Trash2, Webhook } from "lucide-react"
+import { Check, Copy, Folder, KeyRound, Pencil, Plus, Terminal, Trash2, Webhook } from "lucide-react"
 import { toast } from "sonner"
-import { api, type DirectoryEntry, type TokenRecord } from "@/lib/api"
+import { api, type ChatGroup, type DirectoryEntry, type TokenRecord } from "@/lib/api"
+import { getGroupColorStyle } from "@/lib/groups"
 import type { TranslationKey } from "@/lib/i18n"
-import { formatRelativeTime, formatUnixDate } from "@/lib/utils"
+import { cn, formatRelativeTime, formatUnixDate } from "@/lib/utils"
 import { useLanguage } from "@/components/LanguageProvider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -31,30 +32,195 @@ const mcpTools: { name: string; descKey: TranslationKey }[] = [
   { name: "get_message_media", descKey: "mcp.toolGetMessageMedia" },
 ]
 
+type TranslateFn = (key: TranslationKey, vars?: Record<string, string | number>) => string
+
+function TokenScopeBadges({ tok, t }: { tok: TokenRecord; t: TranslateFn }) {
+  const isAll = tok.chats.includes("*")
+  if (isAll) {
+    return (
+      <Badge variant="secondary" className="text-xs">
+        {t("mcp.allChatsScope")}
+      </Badge>
+    )
+  }
+
+  const groupRefs = tok.group_refs ?? []
+  const fallbackGroupIds = groupRefs.length === 0 ? tok.groups ?? [] : []
+  const hasAny = groupRefs.length > 0 || fallbackGroupIds.length > 0 || tok.chats.length > 0
+
+  if (!hasAny) {
+    return (
+      <Badge variant="warning" className="text-xs">
+        {t("mcp.emptyScopeBadge")}
+      </Badge>
+    )
+  }
+
+  return (
+    <div className="flex flex-wrap gap-1">
+      {groupRefs.map((g) => {
+        const style = getGroupColorStyle(g.color)
+        return (
+          <span
+            key={`grp:${g.id}`}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium leading-none",
+              style.pill
+            )}
+          >
+            <Folder className="h-3 w-3 shrink-0" />
+            <span>{g.name}</span>
+          </span>
+        )
+      })}
+      {fallbackGroupIds.map((gid) => (
+        <Badge key={`gid:${gid}`} variant="outline" className="text-xs gap-1">
+          <Folder className="h-3 w-3" />
+          {gid}
+        </Badge>
+      ))}
+      {tok.chats.map((c) => (
+        <Badge key={`chat:${c}`} variant="secondary" className="text-xs">
+          {c}
+        </Badge>
+      ))}
+    </div>
+  )
+}
+
+function TokenScopePicker({
+  allChats,
+  onAllChatsChange,
+  groups,
+  selectedGroups,
+  onToggleGroup,
+  whitelisted,
+  selectedChats,
+  onToggleChat,
+  t,
+}: {
+  allChats: boolean
+  onAllChatsChange: (v: boolean) => void
+  groups: ChatGroup[]
+  selectedGroups: string[]
+  onToggleGroup: (groupId: string, checked: boolean) => void
+  whitelisted: DirectoryEntry[]
+  selectedChats: string[]
+  onToggleChat: (label: string, checked: boolean) => void
+  t: TranslateFn
+}) {
+  return (
+    <div className="space-y-2.5">
+      <Label>{t("mcp.allowedScopeLabel")}</Label>
+      <label className="flex items-center gap-2 text-sm cursor-pointer">
+        <Checkbox checked={allChats} onCheckedChange={(v) => onAllChatsChange(Boolean(v))} />
+        <span>{t("mcp.allWhitelistedOption")}</span>
+      </label>
+
+      {!allChats && (
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-foreground">
+                {t("mcp.groupsScopeSection")}
+              </span>
+            </div>
+            <p className="text-[11px] text-muted-foreground">{t("mcp.groupsScopeHint")}</p>
+            <div className="max-h-32 overflow-y-auto rounded-md border p-2.5 space-y-2">
+              {groups.length === 0 ? (
+                <div className="text-xs text-muted-foreground">{t("mcp.noGroupsHint")}</div>
+              ) : (
+                groups.map((g) => {
+                  const style = getGroupColorStyle(g.color)
+                  const checked = selectedGroups.includes(g.id)
+                  return (
+                    <label
+                      key={g.id}
+                      className="flex items-center justify-between gap-2 text-xs cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Checkbox
+                          checked={checked}
+                          onCheckedChange={(v) => onToggleGroup(g.id, Boolean(v))}
+                        />
+                        <span className={cn("h-2 w-2 rounded-full shrink-0", style.dot)} />
+                        <span className="truncate font-medium">{g.name}</span>
+                      </span>
+                      <span className="text-[11px] text-muted-foreground shrink-0">
+                        {t("whitelist.groupChatCount", { count: g.chat_count })}
+                      </span>
+                    </label>
+                  )
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="text-xs font-medium text-foreground">
+              {t("mcp.individualChatsSection")}
+            </span>
+            <div className="max-h-36 overflow-y-auto rounded-md border p-2.5 space-y-2">
+              {whitelisted.length === 0 ? (
+                <div className="text-xs text-muted-foreground">{t("mcp.noWhitelistedHint")}</div>
+              ) : (
+                whitelisted.map((c) => {
+                  const lbl = c.label || c.jid
+                  const checked = selectedChats.includes(lbl) || selectedChats.includes(c.jid)
+                  return (
+                    <label key={c.jid} className="flex items-center gap-2 text-xs cursor-pointer">
+                      <Checkbox
+                        checked={checked}
+                        onCheckedChange={(v) => onToggleChat(lbl, Boolean(v))}
+                      />
+                      <span className="truncate">{lbl}</span>
+                    </label>
+                  )
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function McpPage() {
   const { language, t } = useLanguage()
   const [tokens, setTokens] = useState<TokenRecord[]>([])
+  const [groups, setGroups] = useState<ChatGroup[]>([])
   const [whitelisted, setWhitelisted] = useState<DirectoryEntry[]>([])
   const [loading, setLoading] = useState(true)
 
   const [createOpen, setCreateOpen] = useState(false)
   const [newName, setNewName] = useState("")
   const [allChats, setAllChats] = useState(true)
+  const [selectedGroups, setSelectedGroups] = useState<string[]>([])
   const [selectedChats, setSelectedChats] = useState<string[]>([])
   const [maxAgeDays, setMaxAgeDays] = useState("90")
   const [creating, setCreating] = useState(false)
+
+  const [editTarget, setEditTarget] = useState<TokenRecord | null>(null)
+  const [editAllChats, setEditAllChats] = useState(true)
+  const [editSelectedGroups, setEditSelectedGroups] = useState<string[]>([])
+  const [editSelectedChats, setEditSelectedChats] = useState<string[]>([])
+  const [editMaxAgeDays, setEditMaxAgeDays] = useState("90")
+  const [savingEdit, setSavingEdit] = useState(false)
 
   const [revealedToken, setRevealedToken] = useState<string | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
 
   const load = async () => {
     try {
-      const [tokRes, dirRes] = await Promise.all([
+      const [tokRes, dirRes, grpRes] = await Promise.all([
         api.tokens(),
         api.directory({ whitelisted: "true" }),
+        api.groups().catch(() => ({ count: 0, groups: [] })),
       ])
       setTokens(tokRes.tokens)
       setWhitelisted(dirRes.entries)
+      setGroups(grpRes.groups)
     } catch (err: any) {
       toast.error(err.message)
     } finally {
@@ -81,7 +247,8 @@ export function McpPage() {
     e.preventDefault()
     if (!newName.trim()) return
     const chats = allChats ? ["*"] : selectedChats
-    if (chats.length === 0) {
+    const grpIds = allChats ? [] : selectedGroups
+    if (chats.length === 0 && grpIds.length === 0) {
       toast.error(t("mcp.minOneChatError"))
       return
     }
@@ -90,18 +257,55 @@ export function McpPage() {
       const res = await api.createToken({
         name: newName.trim(),
         chats,
+        groups: grpIds,
         max_age_days: Number(maxAgeDays) || 90,
       })
       setRevealedToken(res.token)
       setCreateOpen(false)
       setNewName("")
       setSelectedChats([])
+      setSelectedGroups([])
       setAllChats(true)
       await load()
     } catch (err: any) {
       toast.error(err.message)
     } finally {
       setCreating(false)
+    }
+  }
+
+  const openEditDialog = (tok: TokenRecord) => {
+    const isAll = tok.chats.includes("*")
+    setEditTarget(tok)
+    setEditAllChats(isAll)
+    setEditSelectedChats(isAll ? [] : tok.chats)
+    setEditSelectedGroups(isAll ? [] : tok.groups ?? [])
+    setEditMaxAgeDays(String(tok.max_age_days || 90))
+  }
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editTarget) return
+    const chats = editAllChats ? ["*"] : editSelectedChats
+    const grpIds = editAllChats ? [] : editSelectedGroups
+    if (chats.length === 0 && grpIds.length === 0) {
+      toast.error(t("mcp.minOneChatError"))
+      return
+    }
+    setSavingEdit(true)
+    try {
+      await api.updateToken(editTarget.name, {
+        chats,
+        groups: grpIds,
+        max_age_days: Math.max(1, Number(editMaxAgeDays) || 90),
+      })
+      toast.success(t("mcp.updatedToast", { name: editTarget.name }))
+      setEditTarget(null)
+      await load()
+    } catch (err: any) {
+      toast.error(err.message)
+    } finally {
+      setSavingEdit(false)
     }
   }
 
@@ -186,22 +390,26 @@ export function McpPage() {
                 <div key={tok.name} className="p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-sm truncate">{tok.name}</span>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-8 px-2 text-destructive hover:text-destructive shrink-0"
-                      onClick={() => handleRevoke(tok.name)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" /> {t("mcp.revokeBtn")}
-                    </Button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 px-2"
+                        onClick={() => openEditDialog(tok)}
+                      >
+                        <Pencil className="h-3.5 w-3.5" /> {t("mcp.editBtn")}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 px-2 text-destructive hover:text-destructive"
+                        onClick={() => handleRevoke(tok.name)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> {t("mcp.revokeBtn")}
+                      </Button>
+                    </div>
                   </div>
-                  <div className="flex flex-wrap gap-1">
-                    {tok.chats.map((c) => (
-                      <Badge key={c} variant="secondary" className="text-xs">
-                        {c === "*" ? t("mcp.allChatsScope") : c}
-                      </Badge>
-                    ))}
-                  </div>
+                  <TokenScopeBadges tok={tok} t={t} />
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     <span>
                       {t("mcp.colMaxAge")}: {t("mcp.daysUnit", { days: tok.max_age_days })}
@@ -253,13 +461,7 @@ export function McpPage() {
                     <tr key={tok.name}>
                       <td className="p-3 font-medium">{tok.name}</td>
                       <td className="p-3">
-                        <div className="flex flex-wrap gap-1">
-                          {tok.chats.map((c) => (
-                            <Badge key={c} variant="secondary" className="text-xs">
-                              {c === "*" ? t("mcp.allChatsScope") : c}
-                            </Badge>
-                          ))}
-                        </div>
+                        <TokenScopeBadges tok={tok} t={t} />
                       </td>
                       <td className="p-3 text-xs">
                         {t("mcp.daysUnit", { days: tok.max_age_days })}
@@ -273,14 +475,23 @@ export function McpPage() {
                           : t("mcp.neverUsed")}
                       </td>
                       <td className="p-3 text-right">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => handleRevoke(tok.name)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" /> {t("mcp.revokeBtn")}
-                        </Button>
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openEditDialog(tok)}
+                          >
+                            <Pencil className="h-3.5 w-3.5" /> {t("mcp.editBtn")}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-destructive hover:text-destructive"
+                            onClick={() => handleRevoke(tok.name)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" /> {t("mcp.revokeBtn")}
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -371,7 +582,7 @@ export function McpPage() {
       </Card>
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{t("mcp.createDialogTitle")}</DialogTitle>
             <DialogDescription>{t("mcp.createDialogDesc")}</DialogDescription>
@@ -397,44 +608,25 @@ export function McpPage() {
               />
             </div>
 
-            <div className="space-y-2">
-              <Label>{t("mcp.allowedScopeLabel")}</Label>
-              <label className="flex items-center gap-2 text-sm cursor-pointer">
-                <Checkbox
-                  checked={allChats}
-                  onCheckedChange={(v) => setAllChats(Boolean(v))}
-                />
-                <span>{t("mcp.allWhitelistedOption")}</span>
-              </label>
-
-              {!allChats && (
-                <div className="max-h-40 overflow-y-auto rounded-md border p-2.5 space-y-2">
-                  {whitelisted.length === 0 ? (
-                    <div className="text-xs text-muted-foreground">
-                      {t("mcp.noWhitelistedHint")}
-                    </div>
-                  ) : (
-                    whitelisted.map((c) => {
-                      const lbl = c.label || c.jid
-                      const checked = selectedChats.includes(lbl)
-                      return (
-                        <label key={c.jid} className="flex items-center gap-2 text-xs cursor-pointer">
-                          <Checkbox
-                            checked={checked}
-                            onCheckedChange={(v) => {
-                              setSelectedChats((prev) =>
-                                v ? [...prev, lbl] : prev.filter((x) => x !== lbl)
-                              )
-                            }}
-                          />
-                          <span>{lbl}</span>
-                        </label>
-                      )
-                    })
-                  )}
-                </div>
-              )}
-            </div>
+            <TokenScopePicker
+              allChats={allChats}
+              onAllChatsChange={setAllChats}
+              groups={groups}
+              selectedGroups={selectedGroups}
+              onToggleGroup={(gid, checked) =>
+                setSelectedGroups((prev) =>
+                  checked ? [...prev, gid] : prev.filter((x) => x !== gid)
+                )
+              }
+              whitelisted={whitelisted}
+              selectedChats={selectedChats}
+              onToggleChat={(lbl, checked) =>
+                setSelectedChats((prev) =>
+                  checked ? [...prev, lbl] : prev.filter((x) => x !== lbl)
+                )
+              }
+              t={t}
+            />
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
@@ -442,6 +634,58 @@ export function McpPage() {
               </Button>
               <Button type="submit" disabled={creating}>
                 {creating ? t("mcp.creating") : t("mcp.generateToken")}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={editTarget !== null} onOpenChange={(open) => !open && setEditTarget(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>
+              {t("mcp.editDialogTitle", { name: editTarget?.name ?? "" })}
+            </DialogTitle>
+            <DialogDescription>{t("mcp.editDialogDesc")}</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveEdit} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label>{t("mcp.maxAgeLabel")}</Label>
+              <Input
+                type="number"
+                min={1}
+                value={editMaxAgeDays}
+                onChange={(e) => setEditMaxAgeDays(e.target.value)}
+                required
+              />
+            </div>
+
+            <TokenScopePicker
+              allChats={editAllChats}
+              onAllChatsChange={setEditAllChats}
+              groups={groups}
+              selectedGroups={editSelectedGroups}
+              onToggleGroup={(gid, checked) =>
+                setEditSelectedGroups((prev) =>
+                  checked ? [...prev, gid] : prev.filter((x) => x !== gid)
+                )
+              }
+              whitelisted={whitelisted}
+              selectedChats={editSelectedChats}
+              onToggleChat={(lbl, checked) =>
+                setEditSelectedChats((prev) =>
+                  checked ? [...prev, lbl] : prev.filter((x) => x !== lbl)
+                )
+              }
+              t={t}
+            />
+
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEditTarget(null)}>
+                {t("common.cancel")}
+              </Button>
+              <Button type="submit" disabled={savingEdit}>
+                {savingEdit ? t("mcp.saving") : t("mcp.saveChanges")}
               </Button>
             </DialogFooter>
           </form>

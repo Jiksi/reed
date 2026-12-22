@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "@tanstack/react-router"
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
@@ -10,16 +11,28 @@ import {
   FileArchive,
   History,
   MoreHorizontal,
+  Pencil,
+  Plus,
   RefreshCw,
   Search,
+  Tags,
   Trash2,
   Upload,
   User,
   Users,
+  X,
   XCircle,
 } from "lucide-react"
 import { toast } from "sonner"
-import { type AppSettings, api, type DirectoryCounts, type DirectoryEntry, type SyncJob, type WAStatus } from "@/lib/api"
+import {
+  type AppSettings,
+  api,
+  type ChatGroup,
+  type DirectoryCounts,
+  type DirectoryEntry,
+  type SyncJob,
+  type WAStatus,
+} from "@/lib/api"
 import {
   getDirectoryPageCache,
   getSettingsCache,
@@ -27,8 +40,9 @@ import {
   setDirectoryPageCache,
   setSettingsCache,
 } from "@/lib/cache"
+import { getGroupColorStyle, GROUP_COLORS } from "@/lib/groups"
 import type { Language, TranslationKey } from "@/lib/i18n"
-import { formatNumber, formatRelativeTime, formatUnixDate } from "@/lib/utils"
+import { cn, formatNumber, formatRelativeTime, formatUnixDate } from "@/lib/utils"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useLanguage } from "@/components/LanguageProvider"
 import { Badge } from "@/components/ui/badge"
@@ -91,6 +105,7 @@ type TranslateFn = (key: TranslationKey, vars?: Record<string, string | number>)
 
 interface RowProps {
   entry: DirectoryEntry
+  groups: ChatGroup[]
   activeJob?: SyncJob
   waConnected: boolean
   language: Language
@@ -99,11 +114,110 @@ interface RowProps {
     entry: DirectoryEntry,
     patch: Partial<{ whitelisted: boolean; label: string; max_age_days: number; download_media: boolean }>
   ) => void
+  onSetChatGroups: (entry: DirectoryEntry, groupIds: string[]) => void
+  onOpenManageGroups: () => void
   onSyncChat: (entry: DirectoryEntry) => void
   onCancelSync: (jobId: number) => void
   onWhitelistGroupMembers: (entry: DirectoryEntry) => void
   onOpenImportForChat: (entry: DirectoryEntry) => void
   onPurge: (entry: DirectoryEntry) => void
+}
+
+function InlineGroupPills({
+  entry,
+  groups,
+  t,
+  onSetChatGroups,
+  onOpenManageGroups,
+}: {
+  entry: DirectoryEntry
+  groups: ChatGroup[]
+  t: TranslateFn
+  onSetChatGroups: (entry: DirectoryEntry, groupIds: string[]) => void
+  onOpenManageGroups: () => void
+}) {
+  const assigned = entry.groups ?? []
+  const assignedIds = useMemo(() => new Set(assigned.map((g) => g.id)), [assigned])
+
+  const toggleGroup = (groupId: string) => {
+    const next = assignedIds.has(groupId)
+      ? assigned.filter((g) => g.id !== groupId).map((g) => g.id)
+      : [...assigned.map((g) => g.id), groupId]
+    onSetChatGroups(entry, next)
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-1 pt-1">
+      {assigned.map((g) => {
+        const style = getGroupColorStyle(g.color)
+        return (
+          <span
+            key={g.id}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-none",
+              style.pill
+            )}
+          >
+            <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", style.dot)} />
+            <span className="max-w-[110px] truncate">{g.name}</span>
+            <button
+              type="button"
+              onClick={() => toggleGroup(g.id)}
+              className="ml-0.5 rounded-full hover:bg-black/10 dark:hover:bg-white/15 p-0.5"
+              aria-label={`Remove ${g.name}`}
+            >
+              <X className="h-2.5 w-2.5" />
+            </button>
+          </span>
+        )
+      })}
+
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            className="inline-flex items-center gap-0.5 rounded-full border border-dashed border-muted-foreground/40 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:border-foreground/50 hover:text-foreground transition-colors"
+          >
+            <Plus className="h-2.5 w-2.5" />
+            <span>{t("whitelist.addGroupPill")}</span>
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-48">
+          {groups.length === 0 ? (
+            <div className="px-2 py-1.5 text-xs text-muted-foreground">
+              {t("whitelist.noGroupsYet")}
+            </div>
+          ) : (
+            groups.map((g) => {
+              const checked = assignedIds.has(g.id)
+              const style = getGroupColorStyle(g.color)
+              return (
+                <DropdownMenuItem
+                  key={g.id}
+                  onSelect={(e) => {
+                    e.preventDefault()
+                    toggleGroup(g.id)
+                  }}
+                  className="text-xs justify-between"
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <span className={cn("h-2 w-2 rounded-full shrink-0", style.dot)} />
+                    <span className="truncate">{g.name}</span>
+                  </span>
+                  {checked && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                </DropdownMenuItem>
+              )
+            })
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={onOpenManageGroups} className="text-xs">
+            <Tags className="h-3.5 w-3.5" />
+            {t("whitelist.manageGroups")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  )
 }
 
 function RowActionsMenu({
@@ -194,11 +308,14 @@ function formatMessageSummary(entry: DirectoryEntry, language: Language, t: Tran
 
 const WhitelistMobileCard = memo(function WhitelistMobileCard({
   entry,
+  groups,
   activeJob,
   waConnected,
   language,
   t,
   onUpdateRow,
+  onSetChatGroups,
+  onOpenManageGroups,
   onSyncChat,
   onCancelSync,
   onWhitelistGroupMembers,
@@ -279,6 +396,13 @@ const WhitelistMobileCard = memo(function WhitelistMobileCard({
               }}
               className="h-8 text-xs"
             />
+            <InlineGroupPills
+              entry={entry}
+              groups={groups}
+              t={t}
+              onSetChatGroups={onSetChatGroups}
+              onOpenManageGroups={onOpenManageGroups}
+            />
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -344,11 +468,14 @@ const WhitelistMobileCard = memo(function WhitelistMobileCard({
 
 const WhitelistDesktopRow = memo(function WhitelistDesktopRow({
   entry,
+  groups,
   activeJob,
   waConnected,
   language,
   t,
   onUpdateRow,
+  onSetChatGroups,
+  onOpenManageGroups,
   onSyncChat,
   onCancelSync,
   onWhitelistGroupMembers,
@@ -392,22 +519,31 @@ const WhitelistDesktopRow = memo(function WhitelistDesktopRow({
 
       <td className="p-3">
         {entry.whitelisted ? (
-          <Input
-            value={labelDraft}
-            onChange={(e) => setLabelDraft(e.target.value)}
-            onBlur={() => {
-              const trimmed = labelDraft.trim()
-              if (trimmed && trimmed !== entry.label) {
-                onUpdateRow(entry, { label: trimmed })
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                ;(e.target as HTMLInputElement).blur()
-              }
-            }}
-            className="h-8 text-xs"
-          />
+          <div className="space-y-0.5">
+            <Input
+              value={labelDraft}
+              onChange={(e) => setLabelDraft(e.target.value)}
+              onBlur={() => {
+                const trimmed = labelDraft.trim()
+                if (trimmed && trimmed !== entry.label) {
+                  onUpdateRow(entry, { label: trimmed })
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  ;(e.target as HTMLInputElement).blur()
+                }
+              }}
+              className="h-8 text-xs"
+            />
+            <InlineGroupPills
+              entry={entry}
+              groups={groups}
+              t={t}
+              onSetChatGroups={onSetChatGroups}
+              onOpenManageGroups={onOpenManageGroups}
+            />
+          </div>
         ) : (
           <span className="text-xs text-muted-foreground">{t("whitelist.notAllowed")}</span>
         )}
@@ -516,12 +652,23 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
   const isMobile = useIsMobile()
 
   const [filterTab, setFilterTab] = useState<"all" | "whitelisted" | "group" | "dm">("all")
+  const [groupFilter, setGroupFilter] = useState<string>("all")
+  const [groups, setGroups] = useState<ChatGroup[]>([])
+  const [manageGroupsOpen, setManageGroupsOpen] = useState(false)
+  const [newGroupName, setNewGroupName] = useState("")
+  const [newGroupColor, setNewGroupColor] = useState<string>("emerald")
+  const [creatingGroup, setCreatingGroup] = useState(false)
+  const [editingGroupId, setEditingGroupId] = useState<string | null>(null)
+  const [editGroupName, setEditGroupName] = useState("")
+  const [editGroupColor, setEditGroupColor] = useState<string>("emerald")
+  const [savingGroup, setSavingGroup] = useState(false)
+
   const [query, setQuery] = useState("")
   const [debouncedQuery, setDebouncedQuery] = useState("")
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
 
-  const initialCache = getDirectoryPageCache("all", "", 1, DEFAULT_PAGE_SIZE)
+  const initialCache = getDirectoryPageCache("all", "", 1, DEFAULT_PAGE_SIZE, "all")
   const [entries, setEntries] = useState<DirectoryEntry[]>(() => initialCache?.entries ?? [])
   const [total, setTotal] = useState<number>(() => initialCache?.total ?? 0)
   const [counts, setCounts] = useState<DirectoryCounts>(() => initialCache?.counts ?? EMPTY_COUNTS)
@@ -552,11 +699,20 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
     return () => window.clearTimeout(timer)
   }, [query])
 
+  const loadGroups = useCallback(async () => {
+    try {
+      const res = await api.groups()
+      setGroups(res.groups)
+    } catch {
+      // ignore initial group load errors
+    }
+  }, [])
+
   const loadDirectoryPage = useCallback(
     async (opts?: { silent?: boolean }) => {
       const seq = ++reqSeqRef.current
       const q = debouncedQuery
-      const cached = getDirectoryPageCache(filterTab, q, page, pageSize)
+      const cached = getDirectoryPageCache(filterTab, q, page, pageSize, groupFilter)
       if (cached && !opts?.silent) {
         setEntries(cached.entries)
         setTotal(cached.total)
@@ -572,6 +728,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
           q: q || undefined,
           type: filterTab === "group" || filterTab === "dm" ? filterTab : undefined,
           whitelisted: filterTab === "whitelisted" ? "true" : undefined,
+          group: groupFilter !== "all" ? groupFilter : undefined,
           limit: pageSize,
           offset: (page - 1) * pageSize,
         })
@@ -588,11 +745,18 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
         setEntries(res.entries)
         setTotal(nextTotal)
         setCounts(nextCounts)
-        setDirectoryPageCache(filterTab, q, page, pageSize, {
-          entries: res.entries,
-          total: nextTotal,
-          counts: nextCounts,
-        })
+        setDirectoryPageCache(
+          filterTab,
+          q,
+          page,
+          pageSize,
+          {
+            entries: res.entries,
+            total: nextTotal,
+            counts: nextCounts,
+          },
+          groupFilter
+        )
       } catch (err: any) {
         if (seq === reqSeqRef.current && !opts?.silent) {
           toast.error(err.message || t("whitelist.loadError"))
@@ -604,7 +768,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
         }
       }
     },
-    [debouncedQuery, entries.length, filterTab, page, pageSize, t]
+    [debouncedQuery, entries.length, filterTab, groupFilter, page, pageSize, t]
   )
 
   useEffect(() => {
@@ -612,6 +776,8 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
   }, [loadDirectoryPage])
 
   useEffect(() => {
+    void loadGroups()
+
     api
       .syncJobs()
       .then((jobsRes) => onJobsUpdated(jobsRes.jobs))
@@ -624,7 +790,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
         setSettingsCache(settingsRes)
       })
       .catch(() => {})
-  }, [onJobsUpdated])
+  }, [loadGroups, onJobsUpdated])
 
   useEffect(() => {
     if (!importOpen) return
@@ -730,13 +896,88 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
             ? t("whitelist.addedToast", { label: next.label })
             : t("whitelist.removedToast", { label: entry.label || entry.name })
         )
+        void loadGroups()
         loadDirectoryPage({ silent: true })
       } catch (err: any) {
         toast.error(err.message)
       }
     },
-    [loadDirectoryPage, t]
+    [loadDirectoryPage, loadGroups, t]
   )
+
+  const handleSetChatGroups = useCallback(
+    async (entry: DirectoryEntry, groupIds: string[]) => {
+      try {
+        const res = await api.setChatGroups(entry.jid, groupIds)
+        setEntries((prev) =>
+          prev.map((item) => (item.jid === entry.jid ? { ...item, groups: res.groups } : item))
+        )
+        invalidateDirectoryCache()
+        toast.success(t("whitelist.groupAssignedToast", { label: entry.label || entry.name }))
+        void loadGroups()
+        if (groupFilter !== "all") {
+          loadDirectoryPage({ silent: true })
+        }
+      } catch (err: any) {
+        toast.error(err.message)
+      }
+    },
+    [groupFilter, loadDirectoryPage, loadGroups, t]
+  )
+
+  const handleCreateGroup = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const name = newGroupName.trim()
+    if (!name) return
+    setCreatingGroup(true)
+    try {
+      const created = await api.createGroup({ name, color: newGroupColor })
+      setNewGroupName("")
+      toast.success(t("whitelist.groupCreatedToast", { name: created.name }))
+      await loadGroups()
+    } catch (err: any) {
+      toast.error(err.message)
+    } finally {
+      setCreatingGroup(false)
+    }
+  }
+
+  const handleSaveEditGroup = async (id: string) => {
+    const name = editGroupName.trim()
+    if (!name) return
+    setSavingGroup(true)
+    try {
+      const updated = await api.updateGroup(id, { name, color: editGroupColor })
+      setEditingGroupId(null)
+      invalidateDirectoryCache()
+      toast.success(t("whitelist.groupUpdatedToast", { name: updated.name }))
+      await loadGroups()
+      loadDirectoryPage({ silent: true })
+    } catch (err: any) {
+      toast.error(err.message)
+    } finally {
+      setSavingGroup(false)
+    }
+  }
+
+  const handleDeleteGroup = async (grp: ChatGroup) => {
+    if (!confirm(t("whitelist.groupDeleteConfirm", { name: grp.name, count: grp.chat_count }))) {
+      return
+    }
+    try {
+      await api.deleteGroup(grp.id)
+      invalidateDirectoryCache()
+      if (groupFilter === grp.id) {
+        setGroupFilter("all")
+        setPage(1)
+      }
+      toast.success(t("whitelist.groupDeletedToast", { name: grp.name }))
+      await loadGroups()
+      loadDirectoryPage({ silent: true })
+    } catch (err: any) {
+      toast.error(err.message)
+    }
+  }
 
   const handleToggleAutoGroupMembers = async (checked: boolean) => {
     if (!settings) return
@@ -1007,6 +1248,84 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {groups.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setGroupFilter("all")
+                  setPage(1)
+                }}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                  groupFilter === "all"
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-card text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {t("whitelist.groupsFilterAll")}
+              </button>
+
+              {groups.map((grp) => {
+                const style = getGroupColorStyle(grp.color)
+                const active = groupFilter === grp.id
+                return (
+                  <button
+                    key={grp.id}
+                    type="button"
+                    onClick={() => {
+                      setGroupFilter(active ? "all" : grp.id)
+                      setPage(1)
+                    }}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                      active ? style.pillActive : style.pill
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "h-2 w-2 rounded-full shrink-0",
+                        active ? "bg-current opacity-80" : style.dot
+                      )}
+                    />
+                    <span>{grp.name}</span>
+                    <span className="opacity-75 text-[11px]">({grp.chat_count})</span>
+                  </button>
+                )
+              })}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setGroupFilter(groupFilter === "ungrouped" ? "all" : "ungrouped")
+                  setPage(1)
+                }}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                  groupFilter === "ungrouped"
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-dashed border-border bg-card text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {t("whitelist.groupsFilterUngrouped")}
+              </button>
+            </>
+          )}
+        </div>
+
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8 text-xs shrink-0"
+          onClick={() => setManageGroupsOpen(true)}
+        >
+          <Tags className="h-3.5 w-3.5" />
+          {groups.length > 0 ? t("whitelist.manageGroups") : t("whitelist.newGroupBtn")}
+        </Button>
+      </div>
+
       <Card ref={listCardRef} className="scroll-mt-16">
         <CardContent className="p-0">
           {isMobile ? (
@@ -1026,11 +1345,14 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                   <WhitelistMobileCard
                     key={entry.jid}
                     entry={entry}
+                    groups={groups}
                     activeJob={activeJobByChat.get(entry.jid)}
                     waConnected={waConnected}
                     language={language}
                     t={t}
                     onUpdateRow={updateRow}
+                    onSetChatGroups={handleSetChatGroups}
+                    onOpenManageGroups={() => setManageGroupsOpen(true)}
                     onSyncChat={handleSyncChat}
                     onCancelSync={handleCancelSync}
                     onWhitelistGroupMembers={handleWhitelistGroupMembers}
@@ -1047,7 +1369,7 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                   <tr className="border-b bg-muted/40 text-left text-xs font-medium text-muted-foreground">
                     <th className="p-3 w-12 text-center">{t("whitelist.colAllow")}</th>
                     <th className="p-3">{t("whitelist.colChatGroup")}</th>
-                    <th className="p-3 min-w-[180px]">{t("whitelist.colAiLabel")}</th>
+                    <th className="p-3 min-w-[200px]">{t("whitelist.colAiLabelGroups")}</th>
                     <th className="p-3">{t("whitelist.colStoredMessages")}</th>
                     <th className="p-3">{t("whitelist.colRetention")}</th>
                     <th className="p-3 text-center">{t("whitelist.colMedia")}</th>
@@ -1074,11 +1396,14 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
                       <WhitelistDesktopRow
                         key={entry.jid}
                         entry={entry}
+                        groups={groups}
                         activeJob={activeJobByChat.get(entry.jid)}
                         waConnected={waConnected}
                         language={language}
                         t={t}
                         onUpdateRow={updateRow}
+                        onSetChatGroups={handleSetChatGroups}
+                        onOpenManageGroups={() => setManageGroupsOpen(true)}
                         onSyncChat={handleSyncChat}
                         onCancelSync={handleCancelSync}
                         onWhitelistGroupMembers={handleWhitelistGroupMembers}
@@ -1243,6 +1568,170 @@ export function WhitelistPage({ waStatus, syncJobs, onJobsUpdated }: WhitelistPa
           </CardContent>
         </Card>
       )}
+
+      <Dialog
+        open={manageGroupsOpen}
+        onOpenChange={(open) => {
+          setManageGroupsOpen(open)
+          if (!open) setEditingGroupId(null)
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("whitelist.groupsDialogTitle")}</DialogTitle>
+            <DialogDescription>{t("whitelist.groupsDialogDesc")}</DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleCreateGroup} className="space-y-2.5">
+            <div className="flex gap-2">
+              <Input
+                placeholder={t("whitelist.groupNamePlaceholder")}
+                value={newGroupName}
+                onChange={(e) => setNewGroupName(e.target.value)}
+                maxLength={64}
+                required
+              />
+              <Button type="submit" size="sm" className="shrink-0" disabled={creatingGroup}>
+                <Plus className="h-4 w-4" />
+                {t("whitelist.createGroupBtn")}
+              </Button>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {GROUP_COLORS.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setNewGroupColor(c.id)}
+                  className={cn(
+                    "h-5 w-5 rounded-full flex items-center justify-center transition-transform",
+                    c.dot,
+                    newGroupColor === c.id ? "ring-2 ring-offset-2 ring-ring scale-110" : "opacity-70 hover:opacity-100"
+                  )}
+                  aria-label={c.id}
+                >
+                  {newGroupColor === c.id && <Check className="h-3 w-3 text-white" />}
+                </button>
+              ))}
+            </div>
+          </form>
+
+          <div className="max-h-72 overflow-y-auto divide-y rounded-md border">
+            {groups.length === 0 ? (
+              <div className="p-6 text-center text-xs text-muted-foreground">
+                {t("whitelist.noGroupsYet")}
+              </div>
+            ) : (
+              groups.map((grp) => {
+                const style = getGroupColorStyle(grp.color)
+                const isEditing = editingGroupId === grp.id
+                return (
+                  <div key={grp.id} className="p-2.5 flex flex-col gap-2">
+                    {isEditing ? (
+                      <>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            value={editGroupName}
+                            onChange={(e) => setEditGroupName(e.target.value)}
+                            maxLength={64}
+                            className="h-8 text-xs"
+                            autoFocus
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault()
+                                void handleSaveEditGroup(grp.id)
+                              } else if (e.key === "Escape") {
+                                setEditingGroupId(null)
+                              }
+                            }}
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="h-8 text-xs"
+                            disabled={savingGroup}
+                            onClick={() => void handleSaveEditGroup(grp.id)}
+                          >
+                            {t("common.save")}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 text-xs"
+                            onClick={() => setEditingGroupId(null)}
+                          >
+                            {t("common.cancel")}
+                          </Button>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {GROUP_COLORS.map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => setEditGroupColor(c.id)}
+                              className={cn(
+                                "h-4 w-4 rounded-full flex items-center justify-center",
+                                c.dot,
+                                editGroupColor === c.id ? "ring-2 ring-offset-1 ring-ring" : "opacity-70"
+                              )}
+                              aria-label={c.id}
+                            >
+                              {editGroupColor === c.id && <Check className="h-2.5 w-2.5 text-white" />}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className={cn("h-2.5 w-2.5 rounded-full shrink-0", style.dot)} />
+                          <span className="font-medium text-sm truncate">{grp.name}</span>
+                          <Badge variant="secondary" className="text-[10px] px-1.5 py-0 shrink-0">
+                            {t("whitelist.groupChatCount", { count: grp.chat_count })}
+                          </Badge>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-xs"
+                            onClick={() => {
+                              setEditingGroupId(grp.id)
+                              setEditGroupName(grp.name)
+                              setEditGroupColor(grp.color || "emerald")
+                            }}
+                          >
+                            <Pencil className="h-3 w-3" />
+                            {t("whitelist.renameGroupBtn")}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-destructive hover:text-destructive"
+                            onClick={() => void handleDeleteGroup(grp)}
+                            aria-label={t("common.delete")}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )
+              })
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setManageGroupsOpen(false)}>
+              {t("common.close")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={importOpen} onOpenChange={setImportOpen}>
         <DialogContent>
