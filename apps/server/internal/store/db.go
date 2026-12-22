@@ -219,18 +219,26 @@ func (s *Store) SeedFromConfigIfNeeded(ctx context.Context, cfg *config.Config) 
 			continue
 		}
 		chats := tok.Chats
-		if len(chats) == 0 {
+		groups := tok.Groups
+		if len(chats) == 0 && len(groups) == 0 {
 			chats = []string{"*"}
 		}
+		if chats == nil {
+			chats = []string{}
+		}
+		if groups == nil {
+			groups = []string{}
+		}
 		chatsJSON, _ := json.Marshal(chats)
+		groupsJSON, _ := json.Marshal(groups)
 		maxAge := tok.MaxAgeDays
 		if maxAge <= 0 {
 			maxAge = cfg.Privacy.MaxAgeDays
 		}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT OR IGNORE INTO api_tokens (name, sha256, chats_json, max_age_days, created_at)
-			VALUES (?, ?, ?, ?, ?)
-		`, tok.Name, hashHex, string(chatsJSON), maxAge, now); err != nil {
+			INSERT OR IGNORE INTO api_tokens (name, sha256, chats_json, groups_json, max_age_days, created_at)
+			VALUES (?, ?, ?, ?, ?, ?)
+		`, tok.Name, hashHex, string(chatsJSON), string(groupsJSON), maxAge, now); err != nil {
 			return fmt.Errorf("seed token %q: %w", tok.Name, err)
 		}
 	}

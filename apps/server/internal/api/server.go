@@ -244,6 +244,11 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 			pr.Get("/directory", s.handleAdminDirectory)
 			pr.Put("/whitelist", s.handleAdminUpdateWhitelist)
 			pr.Post("/whitelist/group-members", s.handleAdminWhitelistGroupMembers)
+			pr.Get("/groups", s.handleAdminListChatGroups)
+			pr.Post("/groups", s.handleAdminCreateChatGroup)
+			pr.Patch("/groups/{id}", s.handleAdminUpdateChatGroup)
+			pr.Delete("/groups/{id}", s.handleAdminDeleteChatGroup)
+			pr.Put("/chats/{jid}/groups", s.handleAdminSetChatGroups)
 			pr.Delete("/chats/{jid}/purge", s.handleAdminPurgeChat)
 
 			pr.Post("/sync/chat", s.handleAdminSyncChat)
@@ -261,6 +266,7 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 
 			pr.Get("/tokens", s.handleAdminListTokens)
 			pr.Post("/tokens", s.handleAdminCreateToken)
+			pr.Patch("/tokens/{name}", s.handleAdminUpdateToken)
 			pr.Delete("/tokens/{name}", s.handleAdminRevokeToken)
 
 			pr.Get("/settings", s.handleAdminGetSettings)

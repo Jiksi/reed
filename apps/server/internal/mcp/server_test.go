@@ -244,3 +244,90 @@ func TestEmbeddedMCPMetadataFields(t *testing.T) {
 		t.Fatalf("unexpected MCP message payload: %+v", m)
 	}
 }
+
+func TestEmbeddedMCPGroupFilterAndScopeIsolation(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer st.Close()
+
+	jidA := "628111111111@s.whatsapp.net"
+	jidB := "628222222222@s.whatsapp.net"
+	if err := st.SyncConfig(ctx, []privacy.ChatEntry{
+		{JID: jidA, Label: "Work Chat"},
+		{JID: jidB, Label: "Personal Chat"},
+	}, 90); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Unix()
+	_ = st.SaveMessage(ctx, store.MessageRecord{ID: "m1", ChatJID: jidA, SenderName: "Alice", Timestamp: now - 20, Text: "sprint plan https://work.example/doc", URLs: `["https://work.example/doc"]`, MsgType: "text"})
+	_ = st.SaveMessage(ctx, store.MessageRecord{ID: "m2", ChatJID: jidB, SenderName: "Bob", Timestamp: now - 10, Text: "sprint plan https://home.example/doc", URLs: `["https://home.example/doc"]`, MsgType: "text"})
+
+	workGrp, err := st.CreateChatGroup(ctx, "work", "blue")
+	if err != nil {
+		t.Fatal(err)
+	}
+	secretGrp, err := st.CreateChatGroup(ctx, "secret", "rose")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SetChatGroups(ctx, jidA, []string{workGrp.ID, secretGrp.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SetChatGroups(ctx, jidB, []string{secretGrp.ID}); err != nil {
+		t.Fatal(err)
+	}
+
+	workScope := store.Scope{AllowedGroups: []string{workGrp.ID}, EnforceScope: true}
+	srv := NewEmbeddedMCPServer(st, nil, false, func(context.Context) (string, store.Scope) {
+		return "work-token", workScope
+	})
+
+	// 1. list_chats returns only Work Chat and authorized group ["work"], never "secret".
+	res, err := srv.GetTool("list_chats").Handler(ctx, mcplib.CallToolRequest{
+		Params: mcplib.CallToolParams{Name: "list_chats", Arguments: map[string]any{"group": "work"}},
+	})
+	if err != nil || res.IsError {
+		t.Fatalf("list_chats(work) failed: err=%v res=%+v", err, res)
+	}
+	txt := res.Content[0].(mcplib.TextContent).Text
+	if strings.Contains(txt, "secret") || strings.Contains(txt, "Personal Chat") || !strings.Contains(txt, "Work Chat") {
+		t.Fatalf("unexpected list_chats payload: %s", txt)
+	}
+
+	// 2. Probing out-of-scope group returns "No results found in allowed chats."
+	res, err = srv.GetTool("list_chats").Handler(ctx, mcplib.CallToolRequest{
+		Params: mcplib.CallToolParams{Name: "list_chats", Arguments: map[string]any{"group": "secret"}},
+	})
+	if err != nil || res.IsError {
+		t.Fatalf("list_chats(secret) failed: err=%v res=%+v", err, res)
+	}
+	if !strings.Contains(res.Content[0].(mcplib.TextContent).Text, "No results found") {
+		t.Fatalf("expected empty result for out-of-scope group, got %s", res.Content[0].(mcplib.TextContent).Text)
+	}
+
+	// 3. search_messages and list_shared_links honor group filter and never leak "secret".
+	res, err = srv.GetTool("search_messages").Handler(ctx, mcplib.CallToolRequest{
+		Params: mcplib.CallToolParams{Name: "search_messages", Arguments: map[string]any{"query": "sprint", "group": "work"}},
+	})
+	if err != nil || res.IsError {
+		t.Fatalf("search_messages(work) failed: err=%v res=%+v", err, res)
+	}
+	txt = res.Content[0].(mcplib.TextContent).Text
+	if strings.Contains(txt, "secret") || !strings.Contains(txt, "Work Chat") {
+		t.Fatalf("unexpected search_messages payload: %s", txt)
+	}
+
+	res, err = srv.GetTool("list_shared_links").Handler(ctx, mcplib.CallToolRequest{
+		Params: mcplib.CallToolParams{Name: "list_shared_links", Arguments: map[string]any{"group": "work"}},
+	})
+	if err != nil || res.IsError {
+		t.Fatalf("list_shared_links(work) failed: err=%v res=%+v", err, res)
+	}
+	txt = res.Content[0].(mcplib.TextContent).Text
+	if strings.Contains(txt, "secret") || !strings.Contains(txt, "https://work.example/doc") {
+		t.Fatalf("unexpected list_shared_links payload: %s", txt)
+	}
+}

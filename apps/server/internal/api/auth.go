@@ -40,12 +40,18 @@ func parseConfigTokens(tokens []config.TokenConfig) []hashedToken {
 		if err != nil || len(decoded) != sha256.Size {
 			continue
 		}
+		chats := t.Chats
+		if len(chats) == 0 && len(t.Groups) == 0 {
+			chats = []string{"*"}
+		}
 		parsed = append(parsed, hashedToken{
 			name: t.Name,
 			hash: decoded,
 			scope: store.Scope{
-				AllowedChats: t.Chats,
-				MaxAgeDays:   t.MaxAgeDays,
+				AllowedChats:  chats,
+				AllowedGroups: t.Groups,
+				MaxAgeDays:    t.MaxAgeDays,
+				EnforceScope:  true,
 			},
 		})
 	}
@@ -64,8 +70,10 @@ func parseStoreTokens(tokens []store.TokenRecord) []hashedToken {
 			name: t.Name,
 			hash: decoded,
 			scope: store.Scope{
-				AllowedChats: t.Chats,
-				MaxAgeDays:   t.MaxAgeDays,
+				AllowedChats:  t.Chats,
+				AllowedGroups: t.Groups,
+				MaxAgeDays:    t.MaxAgeDays,
+				EnforceScope:  true,
 			},
 		})
 	}
