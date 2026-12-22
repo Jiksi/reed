@@ -297,7 +297,7 @@ export function AppShell({
     <SidebarProvider>
       <ReedSidebar activeJobsCount={activeJobs.length} waStatus={waStatus} />
 
-      <SidebarInset className={cn(isChatsRoute && "h-[100dvh] overflow-hidden")}>
+      <SidebarInset className={cn(isChatsRoute && "h-svh overflow-hidden")}>
         <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b bg-background/95 px-3 backdrop-blur sm:gap-3 sm:px-4 md:px-6">
           <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
             <SidebarTrigger className="-ml-1 shrink-0" />
