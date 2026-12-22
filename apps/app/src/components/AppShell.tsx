@@ -349,7 +349,7 @@ export function AppShell({
               )}
             </Button>
 
-            <DropdownMenu>
+            <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="ghost"
@@ -419,7 +419,7 @@ export function AppShell({
           className={cn(
             isChatsRoute
               ? "flex-1 min-h-0 flex flex-col w-full overflow-hidden p-0 lg:p-3 lg:max-w-7xl lg:mx-auto"
-              : "flex-1 p-3 sm:p-4 md:p-5 max-w-7xl w-full mx-auto min-w-0"
+              : "flex-1 p-3 sm:p-4 md:p-5 max-w-7xl w-full mx-auto min-w-0 overflow-x-clip"
           )}
         >
           {children}
