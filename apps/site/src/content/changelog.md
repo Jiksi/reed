@@ -4,6 +4,10 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.3.0 (2026-12-22)
+
 ### Sync
 
 - Added: Support multiple WhatsApp accounts in one reed instance with isolated sessions, per-account pause controls, and account-namespaced media storage. ([#32](https://github.com/Jiksi/reed/pull/32))
