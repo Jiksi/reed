@@ -32,7 +32,7 @@ func TestResolveGapStateAllStates(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, inGap, err := mgr.resolveGapState(ctx, zeroJID); err != nil || inGap {
+	if _, _, _, inGap, err := mgr.resolveGapState(ctx, store.DefaultAccountID, zeroJID); err != nil || inGap {
 		t.Fatalf("zero-message chat: resolveGapState = (inGap=%v, err=%v), want (false, nil)", inGap, err)
 	}
 
@@ -60,7 +60,7 @@ func TestResolveGapStateAllStates(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, inGap, err := mgr.resolveGapState(ctx, noGapJID); err != nil || inGap {
+	if _, _, _, inGap, err := mgr.resolveGapState(ctx, store.DefaultAccountID, noGapJID); err != nil || inGap {
 		t.Fatalf("no-gap chat: resolveGapState = (inGap=%v, err=%v), want (false, nil)", inGap, err)
 	}
 
@@ -91,7 +91,7 @@ func TestResolveGapStateAllStates(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	cursor, targetTS, anchorID, inGap, err := mgr.resolveGapState(ctx, gapJID)
+	cursor, targetTS, anchorID, inGap, err := mgr.resolveGapState(ctx, store.DefaultAccountID, gapJID)
 	if err != nil || !inGap || cursor == nil {
 		t.Fatalf("fresh top gap: got cursor=%v, targetTS=%d, anchorID=%q, inGap=%v, err=%v", cursor, targetTS, anchorID, inGap, err)
 	}
@@ -112,7 +112,7 @@ func TestResolveGapStateAllStates(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	cursor, targetTS, anchorID, inGap, err = mgr.resolveGapState(ctx, gapJID)
+	cursor, targetTS, anchorID, inGap, err = mgr.resolveGapState(ctx, store.DefaultAccountID, gapJID)
 	if err != nil || !inGap || cursor == nil {
 		t.Fatalf("resumable gap cursor: got cursor=%v, inGap=%v, err=%v", cursor, inGap, err)
 	}

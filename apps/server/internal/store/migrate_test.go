@@ -221,6 +221,7 @@ func TestMigrateFreshDatabase(t *testing.T) {
 		"007_chat_msg_stats",
 		"008_readable_messages_per_chat_retention",
 		"009_chat_groups_and_token_scopes",
+		"010_multi_account",
 	}
 	if len(applied) != len(wantNames) {
 		t.Fatalf("applied migration count = %d, want %d (%+v)", len(applied), len(wantNames), applied)
@@ -244,7 +245,7 @@ func TestMigrateFreshDatabase(t *testing.T) {
 
 	snap := captureSchemaSnapshot(t, ctx, st.DB())
 	for _, tbl := range []string{
-		"_migrations", "chats", "messages", "messages_fts", "allowed_chats", "settings", "audit_log",
+		"_migrations", "accounts", "chats", "messages", "messages_fts", "allowed_chats", "settings", "audit_log",
 		"chat_directory", "api_tokens", "sync_jobs", "group_members",
 		"admin_passkeys", "admin_sessions", "admin_invites", "chat_msg_stats",
 		"chat_groups", "chat_group_members",
@@ -402,8 +403,8 @@ func TestMigrateLegacyAdoption(t *testing.T) {
 		if err != nil {
 			t.Fatalf("AppliedMigrations failed: %v", err)
 		}
-		if len(applied) != 9 {
-			t.Fatalf("applied count = %d, want 9", len(applied))
+		if len(applied) != 10 {
+			t.Fatalf("applied count = %d, want 10", len(applied))
 		}
 
 		var mediaFile, urls, cursor, tokName, pkLabel string
@@ -507,8 +508,8 @@ func TestMigrateLegacyAdoption(t *testing.T) {
 		defer st.Close()
 
 		applied, err := AppliedMigrations(ctx, st.DB())
-		if err != nil || len(applied) != 9 {
-			t.Fatalf("AppliedMigrations = (%d, %v), want 9", len(applied), err)
+		if err != nil || len(applied) != 10 {
+			t.Fatalf("AppliedMigrations = (%d, %v), want 10", len(applied), err)
 		}
 		var label string
 		if err := st.DB().QueryRowContext(ctx, `SELECT label FROM allowed_chats WHERE jid = ?`, jid).Scan(&label); err != nil || label != "EmptyTrack" {
@@ -543,8 +544,8 @@ func TestMigratePendingMigrations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if state.OK || state.Reason != "behind" || len(state.Pending) != 6 {
-		t.Fatalf("expected behind with 6 pending migrations, got %+v", state)
+	if state.OK || state.Reason != "behind" || len(state.Pending) != 7 {
+		t.Fatalf("expected behind with 7 pending migrations, got %+v", state)
 	}
 
 	if err := Migrate(ctx, db, all); err != nil {
@@ -555,11 +556,11 @@ func TestMigratePendingMigrations(t *testing.T) {
 		t.Fatalf("expected OK after catching up, got %+v (err=%v)", state, err)
 	}
 
-	// Simulate adding a future 010 migration on top of an already migrated DB.
+	// Simulate adding a future 011 migration on top of an already migrated DB.
 	withExtra := append(append([]Migration(nil), all...), Migration{
-		Version:  10,
-		Name:     "010_test_tags",
-		Filename: "010_test_tags.sql",
+		Version:  11,
+		Name:     "011_test_tags",
+		Filename: "011_test_tags.sql",
 		SQL:      `CREATE TABLE chat_tags (chat_jid TEXT NOT NULL, tag TEXT NOT NULL, PRIMARY KEY (chat_jid, tag));`,
 	})
 	if err := Migrate(ctx, db, withExtra); err != nil {
@@ -567,7 +568,7 @@ func TestMigratePendingMigrations(t *testing.T) {
 	}
 
 	applied, err := AppliedMigrations(ctx, db)
-	if err != nil || len(applied) != 10 || applied[9].Name != "010_test_tags" {
+	if err != nil || len(applied) != 11 || applied[10].Name != "011_test_tags" {
 		t.Fatalf("unexpected applied migrations: %+v (err=%v)", applied, err)
 	}
 	var text string
@@ -628,25 +629,25 @@ func TestMigrateFailureRollback(t *testing.T) {
 	}
 	withBroken := append(append([]Migration(nil), all...),
 		Migration{
-			Version:  10,
-			Name:     "010_broken",
-			Filename: "010_broken.sql",
+			Version:  11,
+			Name:     "011_broken",
+			Filename: "011_broken.sql",
 			SQL:      "CREATE TABLE should_rollback (id TEXT PRIMARY KEY);\nINVALID SQL STATEMENT HERE;",
 		},
 		Migration{
-			Version:  11,
-			Name:     "011_should_not_run",
-			Filename: "011_should_not_run.sql",
+			Version:  12,
+			Name:     "012_should_not_run",
+			Filename: "012_should_not_run.sql",
 			SQL:      "CREATE TABLE should_not_exist (id TEXT PRIMARY KEY);",
 		},
 	)
 
 	err = Migrate(ctx, db, withBroken)
 	if err == nil {
-		t.Fatal("expected Migrate to fail on 010_broken.sql, got nil")
+		t.Fatal("expected Migrate to fail on 011_broken.sql, got nil")
 	}
-	if !strings.Contains(err.Error(), "010_broken.sql") {
-		t.Fatalf("expected error to mention 010_broken.sql, got: %v", err)
+	if !strings.Contains(err.Error(), "011_broken.sql") {
+		t.Fatalf("expected error to mention 011_broken.sql, got: %v", err)
 	}
 
 	for _, tbl := range []string{"should_rollback", "should_not_exist"} {
@@ -663,8 +664,8 @@ func TestMigrateFailureRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(applied) != 9 {
-		t.Fatalf("applied count = %d, want 9 (010 and 011 must not be recorded)", len(applied))
+	if len(applied) != 10 {
+		t.Fatalf("applied count = %d, want 10 (011 and 012 must not be recorded)", len(applied))
 	}
 }
 

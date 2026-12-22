@@ -117,41 +117,14 @@ func runCmd(args []string, logger *slog.Logger, logBuf *wa.LogBuffer) error {
 		return err
 	}
 
-	allowedChats, err := st.GetAllowedChats(ctx)
-	if err != nil {
-		return err
-	}
-	chatEntries := make([]privacy.ChatEntry, 0, len(allowedChats))
-	for _, c := range allowedChats {
-		chatEntries = append(chatEntries, privacy.ChatEntry{JID: c.JID, Label: c.Label})
-	}
-
 	if err := st.RunRetention(ctx, appSettings.MaxAgeDays, appSettings.AuditRetentionDays); err != nil {
 		logger.Warn("initial retention run failed", "err", err)
 	}
 	go startRetentionLoop(ctx, st, logger)
 
 	hub := wa.NewEventHub()
-
-	waSvc, err := wa.NewService(ctx, cfg.Storage.SessionDB, logger)
-	if err != nil {
-		return err
-	}
-	defer waSvc.Disconnect()
-	waSvc.SetEventHub(hub)
-	waSvc.SetStore(st)
-
-	filter := privacy.NewFilter(
-		cfg.Privacy.Mode,
-		cfg.Privacy.AllowGroups,
-		cfg.Privacy.AllowStatus,
-		cfg.Privacy.AllowNewsletters,
-		chatEntries,
-		waSvc,
-	)
-
-	syncMgr := wa.NewSyncManager(waSvc, st, hub, logger)
 	mediaDir := filepath.Join(filepath.Dir(cfg.Storage.MessagesDB), "media")
+	sessionsDir := filepath.Join(filepath.Dir(cfg.Storage.MessagesDB), "sessions")
 	crateCfg, err := st.GetCrateConnector(ctx)
 	if err != nil {
 		logger.Warn("failed to load crate connector settings; using defaults", "err", err)
@@ -159,12 +132,17 @@ func runCmd(args []string, logger *slog.Logger, logBuf *wa.LogBuffer) error {
 	}
 	mediaStore := mediastore.NewManager(mediaDir, crateCfg)
 
-	wa.RegisterIngestionHandler(ctx, waSvc, filter, st, logger, wa.HandlerOptions{
-		Hub:        hub,
-		SyncMgr:    syncMgr,
-		MediaDir:   mediaDir,
-		MediaStore: mediaStore,
+	waMgr := wa.NewManager(wa.ManagerConfig{
+		Store:            st,
+		Hub:              hub,
+		Logger:           logger,
+		DefaultSessionDB: cfg.Storage.SessionDB,
+		SessionsDir:      sessionsDir,
+		MediaDir:         mediaDir,
+		MediaStore:       mediaStore,
+		Privacy:          cfg.Privacy,
 	})
+	defer waMgr.DisconnectAll()
 
 	redactor := privacy.NewRedactor(
 		appSettings.RedactCardNumbers,
@@ -188,11 +166,11 @@ func runCmd(args []string, logger *slog.Logger, logBuf *wa.LogBuffer) error {
 		RequireAdminAuth: cfg.Auth.IsPasskeyRequired(),
 		SessionTTL:       cfg.Auth.EffectiveSessionTTL(),
 		Store:            st,
-		Filter:           filter,
 		Redactor:         redactor,
-		WAStatus:         waSvc,
-		WAControl:        waSvc,
-		SyncManager:      syncMgr,
+		WAStatus:         waMgr,
+		WAControl:        waMgr,
+		AccountMgr:       waMgr,
+		SyncManager:      waMgr.SyncManager(),
 		EventHub:         hub,
 		LogBuffer:        logBuf,
 		Logger:           logger,
@@ -240,7 +218,7 @@ func runCmd(args []string, logger *slog.Logger, logBuf *wa.LogBuffer) error {
 		}
 	}()
 
-	if err := waSvc.Start(ctx); err != nil {
+	if err := waMgr.StartAll(ctx); err != nil {
 		return err
 	}
 
@@ -338,7 +316,15 @@ func tokensCmd(args []string) error {
 			if len(groupNames) == 0 && len(t.Groups) > 0 {
 				groupNames = t.Groups
 			}
-			fmt.Printf("%s\tchats=%s\tgroups=%s\tmax_age_days=%d\n", t.Name, strings.Join(t.Chats, ","), strings.Join(groupNames, ","), t.MaxAgeDays)
+			accountNames := make([]string, 0, len(t.AccountRefs))
+			for _, a := range t.AccountRefs {
+				accountNames = append(accountNames, a.Name)
+			}
+			if len(accountNames) == 0 && len(t.Accounts) > 0 {
+				accountNames = t.Accounts
+			}
+			fmt.Printf("%s\taccounts=%s\tgroups=%s\tchats=%s\tmax_age_days=%d\n",
+				t.Name, strings.Join(accountNames, ","), strings.Join(groupNames, ","), strings.Join(t.Chats, ","), t.MaxAgeDays)
 		}
 		return nil
 
@@ -346,8 +332,9 @@ func tokensCmd(args []string) error {
 		fs := flag.NewFlagSet("tokens new", flag.ContinueOnError)
 		cfgPath := fs.String("config", "config.yaml", "path to config.yaml")
 		name := fs.String("name", "", "token name")
-		chats := fs.String("chats", "", "comma-separated chat labels/JIDs or * (defaults to * when --groups is empty)")
+		chats := fs.String("chats", "", "comma-separated chat labels/JIDs or * (defaults to * when --groups and --accounts are empty)")
 		groups := fs.String("groups", "", "comma-separated chat group names or IDs")
+		accounts := fs.String("accounts", "", "comma-separated WhatsApp account names or IDs")
 		maxAge := fs.Int("max-age", 90, "max message age in days")
 		if err := fs.Parse(args[1:]); err != nil {
 			return err
@@ -372,8 +359,9 @@ func tokensCmd(args []string) error {
 
 		chatList := splitCSV(*chats)
 		groupList := splitCSV(*groups)
+		accountList := splitCSV(*accounts)
 
-		if _, err := st.CreateTokenWithScope(context.Background(), *name, hashHex, chatList, groupList, *maxAge); err != nil {
+		if _, err := st.CreateTokenWithFullScope(context.Background(), *name, hashHex, chatList, groupList, accountList, *maxAge); err != nil {
 			return err
 		}
 
@@ -387,6 +375,7 @@ func tokensCmd(args []string) error {
 		name := fs.String("name", "", "token name")
 		chats := fs.String("chats", "", "comma-separated chat labels/JIDs or *")
 		groups := fs.String("groups", "", "comma-separated chat group names or IDs")
+		accounts := fs.String("accounts", "", "comma-separated WhatsApp account names or IDs")
 		maxAge := fs.Int("max-age", 90, "max message age in days")
 		if err := fs.Parse(args[1:]); err != nil {
 			return err
@@ -403,7 +392,8 @@ func tokensCmd(args []string) error {
 
 		chatList := splitCSV(*chats)
 		groupList := splitCSV(*groups)
-		if _, err := st.UpdateToken(context.Background(), *name, chatList, groupList, *maxAge); err != nil {
+		accountList := splitCSV(*accounts)
+		if _, err := st.UpdateTokenWithAccounts(context.Background(), *name, chatList, groupList, accountList, *maxAge); err != nil {
 			return err
 		}
 		fmt.Printf("Token %q scope updated (bearer secret unchanged).\n", *name)
@@ -444,6 +434,7 @@ func tokensCmd(args []string) error {
 func purgeCmd(args []string) error {
 	fs := flag.NewFlagSet("purge", flag.ContinueOnError)
 	cfgPath := fs.String("config", "config.yaml", "path to config.yaml")
+	account := fs.String("account", "", "optional WhatsApp account name or ID (defaults to default)")
 	chat := fs.String("chat", "", "chat label or JID to purge")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -458,11 +449,15 @@ func purgeCmd(args []string) error {
 	}
 	defer st.Close()
 
-	deleted, err := st.PurgeChat(context.Background(), *chat)
+	accID, err := st.ResolveAccountID(context.Background(), *account)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Purged %d messages for chat %q.\n", deleted, *chat)
+	deleted, err := st.PurgeChatForAccount(context.Background(), accID, *chat)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Purged %d messages for chat %q (account %s).\n", deleted, *chat, accID)
 	return nil
 }
 
@@ -505,6 +500,8 @@ func statusCmd(args []string) error {
 	if err != nil {
 		return err
 	}
+	accounts, _ := st.ListAccounts(context.Background())
+	fmt.Printf("Accounts:          %d\n", len(accounts))
 	fmt.Printf("Paused:            %v\n", stats.Paused)
 	fmt.Printf("Allowed chats:     %d\n", stats.AllowedChats)
 	fmt.Printf("Discovered chats:  %d\n", stats.DiscoveredChats)
@@ -522,18 +519,31 @@ func mcpCmd() error {
 func groupsCmd(args []string, logger *slog.Logger) error {
 	fs := flag.NewFlagSet("groups", flag.ContinueOnError)
 	cfgPath := fs.String("config", "config.yaml", "path to config.yaml")
+	account := fs.String("account", "", "optional WhatsApp account name or ID (defaults to default)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	cfg, err := config.Load(*cfgPath)
+	cfg, st, err := openStoreWithSeed(*cfgPath)
 	if err != nil {
 		return err
+	}
+	acc, err := st.GetAccount(context.Background(), *account)
+	_ = st.Close()
+	if err != nil {
+		return fmt.Errorf("resolve account %q: %w", *account, err)
+	}
+
+	sessionPath := cfg.Storage.SessionDB
+	if acc.SessionPath != "" {
+		sessionPath = acc.SessionPath
+	} else if acc.ID != store.DefaultAccountID {
+		sessionPath = filepath.Join(filepath.Dir(cfg.Storage.MessagesDB), "sessions", wa.SanitizePathSegment(acc.ID)+".db")
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	waSvc, err := wa.NewService(ctx, cfg.Storage.SessionDB, logger)
+	waSvc, err := wa.NewServiceForAccount(ctx, acc.ID, sessionPath, logger)
 	if err != nil {
 		return err
 	}

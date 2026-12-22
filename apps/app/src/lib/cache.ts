@@ -29,9 +29,10 @@ export function getDirectoryPageCacheKey(
   query: string,
   page: number,
   pageSize: number,
-  group = "all"
+  group = "all",
+  account = "all"
 ): string {
-  return `directory:page:${tab}:${group}:${query}:${page}:${pageSize}`
+  return `directory:page:${account}:${tab}:${group}:${query}:${page}:${pageSize}`
 }
 
 export function getDirectoryPageCache(
@@ -39,9 +40,12 @@ export function getDirectoryPageCache(
   query: string,
   page: number,
   pageSize: number,
-  group = "all"
+  group = "all",
+  account = "all"
 ): DirectoryPageCache | undefined {
-  return getCached<DirectoryPageCache>(getDirectoryPageCacheKey(tab, query, page, pageSize, group))
+  return getCached<DirectoryPageCache>(
+    getDirectoryPageCacheKey(tab, query, page, pageSize, group, account)
+  )
 }
 
 export function setDirectoryPageCache(
@@ -50,9 +54,10 @@ export function setDirectoryPageCache(
   page: number,
   pageSize: number,
   value: DirectoryPageCache,
-  group = "all"
+  group = "all",
+  account = "all"
 ): void {
-  setCached(getDirectoryPageCacheKey(tab, query, page, pageSize, group), value)
+  setCached(getDirectoryPageCacheKey(tab, query, page, pageSize, group, account), value)
 }
 
 export function invalidateDirectoryCache(): void {
@@ -83,14 +88,19 @@ export function setSettingsCache(settings: AppSettings): void {
   setCached("settings", settings)
 }
 
-export function getMessagesCacheKey(chat: string, msgType: string): string {
-  return `messages:${chat}:${msgType}`
+export function getMessagesCacheKey(chat: string, msgType: string, account = "all"): string {
+  return `messages:${account}:${chat}:${msgType}`
 }
 
-export function getMessagesCache(chat: string, msgType: string): AdminMessage[] | undefined {
-  return getCached<AdminMessage[]>(getMessagesCacheKey(chat, msgType))
+export function getMessagesCache(chat: string, msgType: string, account = "all"): AdminMessage[] | undefined {
+  return getCached<AdminMessage[]>(getMessagesCacheKey(chat, msgType, account))
 }
 
-export function setMessagesCache(chat: string, msgType: string, msgs: AdminMessage[]): void {
-  setCached(getMessagesCacheKey(chat, msgType), msgs)
+export function setMessagesCache(
+  chat: string,
+  msgType: string,
+  msgs: AdminMessage[],
+  account = "all"
+): void {
+  setCached(getMessagesCacheKey(chat, msgType, account), msgs)
 }

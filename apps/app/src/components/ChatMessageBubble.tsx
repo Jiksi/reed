@@ -219,7 +219,9 @@ export const ChatMessageBubble = memo(function ChatMessageBubble({
   const isForwarded = Boolean(m.forwarded || (m.forwarding_score && m.forwarding_score > 0))
   const isForwardedManyTimes = Boolean(m.forwarding_score && m.forwarding_score >= 5)
 
-  const mediaUrl = `/api/admin/media/${encodeURIComponent(m.chat_jid)}/${encodeURIComponent(m.id)}`
+  const mediaUrl = `/api/admin/media/${encodeURIComponent(m.chat_jid)}/${encodeURIComponent(m.id)}${
+    m.account_id ? `?account=${encodeURIComponent(m.account_id)}` : ""
+  }`
   const showSenderHeader = isGroup && !m.from_me && isFirstInGroup
   const showTopBadges = Boolean(m.pinned || m.is_redacted)
 

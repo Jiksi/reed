@@ -54,43 +54,43 @@ export function McpPage() {
           [
             <code key="t1" className="text-foreground">list_chats</code>,
             "—",
-            <code>query, group, limit</code>,
-            "List whitelisted chats accessible to your token with authorized groups metadata (default limit 20, max 100).",
+            <code>account, query, group, limit</code>,
+            "List whitelisted chats accessible to your token with authorized accounts and groups metadata (default limit 20, max 100).",
           ],
           [
             <code key="t2" className="text-foreground">search_messages</code>,
             <code>query</code>,
-            <code>chat, group, from, msg_type, since, until, limit</code>,
+            <code>account, chat, group, from, msg_type, since, until, limit</code>,
             "Full-text FTS5 search across allowed messages. since/until accept 24h, 7d, 30d, unix seconds, RFC3339, or YYYY-MM-DD.",
           ],
           [
             <code key="t3" className="text-foreground">get_chat_messages</code>,
             <code>chat</code>,
-            <code>msg_type, limit, before</code>,
-            "Fetch latest messages from a chat (with pagination via before).",
+            <code>account, msg_type, limit, before</code>,
+            "Fetch latest messages from a chat (with pagination via before and optional account disambiguation).",
           ],
           [
             <code key="t4" className="text-foreground">get_message_context</code>,
             <code>chat, message_id</code>,
-            <code>before, after</code>,
+            <code>account, before, after</code>,
             "Read surrounding messages before and after a specific message ID (defaults 5/5).",
           ],
           [
             <code key="t5" className="text-foreground">get_chat_stats</code>,
             <code>chat</code>,
-            "—",
+            <code>account</code>,
             "Message count, media type breakdown, top senders, and time range summary.",
           ],
           [
             <code key="t6" className="text-foreground">list_shared_links</code>,
             "—",
-            <code>chat, group, query, since, until, limit</code>,
+            <code>account, chat, group, query, since, until, limit</code>,
             "List HTTP/HTTPS URLs shared in allowed chats.",
           ],
           [
             <code key="t7" className="text-foreground">get_message_media</code>,
             <code>chat, message_id</code>,
-            "—",
+            <code>account</code>,
             "Retrieve inline images/audio (<= 4 MB) or metadata + pre-signed URLs for videos/files (Local Disk or Crate).",
           ],
         ]}
@@ -143,37 +143,37 @@ export function RestApiPage() {
           ],
           [
             <code key="e2" className="text-foreground">GET /chats</code>,
-            <code>q, group, limit</code>,
-            "List whitelisted chats and authorized groups in token scope.",
+            <code>account, q, group, limit</code>,
+            "List whitelisted chats, authorized accounts, and groups in token scope.",
           ],
           [
             <code key="e3" className="text-foreground">GET /chats/&#123;chat&#125;/messages</code>,
-            <code>msg_type, limit, before, after</code>,
-            "Paginated redacted messages.",
+            <code>account, msg_type, limit, before, after</code>,
+            "Paginated redacted messages (returns 409 ambiguous_chat if label matches multiple accounts without account param).",
           ],
           [
             <code key="e4" className="text-foreground">GET /chats/&#123;chat&#125;/messages/&#123;id&#125;/media</code>,
-            <code>meta=1</code>,
+            <code>account, meta=1</code>,
             "Stream stored attachment or return JSON metadata & Crate pre-signed URL.",
           ],
           [
             <code key="e5" className="text-foreground">GET /chats/&#123;chat&#125;/stats</code>,
-            "—",
+            <code>account</code>,
             "Chat activity statistics and top senders.",
           ],
           [
             <code key="e6" className="text-foreground">GET /search</code>,
-            <code>q, chat, group, from, msg_type, since, until, limit</code>,
+            <code>q, account, chat, group, from, msg_type, since, until, limit</code>,
             "Full-text FTS5 search.",
           ],
           [
             <code key="e7" className="text-foreground">GET /messages/&#123;id&#125;/context</code>,
-            <code>chat, before, after</code>,
+            <code>chat, account, before, after</code>,
             "Surrounding messages before/after target ID.",
           ],
           [
             <code key="e8" className="text-foreground">GET /links</code>,
-            <code>chat, group, q, since, until, limit</code>,
+            <code>account, chat, group, q, since, until, limit</code>,
             "Shared URLs extracted from messages.",
           ],
         ]}
@@ -217,12 +217,12 @@ export function CliPage() {
             "Start stdio MCP server wrapping the local REST API (uses REED_URL and REED_TOKEN).",
           ],
           [
-            <code key="c3" className="text-foreground">reed tokens new --name &lt;name&gt; [--chats &quot;*&quot;] [--groups &quot;work&quot;] [--max-age 90]</code>,
-            "Create a new bearer token scoped to chats and/or dynamic chat groups (prints raw token once; stores SHA-256 hash only).",
+            <code key="c3" className="text-foreground">reed tokens new --name &lt;name&gt; [--accounts &quot;Work&quot;] [--chats &quot;*&quot;] [--groups &quot;work&quot;] [--max-age 90]</code>,
+            "Create a new bearer token scoped to accounts, chats, and/or dynamic chat groups (prints raw token once; stores SHA-256 hash only).",
           ],
           [
-            <code key="c3b" className="text-foreground">reed tokens update --name &lt;name&gt; [--chats ...] [--groups ...] [--max-age 90]</code>,
-            "Edit a token's group/chat scope and max age in place without rotating its secret bearer token.",
+            <code key="c3b" className="text-foreground">reed tokens update --name &lt;name&gt; [--accounts ...] [--chats ...] [--groups ...] [--max-age 90]</code>,
+            "Edit a token's account/group/chat scope and max age in place without rotating its secret bearer token.",
           ],
           [
             <code key="c4" className="text-foreground">reed tokens list</code>,
@@ -233,11 +233,11 @@ export function CliPage() {
             "Revoke an existing token immediately.",
           ],
           [
-            <code key="c6" className="text-foreground">reed groups [-config config.yaml]</code>,
+            <code key="c6" className="text-foreground">reed groups [-config config.yaml] [--account &lt;id or name&gt;]</code>,
             "Connect briefly and print joined WhatsApp groups with their JIDs.",
           ],
           [
-            <code key="c7" className="text-foreground">reed purge --chat &quot;&lt;label or JID&gt;&quot;</code>,
+            <code key="c7" className="text-foreground">reed purge --chat &quot;&lt;label or JID&gt;&quot; [--account &lt;id or name&gt;]</code>,
             "Permanently delete all stored messages for a chat.",
           ],
           [
@@ -338,12 +338,12 @@ audit:
             "SQLite database with messages, FTS5 index, whitelist, settings, token hashes, and audit logs (0600 permissions).",
           ],
           [
-            <code key="d2" className="text-foreground">data/session.db</code>,
-            "WhatsApp linked-device keys (whatsmeow session).",
+            <code key="d2" className="text-foreground">data/session.db &amp; data/sessions/&lt;id&gt;.db</code>,
+            "Isolated WhatsApp linked-device keys (whatsmeow session) for the default and additional accounts.",
           ],
           [
-            <code key="d3" className="text-foreground">data/media/</code>,
-            "Optional locally downloaded attachments.",
+            <code key="d3" className="text-foreground">data/media/&lt;account_id&gt;/</code>,
+            "Optional locally downloaded attachments namespaced by account.",
           ],
           [
             <code key="d4" className="text-foreground">REED_URL / REED_TOKEN</code>,

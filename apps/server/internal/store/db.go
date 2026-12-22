@@ -97,10 +97,10 @@ func rebuildChatMsgStatsExec(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("clear chat_msg_stats: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO chat_msg_stats (chat_jid, msg_count, min_ts, max_ts)
-		SELECT chat_jid, COUNT(*), COALESCE(MIN(ts), 0), COALESCE(MAX(ts), 0)
+		INSERT INTO chat_msg_stats (account_id, chat_jid, msg_count, min_ts, max_ts)
+		SELECT account_id, chat_jid, COUNT(*), COALESCE(MIN(ts), 0), COALESCE(MAX(ts), 0)
 		FROM messages
-		GROUP BY chat_jid
+		GROUP BY account_id, chat_jid
 	`); err != nil {
 		return fmt.Errorf("populate chat_msg_stats: %w", err)
 	}
@@ -132,11 +132,11 @@ func (s *Store) SyncConfig(ctx context.Context, chats []privacy.ChatEntry, maxAg
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if _, err := tx.ExecContext(ctx, `DELETE FROM allowed_chats`); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM allowed_chats WHERE account_id = ?`, DefaultAccountID); err != nil {
 		return fmt.Errorf("clear allowed_chats: %w", err)
 	}
 
-	stmt, err := tx.PrepareContext(ctx, `INSERT INTO allowed_chats (jid, label) VALUES (?, ?)`)
+	stmt, err := tx.PrepareContext(ctx, `INSERT INTO allowed_chats (account_id, jid, label) VALUES (?, ?, ?)`)
 	if err != nil {
 		return fmt.Errorf("prepare allowed_chats insert: %w", err)
 	}
@@ -146,7 +146,7 @@ func (s *Store) SyncConfig(ctx context.Context, chats []privacy.ChatEntry, maxAg
 		if c.JID == "" || c.Label == "" {
 			continue
 		}
-		if _, err := stmt.ExecContext(ctx, c.JID, c.Label); err != nil {
+		if _, err := stmt.ExecContext(ctx, DefaultAccountID, c.JID, c.Label); err != nil {
 			return fmt.Errorf("insert allowed_chat %q: %w", c.Label, err)
 		}
 	}
@@ -195,9 +195,9 @@ func (s *Store) SeedFromConfigIfNeeded(ctx context.Context, cfg *config.Config) 
 			continue
 		}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT OR IGNORE INTO allowed_chats (jid, label, max_age_days, download_media, added_at)
-			VALUES (?, ?, 0, 0, ?)
-		`, jid, label, now); err != nil {
+			INSERT OR IGNORE INTO allowed_chats (account_id, jid, label, max_age_days, download_media, added_at)
+			VALUES (?, ?, ?, 0, 0, ?)
+		`, DefaultAccountID, jid, label, now); err != nil {
 			return fmt.Errorf("seed allowed_chat %q: %w", label, err)
 		}
 		isGroup := 0
@@ -205,9 +205,9 @@ func (s *Store) SeedFromConfigIfNeeded(ctx context.Context, cfg *config.Config) 
 			isGroup = 1
 		}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT OR IGNORE INTO chat_directory (jid, name, is_group, source, updated_at)
-			VALUES (?, ?, ?, 'config', ?)
-		`, jid, label, isGroup, now); err != nil {
+			INSERT OR IGNORE INTO chat_directory (account_id, jid, name, is_group, source, updated_at)
+			VALUES (?, ?, ?, ?, 'config', ?)
+		`, DefaultAccountID, jid, label, isGroup, now); err != nil {
 			return fmt.Errorf("seed chat_directory %q: %w", label, err)
 		}
 	}
@@ -220,7 +220,8 @@ func (s *Store) SeedFromConfigIfNeeded(ctx context.Context, cfg *config.Config) 
 		}
 		chats := tok.Chats
 		groups := tok.Groups
-		if len(chats) == 0 && len(groups) == 0 {
+		accounts := tok.Accounts
+		if len(chats) == 0 && len(groups) == 0 && len(accounts) == 0 {
 			chats = []string{"*"}
 		}
 		if chats == nil {
@@ -229,16 +230,20 @@ func (s *Store) SeedFromConfigIfNeeded(ctx context.Context, cfg *config.Config) 
 		if groups == nil {
 			groups = []string{}
 		}
+		if accounts == nil {
+			accounts = []string{}
+		}
 		chatsJSON, _ := json.Marshal(chats)
 		groupsJSON, _ := json.Marshal(groups)
+		accountsJSON, _ := json.Marshal(accounts)
 		maxAge := tok.MaxAgeDays
 		if maxAge <= 0 {
 			maxAge = cfg.Privacy.MaxAgeDays
 		}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT OR IGNORE INTO api_tokens (name, sha256, chats_json, groups_json, max_age_days, created_at)
-			VALUES (?, ?, ?, ?, ?, ?)
-		`, tok.Name, hashHex, string(chatsJSON), string(groupsJSON), maxAge, now); err != nil {
+			INSERT OR IGNORE INTO api_tokens (name, sha256, chats_json, groups_json, accounts_json, max_age_days, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?)
+		`, tok.Name, hashHex, string(chatsJSON), string(groupsJSON), string(accountsJSON), maxAge, now); err != nil {
 			return fmt.Errorf("seed token %q: %w", tok.Name, err)
 		}
 	}

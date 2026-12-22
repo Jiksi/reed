@@ -152,6 +152,11 @@ func (s *Store) GetAuditSummary(ctx context.Context, days int) (AuditSummary, er
 }
 
 func (s *Store) PurgeChat(ctx context.Context, chatRef string) (int64, error) {
+	return s.PurgeChatForAccount(ctx, DefaultAccountID, chatRef)
+}
+
+func (s *Store) PurgeChatForAccount(ctx context.Context, accountID, chatRef string) (int64, error) {
+	accountID = NormalizeAccountID(accountID)
 	ref := strings.TrimSpace(chatRef)
 	if ref == "" {
 		return 0, ErrNotFound
@@ -159,13 +164,13 @@ func (s *Store) PurgeChat(ctx context.Context, chatRef string) (int64, error) {
 
 	var chatJID string
 	err := s.db.QueryRowContext(ctx,
-		`SELECT jid FROM allowed_chats WHERE jid = ? OR LOWER(label) = LOWER(?)
+		`SELECT jid FROM allowed_chats WHERE account_id = ? AND (jid = ? OR LOWER(label) = LOWER(?))
 		 UNION
-		 SELECT jid FROM chats WHERE jid = ? OR LOWER(name) = LOWER(?)
+		 SELECT jid FROM chats WHERE account_id = ? AND (jid = ? OR LOWER(name) = LOWER(?))
 		 UNION
-		 SELECT jid FROM chat_directory WHERE jid = ? OR LOWER(name) = LOWER(?)
+		 SELECT jid FROM chat_directory WHERE account_id = ? AND (jid = ? OR LOWER(name) = LOWER(?))
 		 LIMIT 1`,
-		ref, ref, ref, ref, ref, ref,
+		accountID, ref, ref, accountID, ref, ref, accountID, ref, ref,
 	).Scan(&chatJID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, ErrNotFound
@@ -180,17 +185,17 @@ func (s *Store) PurgeChat(ctx context.Context, chatRef string) (int64, error) {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	res, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE chat_jid = ?`, chatJID)
+	res, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE account_id = ? AND chat_jid = ?`, accountID, chatJID)
 	if err != nil {
 		return 0, fmt.Errorf("delete chat messages: %w", err)
 	}
 	deleted, _ := res.RowsAffected()
 
-	if _, err := tx.ExecContext(ctx, `DELETE FROM chat_msg_stats WHERE chat_jid = ?`, chatJID); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM chat_msg_stats WHERE account_id = ? AND chat_jid = ?`, accountID, chatJID); err != nil {
 		return 0, fmt.Errorf("delete chat stats: %w", err)
 	}
 
-	if _, err := tx.ExecContext(ctx, `DELETE FROM chats WHERE jid = ?`, chatJID); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM chats WHERE account_id = ? AND jid = ?`, accountID, chatJID); err != nil {
 		return 0, fmt.Errorf("delete chat metadata: %w", err)
 	}
 
@@ -202,8 +207,8 @@ func (s *Store) PurgeChat(ctx context.Context, chatRef string) (int64, error) {
 		    gap_cursor_from_me = 0,
 		    gap_target_ts = 0,
 		    gap_synced_anchor_id = NULL
-		WHERE jid = ?
-	`, chatJID); err != nil {
+		WHERE account_id = ? AND jid = ?
+	`, accountID, chatJID); err != nil {
 		return 0, fmt.Errorf("reset chat gap state: %w", err)
 	}
 
@@ -246,8 +251,13 @@ func (s *Store) RunRetention(ctx context.Context, maxAgeDays, auditRetentionDays
 
 	if _, err := s.db.ExecContext(ctx, `
 		DELETE FROM messages
-		WHERE chat_jid IN (SELECT jid FROM allowed_chats WHERE max_age_days > 0)
-		  AND ts < ? - (SELECT max_age_days * 86400 FROM allowed_chats WHERE allowed_chats.jid = messages.chat_jid)
+		WHERE EXISTS (
+			SELECT 1 FROM allowed_chats a
+			WHERE a.account_id = messages.account_id
+			  AND a.jid = messages.chat_jid
+			  AND a.max_age_days > 0
+			  AND messages.ts < ? - a.max_age_days * 86400
+		)
 	`, now.Unix()); err != nil {
 		return fmt.Errorf("retention per-chat messages: %w", err)
 	}
@@ -257,7 +267,12 @@ func (s *Store) RunRetention(ctx context.Context, maxAgeDays, auditRetentionDays
 		if _, err := s.db.ExecContext(ctx, `
 			DELETE FROM messages
 			WHERE ts < ?
-			  AND chat_jid NOT IN (SELECT jid FROM allowed_chats WHERE max_age_days != 0)
+			  AND NOT EXISTS (
+				SELECT 1 FROM allowed_chats a
+				WHERE a.account_id = messages.account_id
+				  AND a.jid = messages.chat_jid
+				  AND a.max_age_days != 0
+			  )
 		`, cutoff); err != nil {
 			return fmt.Errorf("retention global messages: %w", err)
 		}
@@ -288,20 +303,47 @@ type Stats struct {
 }
 
 func (s *Store) GetStats(ctx context.Context) (Stats, error) {
+	return s.GetStatsByAccount(ctx, "")
+}
+
+func (s *Store) GetStatsByAccount(ctx context.Context, accountID string) (Stats, error) {
 	var st Stats
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM allowed_chats`).Scan(&st.AllowedChats); err != nil {
-		return st, err
+	acc := strings.TrimSpace(accountID)
+	if strings.EqualFold(acc, "all") {
+		acc = ""
 	}
-	dirCounts, err := s.GetDirectoryCounts(ctx)
-	if err != nil {
-		return st, err
-	}
-	st.DiscoveredChats = dirCounts.All
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM readable_messages`).Scan(&st.ReadableMessages); err != nil {
-		return st, err
-	}
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM messages`).Scan(&st.TotalMessages); err != nil {
-		return st, err
+	if acc != "" {
+		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM allowed_chats WHERE account_id = ?`, acc).Scan(&st.AllowedChats); err != nil {
+			return st, err
+		}
+		dirCounts, err := s.GetDirectoryCountsByAccount(ctx, acc)
+		if err != nil {
+			return st, err
+		}
+		st.DiscoveredChats = dirCounts.All
+		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM readable_messages WHERE account_id = ?`, acc).Scan(&st.ReadableMessages); err != nil {
+			return st, err
+		}
+		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM messages WHERE account_id = ?`, acc).Scan(&st.TotalMessages); err != nil {
+			return st, err
+		}
+		_ = s.db.QueryRowContext(ctx, `SELECT COALESCE(MIN(ts), 0), COALESCE(MAX(ts), 0) FROM readable_messages WHERE account_id = ?`, acc).Scan(&st.OldestMessageTS, &st.NewestMessageTS)
+	} else {
+		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM allowed_chats`).Scan(&st.AllowedChats); err != nil {
+			return st, err
+		}
+		dirCounts, err := s.GetDirectoryCounts(ctx)
+		if err != nil {
+			return st, err
+		}
+		st.DiscoveredChats = dirCounts.All
+		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM readable_messages`).Scan(&st.ReadableMessages); err != nil {
+			return st, err
+		}
+		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM messages`).Scan(&st.TotalMessages); err != nil {
+			return st, err
+		}
+		_ = s.db.QueryRowContext(ctx, `SELECT COALESCE(MIN(ts), 0), COALESCE(MAX(ts), 0) FROM readable_messages`).Scan(&st.OldestMessageTS, &st.NewestMessageTS)
 	}
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_log`).Scan(&st.AuditEntries); err != nil {
 		return st, err
@@ -309,7 +351,6 @@ func (s *Store) GetStats(ctx context.Context) (Stats, error) {
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM api_tokens`).Scan(&st.ActiveTokens); err != nil {
 		return st, err
 	}
-	_ = s.db.QueryRowContext(ctx, `SELECT COALESCE(MIN(ts), 0), COALESCE(MAX(ts), 0) FROM readable_messages`).Scan(&st.OldestMessageTS, &st.NewestMessageTS)
 	paused, err := s.IsPaused(ctx)
 	if err != nil {
 		return st, err

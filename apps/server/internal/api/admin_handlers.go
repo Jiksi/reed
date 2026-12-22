@@ -26,6 +26,8 @@ import (
 )
 
 type adminMessage struct {
+	AccountID       string                  `json:"account_id,omitempty"`
+	Account         string                  `json:"account,omitempty"`
 	ID              string                  `json:"id"`
 	Chat            string                  `json:"chat"`
 	ChatJID         string                  `json:"chat_jid"`
@@ -64,6 +66,8 @@ func (s *Server) toAdminMessage(m store.MessageView) adminMessage {
 		redacted = s.cfg.Redactor.SanitizeOutput(m.Text)
 	}
 	return adminMessage{
+		AccountID:       m.AccountID,
+		Account:         m.Account,
 		ID:              m.ID,
 		Chat:            m.Chat,
 		ChatJID:         m.ChatJID,
@@ -106,11 +110,73 @@ func (s *Server) currentWAStatus() wa.StatusSnapshot {
 	return wa.StatusSnapshot{State: state}
 }
 
+type adminAccountView struct {
+	store.Account
+	Status         wa.StatusSnapshot `json:"status"`
+	SessionDisplay string            `json:"session_display,omitempty"`
+}
+
+func (s *Server) listAdminAccounts(ctx context.Context) ([]adminAccountView, error) {
+	if s.cfg.Store == nil {
+		return []adminAccountView{}, nil
+	}
+	accounts, err := s.cfg.Store.ListAccounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var statusMap map[string]wa.StatusSnapshot
+	if s.cfg.AccountMgr != nil {
+		statusMap = s.cfg.AccountMgr.AllStatuses()
+	}
+	out := make([]adminAccountView, 0, len(accounts))
+	for _, acc := range accounts {
+		var st wa.StatusSnapshot
+		if statusMap != nil {
+			if found, ok := statusMap[acc.ID]; ok {
+				st = found
+			} else {
+				st = wa.StatusSnapshot{AccountID: acc.ID, State: "disconnected", Phone: acc.Phone, PushName: acc.PushName}
+			}
+		} else if acc.ID == store.DefaultAccountID {
+			st = s.currentWAStatus()
+			st.AccountID = acc.ID
+		} else {
+			st = wa.StatusSnapshot{AccountID: acc.ID, State: "disconnected", Phone: acc.Phone, PushName: acc.PushName}
+		}
+		if st.Phone == "" {
+			st.Phone = acc.Phone
+		}
+		if st.PushName == "" {
+			st.PushName = acc.PushName
+		}
+		sessionDisp := "data/sessions/" + acc.ID + ".db"
+		if acc.ID == store.DefaultAccountID {
+			sessionDisp = "data/session.db"
+		}
+		if s.cfg.AccountMgr != nil {
+			sessionDisp = s.cfg.AccountMgr.SessionDisplayPathFor(acc)
+		}
+		out = append(out, adminAccountView{
+			Account:        acc,
+			Status:         st,
+			SessionDisplay: sessionDisp,
+		})
+	}
+	return out, nil
+}
+
 func (s *Server) reloadFilterFromStore(ctx context.Context) error {
+	return s.reloadFilterForAccount(ctx, "")
+}
+
+func (s *Server) reloadFilterForAccount(ctx context.Context, accountID string) error {
+	if s.cfg.AccountMgr != nil {
+		return s.cfg.AccountMgr.ReloadFilter(ctx, accountID)
+	}
 	if s.cfg.Filter == nil || s.cfg.Store == nil {
 		return nil
 	}
-	allowed, err := s.cfg.Store.GetAllowedChats(ctx)
+	allowed, err := s.cfg.Store.GetAllowedChatsForAccount(ctx, store.DefaultAccountID)
 	if err != nil {
 		return err
 	}
@@ -124,12 +190,16 @@ func (s *Server) reloadFilterFromStore(ctx context.Context) error {
 
 func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	stats, err := s.cfg.Store.GetStats(ctx)
+	accountFilter := strings.TrimSpace(r.URL.Query().Get("account"))
+	if strings.EqualFold(accountFilter, "all") {
+		accountFilter = ""
+	}
+	stats, err := s.cfg.Store.GetStatsByAccount(ctx, accountFilter)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
-	jobs, err := s.cfg.Store.ListSyncJobs(ctx, 10)
+	jobs, err := s.cfg.Store.ListSyncJobsByAccount(ctx, accountFilter, 10)
 	if err != nil {
 		jobs = []store.SyncJob{}
 	}
@@ -143,9 +213,19 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 			TopEndpoints: []store.AuditEndpointStat{},
 		}
 	}
+	accounts, err := s.listAdminAccounts(ctx)
+	if err != nil {
+		accounts = []adminAccountView{}
+	}
+
+	waStatus := s.currentWAStatus()
+	if accountFilter != "" && s.cfg.AccountMgr != nil {
+		waStatus = s.cfg.AccountMgr.AccountStatus(accountFilter)
+	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"wa_status":     s.currentWAStatus(),
+		"wa_status":     waStatus,
+		"accounts":      accounts,
 		"stats":         stats,
 		"recent_jobs":   jobs,
 		"audit_summary": auditSum,
@@ -178,6 +258,9 @@ func (s *Server) handleAdminEvents(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sendEvent("wa_status", s.currentWAStatus())
+	if accounts, err := s.listAdminAccounts(r.Context()); err == nil {
+		sendEvent("accounts_snapshot", accounts)
+	}
 
 	if s.cfg.EventHub == nil {
 		<-r.Context().Done()
@@ -239,7 +322,14 @@ func (s *Server) handleAdminWARefreshDirectory(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusServiceUnavailable, "wa_unavailable", "WhatsApp service is not active")
 		return
 	}
-	count, err := s.cfg.WAControl.RefreshDirectory(r.Context(), s.cfg.Store)
+	accountFilter := strings.TrimSpace(r.URL.Query().Get("account"))
+	var count int
+	var err error
+	if s.cfg.AccountMgr != nil {
+		count, err = s.cfg.AccountMgr.RefreshDirectoryAccount(r.Context(), accountFilter)
+	} else {
+		count, err = s.cfg.WAControl.RefreshDirectory(r.Context(), s.cfg.Store)
+	}
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "refresh_failed", err.Error())
 		return
@@ -247,7 +337,350 @@ func (s *Server) handleAdminWARefreshDirectory(w http.ResponseWriter, r *http.Re
 	writeJSON(w, http.StatusOK, map[string]any{"updated": count})
 }
 
+func (s *Server) handleAdminListAccounts(w http.ResponseWriter, r *http.Request) {
+	accounts, err := s.listAdminAccounts(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"count":    len(accounts),
+		"accounts": accounts,
+	})
+}
+
+func (s *Server) handleAdminCreateAccount(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name  string `json:"name"`
+		Color string `json:"color"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON payload")
+		return
+	}
+
+	var acc store.Account
+	var status wa.StatusSnapshot
+	var err error
+	if s.cfg.AccountMgr != nil {
+		acc, status, err = s.cfg.AccountMgr.AddAccount(r.Context(), req.Name, req.Color)
+	} else {
+		acc, err = s.cfg.Store.CreateAccount(r.Context(), req.Name, req.Color)
+		status = wa.StatusSnapshot{AccountID: acc.ID, State: "disconnected"}
+		if err == nil && s.cfg.EventHub != nil {
+			s.cfg.EventHub.Publish("accounts_updated", map[string]any{"action": "created", "account_id": acc.ID})
+		}
+	}
+	if errors.Is(err, store.ErrInvalidInput) {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	if errors.Is(err, store.ErrConflict) {
+		writeError(w, http.StatusConflict, "account_exists", err.Error())
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
+	sessionDisp := "data/sessions/" + acc.ID + ".db"
+	if s.cfg.AccountMgr != nil {
+		sessionDisp = s.cfg.AccountMgr.SessionDisplayPathFor(acc)
+	}
+	writeJSON(w, http.StatusCreated, adminAccountView{
+		Account:        acc,
+		Status:         status,
+		SessionDisplay: sessionDisp,
+	})
+}
+
+func (s *Server) handleAdminUpdateAccount(w http.ResponseWriter, r *http.Request) {
+	id, err := url.PathUnescape(chi.URLParam(r, "id"))
+	if err != nil || strings.TrimSpace(id) == "" {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid account id")
+		return
+	}
+	var req struct {
+		Name  string `json:"name"`
+		Color string `json:"color"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON payload")
+		return
+	}
+	acc, err := s.cfg.Store.UpdateAccount(r.Context(), id, req.Name, req.Color)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "account not found")
+		return
+	}
+	if errors.Is(err, store.ErrInvalidInput) {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	if errors.Is(err, store.ErrConflict) {
+		writeError(w, http.StatusConflict, "account_exists", err.Error())
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
+	if s.cfg.EventHub != nil {
+		s.cfg.EventHub.Publish("accounts_updated", map[string]any{"action": "updated", "account_id": acc.ID})
+	}
+	status := wa.StatusSnapshot{AccountID: acc.ID, State: "disconnected", Phone: acc.Phone, PushName: acc.PushName}
+	sessionDisp := "data/sessions/" + acc.ID + ".db"
+	if acc.ID == store.DefaultAccountID {
+		sessionDisp = "data/session.db"
+	}
+	if s.cfg.AccountMgr != nil {
+		status = s.cfg.AccountMgr.AccountStatus(acc.ID)
+		sessionDisp = s.cfg.AccountMgr.SessionDisplayPathFor(acc)
+	}
+	writeJSON(w, http.StatusOK, adminAccountView{
+		Account:        acc,
+		Status:         status,
+		SessionDisplay: sessionDisp,
+	})
+}
+
+func (s *Server) handleAdminDeleteAccount(w http.ResponseWriter, r *http.Request) {
+	id, err := url.PathUnescape(chi.URLParam(r, "id"))
+	if err != nil || strings.TrimSpace(id) == "" {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid account id")
+		return
+	}
+	if s.cfg.AccountMgr != nil {
+		err = s.cfg.AccountMgr.RemoveAccount(r.Context(), id)
+	} else {
+		var deleted bool
+		deleted, err = s.cfg.Store.DeleteAccount(r.Context(), id)
+		if err == nil && !deleted {
+			err = store.ErrNotFound
+		}
+		if err == nil {
+			safeAcc := wa.SanitizePathSegment(id)
+			if s.cfg.MediaStore != nil {
+				_ = s.cfg.MediaStore.DeleteAccountMedia(r.Context(), safeAcc)
+			} else if s.cfg.MediaDir != "" {
+				_ = os.RemoveAll(filepath.Join(s.cfg.MediaDir, safeAcc))
+			}
+			if s.cfg.EventHub != nil {
+				s.cfg.EventHub.Publish("accounts_updated", map[string]any{"action": "removed", "account_id": id})
+			}
+		}
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "account not found")
+		return
+	}
+	if errors.Is(err, store.ErrInvalidInput) {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
+	if s.cfg.DynamicAuth != nil {
+		_ = s.cfg.DynamicAuth.Reload(r.Context())
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "id": id})
+}
+
+func (s *Server) handleAdminAccountConnect(w http.ResponseWriter, r *http.Request) {
+	id, err := url.PathUnescape(chi.URLParam(r, "id"))
+	if err != nil || strings.TrimSpace(id) == "" {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid account id")
+		return
+	}
+	if s.cfg.AccountMgr != nil {
+		st, err := s.cfg.AccountMgr.ReconnectAccount(r.Context(), id)
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "not_found", "account not found")
+			return
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "wa_connect_failed", err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, st)
+		return
+	}
+	if s.cfg.WAControl == nil {
+		writeError(w, http.StatusServiceUnavailable, "wa_unavailable", "WhatsApp service is not active")
+		return
+	}
+	if err := s.cfg.WAControl.Reconnect(context.Background()); err != nil {
+		writeError(w, http.StatusInternalServerError, "wa_connect_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, s.currentWAStatus())
+}
+
+func (s *Server) handleAdminAccountLogout(w http.ResponseWriter, r *http.Request) {
+	id, err := url.PathUnescape(chi.URLParam(r, "id"))
+	if err != nil || strings.TrimSpace(id) == "" {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid account id")
+		return
+	}
+	if s.cfg.AccountMgr != nil {
+		st, err := s.cfg.AccountMgr.LogoutAccount(r.Context(), id)
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "not_found", "account not found")
+			return
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "wa_logout_failed", err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, st)
+		return
+	}
+	if s.cfg.WAControl == nil {
+		writeError(w, http.StatusServiceUnavailable, "wa_unavailable", "WhatsApp service is not active")
+		return
+	}
+	if err := s.cfg.WAControl.Logout(r.Context()); err != nil {
+		writeError(w, http.StatusInternalServerError, "wa_logout_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, s.currentWAStatus())
+}
+
+func (s *Server) handleAdminAccountResetSession(w http.ResponseWriter, r *http.Request) {
+	id, err := url.PathUnescape(chi.URLParam(r, "id"))
+	if err != nil || strings.TrimSpace(id) == "" {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid account id")
+		return
+	}
+	if s.cfg.AccountMgr != nil {
+		st, err := s.cfg.AccountMgr.ResetSessionAccount(r.Context(), id)
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "not_found", "account not found")
+			return
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "reset_failed", err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"reset": "session", "account_id": id, "wa_status": st})
+		return
+	}
+	if s.cfg.WAControl == nil {
+		writeError(w, http.StatusServiceUnavailable, "wa_unavailable", "WhatsApp service is not active")
+		return
+	}
+	if err := s.cfg.WAControl.ResetSession(r.Context()); err != nil {
+		writeError(w, http.StatusInternalServerError, "reset_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"reset": "session", "account_id": id, "wa_status": s.currentWAStatus()})
+}
+
+func (s *Server) handleAdminAccountResetData(w http.ResponseWriter, r *http.Request) {
+	id, err := url.PathUnescape(chi.URLParam(r, "id"))
+	if err != nil || strings.TrimSpace(id) == "" {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid account id")
+		return
+	}
+	acc, err := s.cfg.Store.GetAccount(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "account not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
+
+	var status wa.StatusSnapshot
+	if s.cfg.AccountMgr != nil {
+		status, err = s.cfg.AccountMgr.ResetSessionAccount(r.Context(), acc.ID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "reset_session_failed", err.Error())
+			return
+		}
+	} else if s.cfg.WAControl != nil {
+		if err := s.cfg.WAControl.ResetSession(r.Context()); err != nil {
+			writeError(w, http.StatusInternalServerError, "reset_session_failed", err.Error())
+			return
+		}
+		status = s.currentWAStatus()
+	}
+	if err := s.cfg.Store.ResetAccountDataForAccount(r.Context(), acc.ID); err != nil {
+		writeError(w, http.StatusInternalServerError, "reset_account_failed", err.Error())
+		return
+	}
+	safeAcc := wa.SanitizePathSegment(acc.ID)
+	if s.cfg.MediaStore != nil {
+		_ = s.cfg.MediaStore.DeleteAccountMedia(r.Context(), safeAcc)
+	} else if s.cfg.MediaDir != "" {
+		_ = os.RemoveAll(filepath.Join(s.cfg.MediaDir, safeAcc))
+	}
+	_ = s.reloadFilterForAccount(r.Context(), acc.ID)
+	if s.cfg.EventHub != nil {
+		s.cfg.EventHub.Publish("whitelist_updated", map[string]any{"reset": "account", "account_id": acc.ID})
+		s.cfg.EventHub.Publish("accounts_updated", map[string]any{"action": "reset", "account_id": acc.ID})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"reset":      "account",
+		"account_id": acc.ID,
+		"wa_status":  status,
+	})
+}
+
+func (s *Server) handleAdminSetAccountPaused(paused bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, err := url.PathUnescape(chi.URLParam(r, "id"))
+		if err != nil || strings.TrimSpace(id) == "" {
+			writeError(w, http.StatusBadRequest, "bad_request", "invalid account id")
+			return
+		}
+		if s.cfg.AccountMgr != nil {
+			err = s.cfg.AccountMgr.SetAccountPaused(r.Context(), id, paused)
+		} else {
+			err = s.cfg.Store.SetAccountPaused(r.Context(), id, paused)
+			if err == nil && s.cfg.EventHub != nil {
+				s.cfg.EventHub.Publish("accounts_updated", map[string]any{"action": "paused", "account_id": id, "paused": paused})
+			}
+		}
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "not_found", "account not found")
+			return
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"account_id": id, "paused": paused})
+	}
+}
+
+func (s *Server) handleAdminAccountRefreshDirectory(w http.ResponseWriter, r *http.Request) {
+	id, err := url.PathUnescape(chi.URLParam(r, "id"))
+	if err != nil || strings.TrimSpace(id) == "" {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid account id")
+		return
+	}
+	if s.cfg.AccountMgr == nil {
+		writeError(w, http.StatusServiceUnavailable, "wa_unavailable", "WhatsApp service is not active")
+		return
+	}
+	count, err := s.cfg.AccountMgr.RefreshDirectoryAccount(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "account not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "refresh_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"account_id": id, "updated": count})
+}
+
 func (s *Server) handleAdminDirectory(w http.ResponseWriter, r *http.Request) {
+	account := r.URL.Query().Get("account")
 	q := r.URL.Query().Get("q")
 	chatType := r.URL.Query().Get("type")
 	wl := r.URL.Query().Get("whitelisted")
@@ -268,7 +701,7 @@ func (s *Server) handleAdminDirectory(w http.ResponseWriter, r *http.Request) {
 		if limit > 200 {
 			limit = 200
 		}
-		page, err := s.cfg.Store.ListDirectoryPageFiltered(r.Context(), q, chatType, wl, group, limit, offset)
+		page, err := s.cfg.Store.ListDirectoryPageByAccount(r.Context(), account, q, chatType, wl, group, limit, offset)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 			return
@@ -288,7 +721,7 @@ func (s *Server) handleAdminDirectory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	entries, err := s.cfg.Store.ListDirectoryFiltered(r.Context(), q, chatType, wl, group)
+	entries, err := s.cfg.Store.ListDirectoryByAccount(r.Context(), account, q, chatType, wl, group)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
@@ -306,6 +739,7 @@ func (s *Server) handleAdminUpdateWhitelist(w http.ResponseWriter, r *http.Reque
 	var body struct {
 		Updates []store.WhitelistUpdate `json:"updates"`
 
+		AccountID            string `json:"account_id"`
 		JID                  string `json:"jid"`
 		Whitelisted          bool   `json:"whitelisted"`
 		Label                string `json:"label"`
@@ -320,6 +754,7 @@ func (s *Server) handleAdminUpdateWhitelist(w http.ResponseWriter, r *http.Reque
 	updates := body.Updates
 	if len(updates) == 0 && strings.TrimSpace(body.JID) != "" {
 		updates = []store.WhitelistUpdate{{
+			AccountID:            body.AccountID,
 			JID:                  body.JID,
 			Whitelisted:          body.Whitelisted,
 			Label:                body.Label,
@@ -341,10 +776,11 @@ func (s *Server) handleAdminUpdateWhitelist(w http.ResponseWriter, r *http.Reque
 	settings, _ := s.cfg.Store.GetAppSettings(r.Context())
 	addedMembers := 0
 	for _, u := range updates {
+		accID := store.NormalizeAccountID(u.AccountID)
 		if u.Whitelisted && strings.HasSuffix(strings.TrimSpace(u.JID), "@g.us") && (u.AutoWhitelistMembers || settings.AutoWhitelistGroupMembers) {
-			added, _, err := s.whitelistGroupMembers(r.Context(), u.JID, u.MaxAgeDays, u.DownloadMedia)
+			added, _, err := s.whitelistGroupMembers(r.Context(), accID, u.JID, u.MaxAgeDays, u.DownloadMedia)
 			if err != nil {
-				s.cfg.Logger.Warn("auto-whitelist group members failed", "group", u.JID, "err", err)
+				s.cfg.Logger.Warn("auto-whitelist group members failed", "account_id", accID, "group", u.JID, "err", err)
 			} else {
 				addedMembers += added
 			}
@@ -368,12 +804,14 @@ func (s *Server) handleAdminUpdateWhitelist(w http.ResponseWriter, r *http.Reque
 
 func (s *Server) handleAdminWhitelistGroupMembers(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		GroupJID string `json:"group_jid"`
+		AccountID string `json:"account_id"`
+		GroupJID  string `json:"group_jid"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON payload")
 		return
 	}
+	accountID := store.NormalizeAccountID(body.AccountID)
 	groupJID := strings.TrimSpace(body.GroupJID)
 	if !strings.HasSuffix(groupJID, "@g.us") {
 		writeError(w, http.StatusBadRequest, "bad_request", "valid group_jid (@g.us) is required")
@@ -383,7 +821,7 @@ func (s *Server) handleAdminWhitelistGroupMembers(w http.ResponseWriter, r *http
 	var maxAge int
 	var dlMedia bool
 	var label string
-	if allowed, err := s.cfg.Store.GetAllowedChats(r.Context()); err == nil {
+	if allowed, err := s.cfg.Store.GetAllowedChatsForAccount(r.Context(), accountID); err == nil {
 		for _, a := range allowed {
 			if a.JID == groupJID {
 				label = a.Label
@@ -394,13 +832,14 @@ func (s *Server) handleAdminWhitelistGroupMembers(w http.ResponseWriter, r *http
 		}
 	}
 	if label == "" {
-		if entry, ok, _ := s.cfg.Store.GetDirectoryEntry(r.Context(), groupJID); ok && entry.Name != "" {
+		if entry, ok, _ := s.cfg.Store.GetDirectoryEntryForAccount(r.Context(), accountID, groupJID); ok && entry.Name != "" {
 			label = entry.Name
 		} else {
 			label = groupJID
 		}
 	}
 	if err := s.cfg.Store.UpsertAllowedChat(r.Context(), store.AllowedChatEntry{
+		AccountID:            accountID,
 		JID:                  groupJID,
 		Label:                label,
 		MaxAgeDays:           maxAge,
@@ -411,34 +850,40 @@ func (s *Server) handleAdminWhitelistGroupMembers(w http.ResponseWriter, r *http
 		return
 	}
 
-	added, total, err := s.whitelistGroupMembers(r.Context(), groupJID, maxAge, dlMedia)
+	added, total, err := s.whitelistGroupMembers(r.Context(), accountID, groupJID, maxAge, dlMedia)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "group_members_error", err.Error())
 		return
 	}
-	if err := s.reloadFilterFromStore(r.Context()); err != nil {
+	if err := s.reloadFilterForAccount(r.Context(), accountID); err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
 	if s.cfg.EventHub != nil {
-		s.cfg.EventHub.Publish("whitelist_updated", map[string]any{"group_jid": groupJID, "added_members": added})
+		s.cfg.EventHub.Publish("whitelist_updated", map[string]any{"account_id": accountID, "group_jid": groupJID, "added_members": added})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
+		"account_id":    accountID,
 		"group_jid":     groupJID,
 		"added_members": added,
 		"total_members": total,
 	})
 }
 
-func (s *Server) whitelistGroupMembers(ctx context.Context, groupJID string, maxAgeDays int, downloadMedia bool) (added int, total int, err error) {
+func (s *Server) whitelistGroupMembers(ctx context.Context, accountID, groupJID string, maxAgeDays int, downloadMedia bool) (added int, total int, err error) {
+	accountID = store.NormalizeAccountID(accountID)
 	var members []wa.GroupMemberInfo
-	if s.cfg.WAControl != nil && s.cfg.WAControl.IsConnected() {
+	if s.cfg.AccountMgr != nil {
+		if live, gErr := s.cfg.AccountMgr.GetGroupMembersAccount(ctx, accountID, groupJID); gErr == nil {
+			members = live
+		}
+	} else if s.cfg.WAControl != nil && s.cfg.WAControl.IsConnected() {
 		if live, gErr := s.cfg.WAControl.GetGroupMembers(ctx, groupJID); gErr == nil {
 			members = live
 		}
 	}
 	if len(members) == 0 {
-		jids, dbErr := s.cfg.Store.GetGroupMembers(ctx, groupJID)
+		jids, dbErr := s.cfg.Store.GetGroupMembersForAccount(ctx, accountID, groupJID)
 		if dbErr != nil {
 			return 0, 0, dbErr
 		}
@@ -452,7 +897,7 @@ func (s *Server) whitelistGroupMembers(ctx context.Context, groupJID string, max
 	}
 
 	existing := make(map[string]bool)
-	if allowed, aErr := s.cfg.Store.GetAllowedChats(ctx); aErr == nil {
+	if allowed, aErr := s.cfg.Store.GetAllowedChatsForAccount(ctx, accountID); aErr == nil {
 		for _, a := range allowed {
 			existing[a.JID] = true
 		}
@@ -470,6 +915,7 @@ func (s *Server) whitelistGroupMembers(ctx context.Context, groupJID string, max
 		}
 		if existing[jid] {
 			_ = s.cfg.Store.UpsertDirectoryChat(ctx, store.DirectoryEntry{
+				AccountID: accountID,
 				JID:       jid,
 				Name:      m.Name,
 				Phone:     phone,
@@ -481,7 +927,7 @@ func (s *Server) whitelistGroupMembers(ctx context.Context, groupJID string, max
 		}
 		label := strings.TrimSpace(m.Name)
 		if label == "" {
-			if entry, ok, _ := s.cfg.Store.GetDirectoryEntry(ctx, jid); ok && !store.IsPlaceholderName(entry.Name, jid, phone) {
+			if entry, ok, _ := s.cfg.Store.GetDirectoryEntryForAccount(ctx, accountID, jid); ok && !store.IsPlaceholderName(entry.Name, jid, phone) {
 				label = entry.Name
 			} else if phone != "" {
 				label = "+" + phone
@@ -490,6 +936,7 @@ func (s *Server) whitelistGroupMembers(ctx context.Context, groupJID string, max
 			}
 		}
 		if err := s.cfg.Store.UpsertAllowedChat(ctx, store.AllowedChatEntry{
+			AccountID:     accountID,
 			JID:           jid,
 			Label:         label,
 			MaxAgeDays:    maxAgeDays,
@@ -499,6 +946,7 @@ func (s *Server) whitelistGroupMembers(ctx context.Context, groupJID string, max
 			return added, len(members), err
 		}
 		_ = s.cfg.Store.UpsertDirectoryChat(ctx, store.DirectoryEntry{
+			AccountID: accountID,
 			JID:       jid,
 			Name:      m.Name,
 			Phone:     phone,
@@ -518,7 +966,8 @@ func (s *Server) handleAdminPurgeChat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid chat jid")
 		return
 	}
-	deleted, err := s.cfg.Store.PurgeChat(r.Context(), jid)
+	accountID := store.NormalizeAccountID(r.URL.Query().Get("account"))
+	deleted, err := s.cfg.Store.PurgeChatForAccount(r.Context(), accountID, jid)
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "chat not found")
 		return
@@ -527,14 +976,21 @@ func (s *Server) handleAdminPurgeChat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
-	safeChat := strings.NewReplacer("@", "_", ".", "_", ":", "_", "/", "_", "\\", "_").Replace(jid)
+	safeAcc := wa.SanitizePathSegment(accountID)
+	safeChat := wa.SanitizePathSegment(jid)
 	if s.cfg.MediaStore != nil {
-		_ = s.cfg.MediaStore.DeleteChatMedia(r.Context(), safeChat)
+		_ = s.cfg.MediaStore.DeleteChatMedia(r.Context(), safeAcc+"/"+safeChat)
+		if accountID == store.DefaultAccountID {
+			_ = s.cfg.MediaStore.DeleteChatMedia(r.Context(), safeChat)
+		}
 	} else if s.cfg.MediaDir != "" {
-		_ = os.RemoveAll(filepath.Join(s.cfg.MediaDir, safeChat))
+		_ = os.RemoveAll(filepath.Join(s.cfg.MediaDir, safeAcc, safeChat))
+		if accountID == store.DefaultAccountID {
+			_ = os.RemoveAll(filepath.Join(s.cfg.MediaDir, safeChat))
+		}
 	}
 	if s.cfg.EventHub != nil {
-		s.cfg.EventHub.Publish("whitelist_updated", map[string]any{"purged": jid, "deleted": deleted})
+		s.cfg.EventHub.Publish("whitelist_updated", map[string]any{"account_id": accountID, "purged": jid, "deleted": deleted})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": deleted})
 }
@@ -545,6 +1001,7 @@ func (s *Server) handleAdminSyncChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
+		AccountID string `json:"account_id"`
 		ChatJID   string `json:"chat_jid"`
 		MaxChunks int    `json:"max_chunks"`
 	}
@@ -552,7 +1009,13 @@ func (s *Server) handleAdminSyncChat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON payload")
 		return
 	}
-	job, err := s.cfg.SyncManager.StartChatSync(r.Context(), req.ChatJID, req.MaxChunks)
+	var job store.SyncJob
+	var err error
+	if multi, ok := s.cfg.SyncManager.(MultiSyncController); ok {
+		job, err = multi.StartChatSyncForAccount(r.Context(), store.NormalizeAccountID(req.AccountID), req.ChatJID, req.MaxChunks)
+	} else {
+		job, err = s.cfg.SyncManager.StartChatSync(r.Context(), req.ChatJID, req.MaxChunks)
+	}
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "sync_error", err.Error())
 		return
@@ -566,12 +1029,19 @@ func (s *Server) handleAdminSyncAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		MaxChunks int  `json:"max_chunks"`
-		OnlyGaps  bool `json:"only_gaps"`
+		AccountID string `json:"account_id"`
+		MaxChunks int    `json:"max_chunks"`
+		OnlyGaps  bool   `json:"only_gaps"`
 	}
 	_ = json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req)
 
-	jobs, err := s.cfg.SyncManager.StartSyncAll(r.Context(), req.MaxChunks, req.OnlyGaps)
+	var jobs []store.SyncJob
+	var err error
+	if multi, ok := s.cfg.SyncManager.(MultiSyncController); ok {
+		jobs, err = multi.StartSyncAllForAccount(r.Context(), req.AccountID, req.MaxChunks, req.OnlyGaps)
+	} else {
+		jobs, err = s.cfg.SyncManager.StartSyncAll(r.Context(), req.MaxChunks, req.OnlyGaps)
+	}
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "sync_error", err.Error())
 		return
@@ -587,7 +1057,7 @@ func (s *Server) handleAdminSyncAll(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminListSyncJobs(w http.ResponseWriter, r *http.Request) {
-	jobs, err := s.cfg.Store.ListSyncJobs(r.Context(), 50)
+	jobs, err := s.cfg.Store.ListSyncJobsByAccount(r.Context(), r.URL.Query().Get("account"), 50)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
@@ -628,6 +1098,7 @@ func (s *Server) handleAdminImport(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
+	accountID := store.NormalizeAccountID(r.FormValue("account_id"))
 	chatJID := strings.TrimSpace(r.FormValue("chat_jid"))
 	chatLabel := strings.TrimSpace(r.FormValue("chat_label"))
 	if chatJID == "" {
@@ -640,25 +1111,26 @@ func (s *Server) handleAdminImport(w http.ResponseWriter, r *http.Request) {
 
 	autoWhitelist := r.FormValue("auto_whitelist") != "false"
 	if autoWhitelist {
-		if _, ok, _ := s.cfg.Store.IsChatWhitelisted(r.Context(), chatJID); !ok {
+		if _, ok, _ := s.cfg.Store.IsChatWhitelistedForAccount(r.Context(), accountID, chatJID); !ok {
 			if err := s.cfg.Store.UpsertAllowedChat(r.Context(), store.AllowedChatEntry{
-				JID:   chatJID,
-				Label: chatLabel,
+				AccountID: accountID,
+				JID:       chatJID,
+				Label:     chatLabel,
 			}); err != nil {
 				writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 				return
 			}
-			_ = s.reloadFilterFromStore(r.Context())
+			_ = s.reloadFilterForAccount(r.Context(), accountID)
 		}
 	}
 
-	res, err := importer.ImportReader(r.Context(), s.cfg.Store, chatJID, chatLabel, header.Filename, file)
+	res, err := importer.ImportReaderForAccount(r.Context(), s.cfg.Store, accountID, chatJID, chatLabel, header.Filename, file)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "import_error", err.Error())
 		return
 	}
 	if s.cfg.EventHub != nil {
-		s.cfg.EventHub.Publish("whitelist_updated", map[string]any{"imported": chatJID, "inserted": res.InsertedCount})
+		s.cfg.EventHub.Publish("whitelist_updated", map[string]any{"account_id": accountID, "imported": chatJID, "inserted": res.InsertedCount})
 	}
 	writeJSON(w, http.StatusOK, res)
 }
@@ -686,13 +1158,18 @@ func (s *Server) handleAdminGetMessages(w http.ResponseWriter, r *http.Request) 
 	}
 
 	msgs, err := s.cfg.Store.GetMessages(r.Context(), store.GetMessagesOptions{
+		Account: r.URL.Query().Get("account"),
 		Chat:    chatParam,
 		MsgType: r.URL.Query().Get("msg_type"),
 		Limit:   limit,
 		Before:  before,
 		After:   after,
-		Scope:   store.Scope{},
+		Scope:   store.Scope{IncludePaused: true},
 	})
+	if errors.Is(err, store.ErrAmbiguousChat) {
+		writeError(w, http.StatusConflict, "ambiguous_chat", err.Error())
+		return
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "chat not found or not whitelisted")
 		return
@@ -736,6 +1213,7 @@ func (s *Server) handleAdminSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	results, err := s.cfg.Store.Search(r.Context(), store.SearchOptions{
+		Account: r.URL.Query().Get("account"),
 		Query:   q,
 		Chat:    r.URL.Query().Get("chat"),
 		Group:   r.URL.Query().Get("group"),
@@ -744,8 +1222,12 @@ func (s *Server) handleAdminSearch(w http.ResponseWriter, r *http.Request) {
 		Since:   since,
 		Until:   until,
 		Limit:   limit,
-		Scope:   store.Scope{},
+		Scope:   store.Scope{IncludePaused: true},
 	})
+	if errors.Is(err, store.ErrAmbiguousChat) {
+		writeError(w, http.StatusConflict, "ambiguous_chat", err.Error())
+		return
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "chat not found")
 		return
@@ -780,7 +1262,11 @@ func (s *Server) handleAdminChatStats(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid chat parameter")
 		return
 	}
-	stats, err := s.cfg.Store.GetChatStats(r.Context(), chatParam, store.Scope{})
+	stats, err := s.cfg.Store.GetChatStatsWithAccount(r.Context(), r.URL.Query().Get("account"), chatParam, store.Scope{IncludePaused: true})
+	if errors.Is(err, store.ErrAmbiguousChat) {
+		writeError(w, http.StatusConflict, "ambiguous_chat", err.Error())
+		return
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "chat not found")
 		return
@@ -804,7 +1290,11 @@ func (s *Server) handleAdminMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	info, err := s.cfg.Store.GetMessageMedia(r.Context(), chatParam, msgID, store.Scope{})
+	info, err := s.cfg.Store.GetMessageMediaWithAccount(r.Context(), r.URL.Query().Get("account"), chatParam, msgID, store.Scope{IncludePaused: true})
+	if errors.Is(err, store.ErrAmbiguousChat) {
+		writeError(w, http.StatusConflict, "ambiguous_chat", err.Error())
+		return
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "media not found")
 		return
@@ -974,18 +1464,23 @@ func (s *Server) handleAdminSetChatGroups(w http.ResponseWriter, r *http.Request
 		return
 	}
 	var req struct {
-		GroupIDs []string `json:"group_ids"`
-		Groups   []string `json:"groups"`
+		AccountID string   `json:"account_id"`
+		GroupIDs  []string `json:"group_ids"`
+		Groups    []string `json:"groups"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON payload")
 		return
 	}
+	accountID := store.NormalizeAccountID(req.AccountID)
+	if req.AccountID == "" && r.URL.Query().Get("account") != "" {
+		accountID = store.NormalizeAccountID(r.URL.Query().Get("account"))
+	}
 	refs := req.GroupIDs
 	if refs == nil {
 		refs = req.Groups
 	}
-	assigned, err := s.cfg.Store.SetChatGroups(r.Context(), jid, refs)
+	assigned, err := s.cfg.Store.SetChatGroupsForAccount(r.Context(), accountID, jid, refs)
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "chat not found or not whitelisted")
 		return
@@ -999,11 +1494,12 @@ func (s *Server) handleAdminSetChatGroups(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if s.cfg.EventHub != nil {
-		s.cfg.EventHub.Publish("groups_updated", map[string]any{"action": "assigned", "chat_jid": jid})
+		s.cfg.EventHub.Publish("groups_updated", map[string]any{"action": "assigned", "account_id": accountID, "chat_jid": jid})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"jid":    jid,
-		"groups": assigned,
+		"account_id": accountID,
+		"jid":        jid,
+		"groups":     assigned,
 	})
 }
 
@@ -1030,6 +1526,7 @@ func (s *Server) handleAdminCreateToken(w http.ResponseWriter, r *http.Request) 
 		Name       string   `json:"name"`
 		Chats      []string `json:"chats"`
 		Groups     []string `json:"groups"`
+		Accounts   []string `json:"accounts"`
 		MaxAgeDays int      `json:"max_age_days"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
@@ -1054,7 +1551,7 @@ func (s *Server) handleAdminCreateToken(w http.ResponseWriter, r *http.Request) 
 	sum := sha256.Sum256([]byte(rawToken))
 	hashHex := hex.EncodeToString(sum[:])
 
-	rec, err := s.cfg.Store.CreateTokenWithScope(r.Context(), req.Name, hashHex, req.Chats, req.Groups, req.MaxAgeDays)
+	rec, err := s.cfg.Store.CreateTokenWithFullScope(r.Context(), req.Name, hashHex, req.Chats, req.Groups, req.Accounts, req.MaxAgeDays)
 	if errors.Is(err, store.ErrInvalidInput) {
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
@@ -1085,6 +1582,7 @@ func (s *Server) handleAdminUpdateToken(w http.ResponseWriter, r *http.Request) 
 	var req struct {
 		Chats      []string `json:"chats"`
 		Groups     []string `json:"groups"`
+		Accounts   []string `json:"accounts"`
 		MaxAgeDays int      `json:"max_age_days"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
@@ -1096,7 +1594,7 @@ func (s *Server) handleAdminUpdateToken(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	rec, err := s.cfg.Store.UpdateToken(r.Context(), name, req.Chats, req.Groups, req.MaxAgeDays)
+	rec, err := s.cfg.Store.UpdateTokenWithAccounts(r.Context(), name, req.Chats, req.Groups, req.Accounts, req.MaxAgeDays)
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "token not found")
 		return
@@ -1385,6 +1883,29 @@ func (s *Server) handleAdminLogs(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminResetSession(w http.ResponseWriter, r *http.Request) {
+	accountID := store.NormalizeAccountID(r.URL.Query().Get("account"))
+	var body struct {
+		AccountID string `json:"account_id"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body)
+		if strings.TrimSpace(body.AccountID) != "" {
+			accountID = store.NormalizeAccountID(body.AccountID)
+		}
+	}
+	if s.cfg.AccountMgr != nil {
+		st, err := s.cfg.AccountMgr.ResetSessionAccount(r.Context(), accountID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "reset_failed", err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"reset":      "session",
+			"account_id": accountID,
+			"wa_status":  st,
+		})
+		return
+	}
 	if s.cfg.WAControl == nil {
 		writeError(w, http.StatusServiceUnavailable, "wa_unavailable", "WhatsApp service is not active")
 		return
@@ -1394,35 +1915,58 @@ func (s *Server) handleAdminResetSession(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"reset":     "session",
-		"wa_status": s.currentWAStatus(),
+		"reset":      "session",
+		"account_id": accountID,
+		"wa_status":  s.currentWAStatus(),
 	})
 }
 
 func (s *Server) handleAdminResetAccount(w http.ResponseWriter, r *http.Request) {
-	if s.cfg.WAControl != nil {
+	accountID := store.NormalizeAccountID(r.URL.Query().Get("account"))
+	var body struct {
+		AccountID string `json:"account_id"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body)
+		if strings.TrimSpace(body.AccountID) != "" {
+			accountID = store.NormalizeAccountID(body.AccountID)
+		}
+	}
+
+	var status wa.StatusSnapshot
+	if s.cfg.AccountMgr != nil {
+		var err error
+		status, err = s.cfg.AccountMgr.ResetSessionAccount(r.Context(), accountID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "reset_session_failed", err.Error())
+			return
+		}
+	} else if s.cfg.WAControl != nil {
 		if err := s.cfg.WAControl.ResetSession(r.Context()); err != nil {
 			writeError(w, http.StatusInternalServerError, "reset_session_failed", err.Error())
 			return
 		}
+		status = s.currentWAStatus()
 	}
-	if err := s.cfg.Store.ResetAccountData(r.Context()); err != nil {
+	if err := s.cfg.Store.ResetAccountDataForAccount(r.Context(), accountID); err != nil {
 		writeError(w, http.StatusInternalServerError, "reset_account_failed", err.Error())
 		return
 	}
+	safeAcc := wa.SanitizePathSegment(accountID)
 	if s.cfg.MediaStore != nil {
-		s.cfg.MediaStore.UpdateCrateConfig(store.DefaultCrateConnectorConfig())
+		_ = s.cfg.MediaStore.DeleteAccountMedia(r.Context(), safeAcc)
+	} else if s.cfg.MediaDir != "" {
+		_ = os.RemoveAll(filepath.Join(s.cfg.MediaDir, safeAcc))
 	}
-	if s.cfg.MediaDir != "" {
-		_ = os.RemoveAll(s.cfg.MediaDir)
-	}
-	_ = s.reloadFilterFromStore(r.Context())
+	_ = s.reloadFilterForAccount(r.Context(), accountID)
 	if s.cfg.EventHub != nil {
-		s.cfg.EventHub.Publish("whitelist_updated", map[string]any{"reset": "account"})
+		s.cfg.EventHub.Publish("whitelist_updated", map[string]any{"reset": "account", "account_id": accountID})
+		s.cfg.EventHub.Publish("accounts_updated", map[string]any{"action": "reset", "account_id": accountID})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"reset":     "account",
-		"wa_status": s.currentWAStatus(),
+		"reset":      "account",
+		"account_id": accountID,
+		"wa_status":  status,
 	})
 }
 
@@ -1439,15 +1983,20 @@ func (s *Server) handleAdminResetAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if s.cfg.WAControl != nil {
+	if err := s.cfg.Store.ResetAllData(r.Context()); err != nil {
+		writeError(w, http.StatusInternalServerError, "reset_all_failed", err.Error())
+		return
+	}
+	if s.cfg.AccountMgr != nil {
+		if err := s.cfg.AccountMgr.ResetAllSessions(r.Context()); err != nil {
+			writeError(w, http.StatusInternalServerError, "reset_session_failed", err.Error())
+			return
+		}
+	} else if s.cfg.WAControl != nil {
 		if err := s.cfg.WAControl.ResetSession(r.Context()); err != nil {
 			writeError(w, http.StatusInternalServerError, "reset_session_failed", err.Error())
 			return
 		}
-	}
-	if err := s.cfg.Store.ResetAllData(r.Context()); err != nil {
-		writeError(w, http.StatusInternalServerError, "reset_all_failed", err.Error())
-		return
 	}
 	if s.cfg.MediaStore != nil {
 		s.cfg.MediaStore.UpdateCrateConfig(store.DefaultCrateConnectorConfig())
@@ -1465,6 +2014,7 @@ func (s *Server) handleAdminResetAll(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.cfg.EventHub != nil {
 		s.cfg.EventHub.Publish("whitelist_updated", map[string]any{"reset": "all"})
+		s.cfg.EventHub.Publish("accounts_updated", map[string]any{"action": "reset_all"})
 		s.cfg.EventHub.Publish("paused_changed", map[string]any{"paused": false})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

@@ -25,6 +25,7 @@ import {
   suggestDeviceLabel,
 } from "@/lib/webauthn"
 import { useLanguage } from "@/components/LanguageProvider"
+import { useReedWorkspace } from "@/components/ReedAppContext"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -42,6 +43,8 @@ import { Switch } from "@/components/ui/switch"
 
 export function PrivacyPage() {
   const { language, t } = useLanguage()
+  const { accounts, selectedAccountId, refreshAccounts } = useReedWorkspace()
+  const [targetAccountId, setTargetAccountId] = useState<string>("default")
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [newKeyword, setNewKeyword] = useState("")
   const [saving, setSaving] = useState(false)
@@ -145,13 +148,24 @@ export function PrivacyPage() {
     setNewKeyword("")
   }
 
+  useEffect(() => {
+    if (selectedAccountId !== "all") {
+      setTargetAccountId(selectedAccountId)
+    } else if (accounts.length > 0 && !accounts.some((a) => a.id === targetAccountId)) {
+      setTargetAccountId(accounts[0].id)
+    }
+  }, [accounts, selectedAccountId, targetAccountId])
+
+  const targetAccount = accounts.find((a) => a.id === targetAccountId)
+
   const handleResetSession = async () => {
     if (!confirm(t("privacy.resetSessionConfirm"))) {
       return
     }
     setResetBusy("session")
     try {
-      await api.resetSession()
+      await api.resetSession(targetAccountId)
+      await refreshAccounts()
       toast.success(t("privacy.resetSessionSuccess"))
     } catch (err: any) {
       toast.error(err.message)
@@ -166,7 +180,8 @@ export function PrivacyPage() {
     }
     setResetBusy("account")
     try {
-      await api.resetAccount()
+      await api.resetAccount(targetAccountId)
+      await refreshAccounts()
       toast.success(t("privacy.switchAccountSuccess"))
     } catch (err: any) {
       toast.error(err.message)
@@ -588,16 +603,41 @@ export function PrivacyPage() {
       </Card>
 
       <Card id="danger-zone" className="border-destructive/40">
-        <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2 text-destructive">
-            <AlertTriangle className="h-4 w-4" /> {t("privacy.dangerZoneTitle")}
-          </CardTitle>
-          <CardDescription>{t("privacy.dangerZoneDesc")}</CardDescription>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <CardTitle className="text-base flex items-center gap-2 text-destructive">
+              <AlertTriangle className="h-4 w-4" /> {t("privacy.dangerZoneTitle")}
+            </CardTitle>
+            <CardDescription>{t("privacy.dangerZoneDesc")}</CardDescription>
+          </div>
+          {accounts.length > 1 && (
+            <div className="flex items-center gap-2 text-xs shrink-0">
+              <Label htmlFor="danger-account-select" className="text-xs text-muted-foreground">
+                {t("accounts.targetAccountLabel")}
+              </Label>
+              <select
+                id="danger-account-select"
+                value={targetAccountId}
+                onChange={(e) => setTargetAccountId(e.target.value)}
+                className="h-8 rounded-md border border-input bg-background px-2 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
+              >
+                {accounts.map((acc) => (
+                  <option key={acc.id} value={acc.id}>
+                    {acc.name}
+                    {acc.phone ? ` (+${acc.phone})` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-3">
           <div className="rounded-lg border p-4 flex flex-col justify-between gap-3">
             <div className="space-y-1">
-              <div className="font-medium text-sm">{t("privacy.resetSessionTitle")}</div>
+              <div className="font-medium text-sm">
+                {t("privacy.resetSessionTitle")}
+                {accounts.length > 1 && targetAccount ? ` (${targetAccount.name})` : ""}
+              </div>
               <p className="text-xs text-muted-foreground">{t("privacy.resetSessionDesc")}</p>
             </div>
             <Button variant="outline" size="sm" disabled={resetBusy !== null} onClick={handleResetSession}>
@@ -608,7 +648,10 @@ export function PrivacyPage() {
 
           <div className="rounded-lg border border-amber-500/40 p-4 flex flex-col justify-between gap-3">
             <div className="space-y-1">
-              <div className="font-medium text-sm">{t("privacy.switchAccountTitle")}</div>
+              <div className="font-medium text-sm">
+                {t("privacy.switchAccountTitle")}
+                {accounts.length > 1 && targetAccount ? ` (${targetAccount.name})` : ""}
+              </div>
               <p className="text-xs text-muted-foreground">{t("privacy.switchAccountDesc")}</p>
             </div>
             <Button

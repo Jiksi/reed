@@ -1,7 +1,24 @@
 import React, { useEffect, useState } from "react"
-import { Check, Copy, Folder, KeyRound, Pencil, Plus, Terminal, Trash2, Webhook } from "lucide-react"
+import {
+  Check,
+  Copy,
+  Folder,
+  KeyRound,
+  Pencil,
+  Plus,
+  Smartphone,
+  Terminal,
+  Trash2,
+  Webhook,
+} from "lucide-react"
 import { toast } from "sonner"
-import { api, type ChatGroup, type DirectoryEntry, type TokenRecord } from "@/lib/api"
+import {
+  api,
+  type AccountWithStatus,
+  type ChatGroup,
+  type DirectoryEntry,
+  type TokenRecord,
+} from "@/lib/api"
 import { getGroupColorStyle } from "@/lib/groups"
 import type { TranslationKey } from "@/lib/i18n"
 import { cn, formatRelativeTime, formatUnixDate } from "@/lib/utils"
@@ -44,9 +61,16 @@ function TokenScopeBadges({ tok, t }: { tok: TokenRecord; t: TranslateFn }) {
     )
   }
 
+  const accountRefs = tok.account_refs ?? []
+  const fallbackAccountIds = accountRefs.length === 0 ? tok.accounts ?? [] : []
   const groupRefs = tok.group_refs ?? []
   const fallbackGroupIds = groupRefs.length === 0 ? tok.groups ?? [] : []
-  const hasAny = groupRefs.length > 0 || fallbackGroupIds.length > 0 || tok.chats.length > 0
+  const hasAny =
+    accountRefs.length > 0 ||
+    fallbackAccountIds.length > 0 ||
+    groupRefs.length > 0 ||
+    fallbackGroupIds.length > 0 ||
+    tok.chats.length > 0
 
   if (!hasAny) {
     return (
@@ -58,6 +82,27 @@ function TokenScopeBadges({ tok, t }: { tok: TokenRecord; t: TranslateFn }) {
 
   return (
     <div className="flex flex-wrap gap-1">
+      {accountRefs.map((a) => {
+        const style = getGroupColorStyle(a.color)
+        return (
+          <span
+            key={`acc:${a.id}`}
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium leading-none",
+              style.pill
+            )}
+          >
+            <Smartphone className="h-3 w-3 shrink-0" />
+            <span>{a.name}</span>
+          </span>
+        )
+      })}
+      {fallbackAccountIds.map((aid) => (
+        <Badge key={`aid:${aid}`} variant="outline" className="text-xs gap-1">
+          <Smartphone className="h-3 w-3" />
+          {aid}
+        </Badge>
+      ))}
       {groupRefs.map((g) => {
         const style = getGroupColorStyle(g.color)
         return (
@@ -91,6 +136,9 @@ function TokenScopeBadges({ tok, t }: { tok: TokenRecord; t: TranslateFn }) {
 function TokenScopePicker({
   allChats,
   onAllChatsChange,
+  accounts,
+  selectedAccounts,
+  onToggleAccount,
   groups,
   selectedGroups,
   onToggleGroup,
@@ -101,14 +149,18 @@ function TokenScopePicker({
 }: {
   allChats: boolean
   onAllChatsChange: (v: boolean) => void
+  accounts: AccountWithStatus[]
+  selectedAccounts: string[]
+  onToggleAccount: (accountId: string, checked: boolean) => void
   groups: ChatGroup[]
   selectedGroups: string[]
   onToggleGroup: (groupId: string, checked: boolean) => void
   whitelisted: DirectoryEntry[]
   selectedChats: string[]
-  onToggleChat: (label: string, checked: boolean) => void
+  onToggleChat: (value: string, checked: boolean) => void
   t: TranslateFn
 }) {
+  const multiAccount = accounts.length > 1
   return (
     <div className="space-y-2.5">
       <Label>{t("mcp.allowedScopeLabel")}</Label>
@@ -119,6 +171,44 @@ function TokenScopePicker({
 
       {!allChats && (
         <div className="space-y-3">
+          {accounts.length > 0 && (
+            <div className="space-y-1.5">
+              <span className="text-xs font-medium text-foreground">
+                {t("mcp.accountsScopeSection")}
+              </span>
+              <p className="text-[11px] text-muted-foreground">{t("mcp.accountsScopeHint")}</p>
+              <div className="max-h-28 overflow-y-auto rounded-md border p-2.5 space-y-2">
+                {accounts.map((acc) => {
+                  const style = getGroupColorStyle(acc.color)
+                  const checked = selectedAccounts.includes(acc.id)
+                  return (
+                    <label
+                      key={acc.id}
+                      className="flex items-center justify-between gap-2 text-xs cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Checkbox
+                          checked={checked}
+                          onCheckedChange={(v) => onToggleAccount(acc.id, Boolean(v))}
+                        />
+                        <span className={cn("h-2 w-2 rounded-full shrink-0", style.dot)} />
+                        <span className="truncate font-medium">{acc.name}</span>
+                        {acc.phone && (
+                          <span className="text-[11px] text-muted-foreground truncate">
+                            +{acc.phone}
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-[11px] text-muted-foreground shrink-0">
+                        {t("whitelist.groupChatCount", { count: acc.chat_count })}
+                      </span>
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-foreground">
@@ -165,15 +255,38 @@ function TokenScopePicker({
                 <div className="text-xs text-muted-foreground">{t("mcp.noWhitelistedHint")}</div>
               ) : (
                 whitelisted.map((c) => {
+                  const accId = c.account_id || "default"
                   const lbl = c.label || c.jid
-                  const checked = selectedChats.includes(lbl) || selectedChats.includes(c.jid)
+                  const qualified = `${accId}::${lbl}`
+                  const qualifiedJID = `${accId}::${c.jid}`
+                  const targetValue = multiAccount ? qualified : lbl
+                  const checked =
+                    selectedChats.includes(qualified) ||
+                    selectedChats.includes(qualifiedJID) ||
+                    (!multiAccount &&
+                      (selectedChats.includes(lbl) || selectedChats.includes(c.jid)))
                   return (
-                    <label key={c.jid} className="flex items-center gap-2 text-xs cursor-pointer">
-                      <Checkbox
-                        checked={checked}
-                        onCheckedChange={(v) => onToggleChat(lbl, Boolean(v))}
-                      />
-                      <span className="truncate">{lbl}</span>
+                    <label
+                      key={`${accId}::${c.jid}`}
+                      className="flex items-center justify-between gap-2 text-xs cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Checkbox
+                          checked={checked}
+                          onCheckedChange={(v) => onToggleChat(targetValue, Boolean(v))}
+                        />
+                        <span className="truncate">{lbl}</span>
+                      </span>
+                      {multiAccount && (c.account_name || c.account_id) && (
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-none shrink-0",
+                            getGroupColorStyle(c.account_color).pill
+                          )}
+                        >
+                          {c.account_name || c.account_id}
+                        </span>
+                      )}
                     </label>
                   )
                 })
@@ -189,6 +302,7 @@ function TokenScopePicker({
 export function McpPage() {
   const { language, t } = useLanguage()
   const [tokens, setTokens] = useState<TokenRecord[]>([])
+  const [accounts, setAccounts] = useState<AccountWithStatus[]>([])
   const [groups, setGroups] = useState<ChatGroup[]>([])
   const [whitelisted, setWhitelisted] = useState<DirectoryEntry[]>([])
   const [loading, setLoading] = useState(true)
@@ -196,6 +310,7 @@ export function McpPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const [newName, setNewName] = useState("")
   const [allChats, setAllChats] = useState(true)
+  const [selectedAccounts, setSelectedAccounts] = useState<string[]>([])
   const [selectedGroups, setSelectedGroups] = useState<string[]>([])
   const [selectedChats, setSelectedChats] = useState<string[]>([])
   const [maxAgeDays, setMaxAgeDays] = useState("90")
@@ -203,6 +318,7 @@ export function McpPage() {
 
   const [editTarget, setEditTarget] = useState<TokenRecord | null>(null)
   const [editAllChats, setEditAllChats] = useState(true)
+  const [editSelectedAccounts, setEditSelectedAccounts] = useState<string[]>([])
   const [editSelectedGroups, setEditSelectedGroups] = useState<string[]>([])
   const [editSelectedChats, setEditSelectedChats] = useState<string[]>([])
   const [editMaxAgeDays, setEditMaxAgeDays] = useState("90")
@@ -213,14 +329,16 @@ export function McpPage() {
 
   const load = async () => {
     try {
-      const [tokRes, dirRes, grpRes] = await Promise.all([
+      const [tokRes, dirRes, grpRes, accRes] = await Promise.all([
         api.tokens(),
         api.directory({ whitelisted: "true" }),
         api.groups().catch(() => ({ count: 0, groups: [] })),
+        api.accounts().catch(() => ({ count: 0, accounts: [] })),
       ])
       setTokens(tokRes.tokens)
       setWhitelisted(dirRes.entries)
       setGroups(grpRes.groups)
+      setAccounts(accRes.accounts)
     } catch (err: any) {
       toast.error(err.message)
     } finally {
@@ -248,7 +366,8 @@ export function McpPage() {
     if (!newName.trim()) return
     const chats = allChats ? ["*"] : selectedChats
     const grpIds = allChats ? [] : selectedGroups
-    if (chats.length === 0 && grpIds.length === 0) {
+    const accIds = allChats ? [] : selectedAccounts
+    if (chats.length === 0 && grpIds.length === 0 && accIds.length === 0) {
       toast.error(t("mcp.minOneChatError"))
       return
     }
@@ -258,6 +377,7 @@ export function McpPage() {
         name: newName.trim(),
         chats,
         groups: grpIds,
+        accounts: accIds,
         max_age_days: Number(maxAgeDays) || 90,
       })
       setRevealedToken(res.token)
@@ -265,6 +385,7 @@ export function McpPage() {
       setNewName("")
       setSelectedChats([])
       setSelectedGroups([])
+      setSelectedAccounts([])
       setAllChats(true)
       await load()
     } catch (err: any) {
@@ -280,6 +401,7 @@ export function McpPage() {
     setEditAllChats(isAll)
     setEditSelectedChats(isAll ? [] : tok.chats)
     setEditSelectedGroups(isAll ? [] : tok.groups ?? [])
+    setEditSelectedAccounts(isAll ? [] : tok.accounts ?? [])
     setEditMaxAgeDays(String(tok.max_age_days || 90))
   }
 
@@ -288,7 +410,8 @@ export function McpPage() {
     if (!editTarget) return
     const chats = editAllChats ? ["*"] : editSelectedChats
     const grpIds = editAllChats ? [] : editSelectedGroups
-    if (chats.length === 0 && grpIds.length === 0) {
+    const accIds = editAllChats ? [] : editSelectedAccounts
+    if (chats.length === 0 && grpIds.length === 0 && accIds.length === 0) {
       toast.error(t("mcp.minOneChatError"))
       return
     }
@@ -297,6 +420,7 @@ export function McpPage() {
       await api.updateToken(editTarget.name, {
         chats,
         groups: grpIds,
+        accounts: accIds,
         max_age_days: Math.max(1, Number(editMaxAgeDays) || 90),
       })
       toast.success(t("mcp.updatedToast", { name: editTarget.name }))
@@ -611,6 +735,13 @@ export function McpPage() {
             <TokenScopePicker
               allChats={allChats}
               onAllChatsChange={setAllChats}
+              accounts={accounts}
+              selectedAccounts={selectedAccounts}
+              onToggleAccount={(aid, checked) =>
+                setSelectedAccounts((prev) =>
+                  checked ? [...prev, aid] : prev.filter((x) => x !== aid)
+                )
+              }
               groups={groups}
               selectedGroups={selectedGroups}
               onToggleGroup={(gid, checked) =>
@@ -663,6 +794,13 @@ export function McpPage() {
             <TokenScopePicker
               allChats={editAllChats}
               onAllChatsChange={setEditAllChats}
+              accounts={accounts}
+              selectedAccounts={editSelectedAccounts}
+              onToggleAccount={(aid, checked) =>
+                setEditSelectedAccounts((prev) =>
+                  checked ? [...prev, aid] : prev.filter((x) => x !== aid)
+                )
+              }
               groups={groups}
               selectedGroups={editSelectedGroups}
               onToggleGroup={(gid, checked) =>

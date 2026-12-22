@@ -41,7 +41,12 @@ func (s *Server) handleAdminExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	msgs, label, err := s.cfg.Store.ExportMessages(r.Context(), chatParam, since, until)
+	accountParam := strings.TrimSpace(r.URL.Query().Get("account"))
+	msgs, label, err := s.cfg.Store.ExportMessagesForAccount(r.Context(), accountParam, chatParam, since, until)
+	if errors.Is(err, store.ErrAmbiguousChat) {
+		writeError(w, http.StatusConflict, "ambiguous_chat", err.Error())
+		return
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "chat not found")
 		return
@@ -82,6 +87,8 @@ func (s *Server) handleAdminExport(w http.ResponseWriter, r *http.Request) {
 				editedAt = time.Unix(m.EditedAt, 0).Format(time.RFC3339)
 			}
 			out = append(out, apiMessage{
+				AccountID:       m.AccountID,
+				Account:         m.Account,
 				ID:              m.ID,
 				Chat:            m.Chat,
 				Sender:          m.Sender,

@@ -672,10 +672,10 @@ func TestGetMessagesDirectQueryAndPlan(t *testing.T) {
 	rows, err := st.DB().QueryContext(ctx, `
 		EXPLAIN QUERY PLAN
 		SELECT r.id FROM messages r
-		WHERE r.chat_jid = ? AND r.ts >= ?
+		WHERE r.account_id = ? AND r.chat_jid = ? AND r.ts >= ?
 		ORDER BY r.ts DESC
 		LIMIT 50
-	`, jidPerm, tenDaysAgo)
+	`, DefaultAccountID, jidPerm, tenDaysAgo)
 	if err != nil {
 		t.Fatal(err)
 	}
