@@ -4,7 +4,9 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ## Unreleased
 
-Nothing yet.
+### Site
+
+- Fixed: Prevent horizontal overflow in the landing page Developer Experience section on mobile viewports. ([#30](https://github.com/Jiksi/reed/pull/30))
 
 ## 0.2.1 (2026-12-22)
 
