@@ -799,7 +799,12 @@ export function WhitelistPage({
           account: selectedAccountId !== "all" ? selectedAccountId : undefined,
           q: q || undefined,
           type: filterTab === "group" || filterTab === "dm" ? filterTab : undefined,
-          whitelisted: filterTab === "whitelisted" ? "true" : undefined,
+          whitelisted:
+            filterTab === "whitelisted"
+              ? "true"
+              : groupFilter === "all"
+              ? "false"
+              : undefined,
           group: groupFilter !== "all" ? groupFilter : undefined,
           limit: pageSize,
           offset: (page - 1) * pageSize,
@@ -959,8 +964,20 @@ export function WhitelistPage({
           loadDirectoryPage({ silent: true })
           return
         }
-        setEntries((prev) =>
-          prev.map((item) =>
+        setEntries((prev) => {
+          const hideInCurrentTab =
+            (filterTab === "whitelisted" && !next.whitelisted) ||
+            (filterTab !== "whitelisted" && groupFilter === "all" && next.whitelisted)
+          if (hideInCurrentTab) {
+            return prev.filter(
+              (item) =>
+                !(
+                  item.jid === entry.jid &&
+                  (item.account_id || "default") === (entry.account_id || "default")
+                )
+            )
+          }
+          return prev.map((item) =>
             item.jid === entry.jid && (item.account_id || "default") === (entry.account_id || "default")
               ? {
                   ...item,
@@ -971,7 +988,7 @@ export function WhitelistPage({
                 }
               : item
           )
-        )
+        })
         toast.success(
           next.whitelisted
             ? t("whitelist.addedToast", { label: next.label })
@@ -983,7 +1000,7 @@ export function WhitelistPage({
         toast.error(err.message)
       }
     },
-    [loadDirectoryPage, loadGroups, t]
+    [filterTab, groupFilter, loadDirectoryPage, loadGroups, t]
   )
 
   const handleSetChatGroups = useCallback(
@@ -1141,6 +1158,35 @@ export function WhitelistPage({
     setImportLabel(entry.label || entry.name)
     setImportOpen(true)
   }, [])
+
+  const [backfillingMedia, setBackfillingMedia] = useState(false)
+
+  const handleDownloadAllMedia = async () => {
+    setBackfillingMedia(true)
+    try {
+      const res = await api.backfillWhitelistedMedia(selectedAccountId)
+      invalidateDirectoryCache()
+      if (res.queued > 0) {
+        toast.success(
+          t("whitelist.downloadAllMediaStarted", {
+            enabled: res.enabled_chats,
+            queued: res.queued,
+          })
+        )
+      } else {
+        toast.success(
+          t("whitelist.downloadAllMediaDone", {
+            enabled: res.enabled_chats,
+          })
+        )
+      }
+      loadDirectoryPage({ silent: true })
+    } catch (err: any) {
+      toast.error(err.message)
+    } finally {
+      setBackfillingMedia(false)
+    }
+  }
 
   const handleSyncAll = async (onlyGaps = false) => {
     setSyncingAll(true)
@@ -1308,6 +1354,16 @@ export function WhitelistPage({
             <History className="h-3.5 w-3.5" />
             {t("whitelist.syncAll", { count: counts.syncable })}
           </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleDownloadAllMedia}
+            disabled={backfillingMedia || counts.whitelisted === 0}
+          >
+            <Download className="h-3.5 w-3.5" />
+            {t("whitelist.downloadAllMedia")}
+          </Button>
         </div>
       </div>
 
@@ -1320,7 +1376,9 @@ export function WhitelistPage({
           }}
         >
           <TabsList className="grid grid-cols-2 h-auto gap-1 w-full sm:inline-flex sm:h-9 sm:w-auto">
-            <TabsTrigger value="all">{t("whitelist.tabAll", { count: counts.all })}</TabsTrigger>
+            <TabsTrigger value="all">
+              {t("whitelist.tabAll", { count: Math.max(0, counts.all - counts.whitelisted) })}
+            </TabsTrigger>
             <TabsTrigger value="whitelisted">
               {t("whitelist.tabWhitelisted", { count: counts.whitelisted })}
             </TabsTrigger>

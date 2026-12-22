@@ -13,6 +13,8 @@ import { useVirtualizer } from "@tanstack/react-virtual"
 import {
   ArrowLeft,
   BarChart3,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Eye,
   Forward,
@@ -45,11 +47,17 @@ import {
 } from "@/lib/cache"
 import { getGroupColorStyle } from "@/lib/groups"
 import { cn, formatNumber, formatRelativeTime, formatUnixDate } from "@/lib/utils"
-import { ChatMessageBubble, formatMsgTypeLabel } from "@/components/ChatMessageBubble"
+import {
+  buildMessageMediaUrl,
+  ChatImageAlbumBubble,
+  ChatMessageBubble,
+  formatMsgTypeLabel,
+} from "@/components/ChatMessageBubble"
 import { useLanguage } from "@/components/LanguageProvider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -96,6 +104,32 @@ type TimelineItem =
       msg: AdminMessage
       isFirstInGroup: boolean
     }
+  | {
+      kind: "image-album"
+      key: string
+      msgs: AdminMessage[]
+      isFirstInGroup: boolean
+    }
+
+function formatLastMessagePreview(
+  c: DirectoryEntry,
+  aiView: boolean,
+  t: (key: any, vars?: any) => string
+): string {
+  const rawText = aiView ? (c.last_message_redacted ?? c.last_message_text) : c.last_message_text
+  const body =
+    rawText?.trim() || (c.last_message_type ? formatMsgTypeLabel(c.last_message_type, t) : "")
+  if (!body) {
+    return t("chats.noMessagesPreview")
+  }
+  if (c.last_message_from_me) {
+    return `${t("chats.youPrefix")}: ${body}`
+  }
+  if (c.is_group && c.last_message_sender) {
+    return `${c.last_message_sender}: ${body}`
+  }
+  return body
+}
 
 type ScrollIntent =
   | { type: "bottom" }
@@ -175,6 +209,7 @@ export function ChatsPage({
   const [statsOpen, setStatsOpen] = useState(false)
   const [chatStats, setChatStats] = useState<ChatStats | null>(null)
   const [loadingStats, setLoadingStats] = useState(false)
+  const [gallery, setGallery] = useState<{ messages: AdminMessage[]; index: number } | null>(null)
 
   const [searchQuery, setSearchQuery] = useState("")
   const [searchChat, setSearchChat] = useState("all")
@@ -295,6 +330,36 @@ export function ChatsPage({
         (m.from_me || prev!.sender === m.sender) &&
         m.ts - prev!.ts <= 300
 
+      if (m.has_media && m.type === "image" && !m.reply_to_id) {
+        const albumMsgs: AdminMessage[] = [m]
+        let j = i + 1
+        while (j < messages.length) {
+          const next = messages[j]
+          const nextDayKey = formatDayKey(next.ts)
+          const sameSender =
+            nextDayKey === dayKey &&
+            next.from_me === m.from_me &&
+            (m.from_me || next.sender === m.sender) &&
+            next.ts - albumMsgs[albumMsgs.length - 1].ts <= 300
+          if (sameSender && next.has_media && next.type === "image" && !next.reply_to_id) {
+            albumMsgs.push(next)
+            j++
+          } else {
+            break
+          }
+        }
+        if (albumMsgs.length >= 2) {
+          items.push({
+            kind: "image-album",
+            key: `album:${m.id}`,
+            msgs: albumMsgs,
+            isFirstInGroup: !sameAsPrev,
+          })
+          i = j - 1
+          continue
+        }
+      }
+
       items.push({
         kind: "message",
         key: `msg:${m.id}`,
@@ -338,6 +403,11 @@ export function ChatsPage({
       if (!item) return 64
       if (item.kind === "load-older") return 44
       if (item.kind === "day") return 38
+      if (item.kind === "image-album") {
+        let h = 280
+        if (item.isFirstInGroup) h += 16
+        return h
+      }
       const m = item.msg
       const text = aiView ? m.redacted_text : m.text
       const lineEst = text ? Math.min(12, Math.max(1, Math.ceil(text.length / 44))) : 0
@@ -1053,10 +1123,7 @@ export function ChatsPage({
                       <div className="flex items-center justify-between gap-2 mt-0.5 text-xs text-muted-foreground">
                         <div className="flex items-center gap-1.5 min-w-0">
                           <span className="truncate">
-                            {c.is_group ? t("chats.groupBadge") : t("chats.dmBadge")} ·{" "}
-                            {t("chats.messagesCount", {
-                              count: formatNumber(c.message_count, language),
-                            })}
+                            {formatLastMessagePreview(c, aiView, t)}
                           </span>
                           {c.groups && c.groups.length > 0 && (
                             <span className="inline-flex items-center gap-1 shrink-0">
@@ -1372,6 +1439,16 @@ export function ChatsPage({
                               {item.label}
                             </span>
                           </div>
+                        ) : item.kind === "image-album" ? (
+                          <ChatImageAlbumBubble
+                            messages={item.msgs}
+                            aiView={aiView}
+                            isGroup={Boolean(currentChatEntry?.is_group)}
+                            isFirstInGroup={item.isFirstInGroup}
+                            language={language}
+                            t={t}
+                            onOpenGallery={(msgs, index) => setGallery({ messages: msgs, index })}
+                          />
                         ) : (
                           <ChatMessageBubble
                             message={item.msg}
@@ -1385,6 +1462,7 @@ export function ChatsPage({
                             isFirstInGroup={item.isFirstInGroup}
                             language={language}
                             t={t}
+                            onOpenImage={(msg) => setGallery({ messages: [msg], index: 0 })}
                           />
                         )}
                       </div>
@@ -1413,6 +1491,106 @@ export function ChatsPage({
           />
         </Suspense>
       )}
+
+      {gallery && gallery.messages[gallery.index] && (() => {
+        const activeImg = gallery.messages[gallery.index]
+        const activeUrl = buildMessageMediaUrl(activeImg)
+        const activeCaption = aiView ? activeImg.redacted_text : activeImg.text
+        const totalImgs = gallery.messages.length
+        return (
+          <Dialog open={true} onOpenChange={(open) => { if (!open) setGallery(null) }}>
+            <DialogContent className="max-w-3xl p-4 sm:p-6">
+              <DialogHeader className="flex flex-row items-center justify-between gap-3 pr-6">
+                <DialogTitle className="text-sm font-medium truncate">
+                  {activeImg.media_filename || formatMsgTypeLabel(activeImg.type, t)}
+                  {totalImgs > 1 && (
+                    <span className="ml-2 text-xs font-normal text-muted-foreground">
+                      {t("chats.galleryCounter", { current: gallery.index + 1, total: totalImgs })}
+                    </span>
+                  )}
+                </DialogTitle>
+                <a
+                  href={activeUrl}
+                  download={activeImg.media_filename || undefined}
+                  className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted transition-colors shrink-0"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  {t("chats.galleryDownload")}
+                </a>
+              </DialogHeader>
+
+              <div className="relative flex items-center justify-center rounded-xl bg-black/5 dark:bg-black/30 overflow-hidden min-h-[240px] max-h-[65vh]">
+                <img
+                  src={activeUrl}
+                  alt={activeImg.media_filename || "image"}
+                  className="max-h-[65vh] max-w-full object-contain"
+                />
+                {totalImgs > 1 && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="icon"
+                      className="absolute left-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-full opacity-85 hover:opacity-100"
+                      disabled={gallery.index === 0}
+                      onClick={() =>
+                        setGallery((prev) =>
+                          prev ? { ...prev, index: Math.max(0, prev.index - 1) } : null
+                        )
+                      }
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="icon"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-full opacity-85 hover:opacity-100"
+                      disabled={gallery.index === totalImgs - 1}
+                      onClick={() =>
+                        setGallery((prev) =>
+                          prev ? { ...prev, index: Math.min(totalImgs - 1, prev.index + 1) } : null
+                        )
+                      }
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </Button>
+                  </>
+                )}
+              </div>
+
+              {(activeCaption || activeImg.ts) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span className="break-words">{activeCaption}</span>
+                  <span className="shrink-0">{formatUnixDate(activeImg.ts, language)}</span>
+                </div>
+              )}
+
+              {totalImgs > 1 && (
+                <div className="flex gap-1.5 overflow-x-auto pt-1">
+                  {gallery.messages.map((gm, idx) => (
+                    <button
+                      key={gm.id}
+                      type="button"
+                      onClick={() => setGallery({ messages: gallery.messages, index: idx })}
+                      className={cn(
+                        "h-12 w-12 shrink-0 overflow-hidden rounded-md border-2 transition-opacity",
+                        idx === gallery.index ? "border-primary opacity-100" : "border-transparent opacity-60 hover:opacity-90"
+                      )}
+                    >
+                      <img
+                        src={buildMessageMediaUrl(gm)}
+                        alt={gm.media_filename || `thumb-${idx + 1}`}
+                        className="h-full w-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </DialogContent>
+          </Dialog>
+        )
+      })()}
     </div>
   )
 }

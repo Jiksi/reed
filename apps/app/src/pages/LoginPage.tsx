@@ -87,7 +87,7 @@ export function LoginPage({ authStatus, nextParam, onLoggedIn }: LoginPageProps)
 
       <div className="w-full max-w-[400px] flex flex-col items-center">
         <ReedLogo className="h-14 w-14 rounded-2xl shadow-md" />
-        <h1 className="mt-5 text-2xl font-bold tracking-tight text-foreground">
+        <h1 className="mt-5 text-center text-2xl font-bold tracking-tight text-foreground">
           {t("auth.loginTitle")}
         </h1>
 
@@ -103,12 +103,12 @@ export function LoginPage({ authStatus, nextParam, onLoggedIn }: LoginPageProps)
           </Button>
 
           {errorMsg && (
-            <div className="mt-4 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
+            <div className="mt-4 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-center text-xs text-destructive">
               {errorMsg}
             </div>
           )}
 
-          <div className="mt-5 border-t border-border pt-4 text-xs leading-relaxed text-muted-foreground">
+          <div className="mt-5 flex flex-col items-center border-t border-border pt-4 text-center text-xs leading-relaxed text-muted-foreground">
             <p>
               {t("auth.lockedOutBefore")}{" "}
               <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">

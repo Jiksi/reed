@@ -760,6 +760,7 @@ func handleMessage(ctx context.Context, svc *Service, st *store.Store, logger *s
 		MediaMimetype:   mediaMime,
 		MediaSize:       mediaSize,
 		MediaLocalPath:  mediaLocalPath,
+		MediaMeta:       extractMediaMeta(msgType, downloadable),
 		URLs:            urlsJSON,
 		EditedAt:        editedAt,
 		IsPinned:        isPinned,

@@ -140,6 +140,11 @@ export interface DirectoryEntry {
   newest_message_at?: number
   has_recent_gap?: boolean
   groups?: ChatGroupRef[]
+  last_message_text?: string
+  last_message_redacted?: string
+  last_message_type?: string
+  last_message_from_me?: boolean
+  last_message_sender?: string
 }
 
 export interface WhitelistUpdateItem {
@@ -543,6 +548,14 @@ export const api = {
 
   cancelSyncJob: (id: number) =>
     reqJSON<{ cancelled: boolean }>(`/api/admin/sync/jobs/${id}/cancel`, { method: "POST" }),
+
+  backfillWhitelistedMedia: (accountId?: string) =>
+    reqJSON<{ enabled_chats: number; queued: number }>("/api/admin/media/backfill", {
+      method: "POST",
+      body: JSON.stringify({
+        account_id: accountId && accountId !== "all" ? accountId : undefined,
+      }),
+    }),
 
   importExport: (file: File, chatJID: string, chatLabel: string, autoWhitelist = true, accountId?: string) => {
     const fd = new FormData()

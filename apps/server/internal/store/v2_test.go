@@ -805,3 +805,57 @@ func TestDirectoryExcludesUnchattedGroupMembersAndEmptyHistorySync(t *testing.T)
 		}
 	}
 }
+
+func TestMediaBackfillStore(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(ctx, t.TempDir()+"/test.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	chatA := "6281110001@s.whatsapp.net"
+	chatB := "6281110002@s.whatsapp.net"
+	if err := st.UpsertAllowedChat(ctx, AllowedChatEntry{JID: chatA, Label: "Chat A", DownloadMedia: false}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertAllowedChat(ctx, AllowedChatEntry{JID: chatB, Label: "Chat B", DownloadMedia: true}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := st.SaveMessage(ctx, MessageRecord{
+		ID:        "img-missing",
+		ChatJID:   chatA,
+		Timestamp: 1700000100,
+		MsgType:   "image",
+		MediaMeta: `{"direct_path":"/v/t62/1","media_key":"AAAA","media_type":"image"}`,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveMessage(ctx, MessageRecord{
+		ID:             "img-present",
+		ChatJID:        chatB,
+		Timestamp:      1700000200,
+		MsgType:        "image",
+		MediaLocalPath: "default/chatB/img-present.jpg",
+		MediaMeta:      `{"direct_path":"/v/t62/2","media_key":"BBBB","media_type":"image"}`,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	enabled, err := st.EnableDownloadMediaForAllWhitelisted(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if enabled != 1 {
+		t.Fatalf("EnableDownloadMediaForAllWhitelisted = %d, want 1", enabled)
+	}
+
+	pending, err := st.ListMissingMediaMessages(ctx, "", 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pending) != 1 || pending[0].ID != "img-missing" {
+		t.Fatalf("ListMissingMediaMessages = %+v, want [img-missing]", pending)
+	}
+}
