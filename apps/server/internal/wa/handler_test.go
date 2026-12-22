@@ -9,6 +9,7 @@ import (
 	"github.com/Jiksi/reed/apps/server/internal/store"
 	"go.mau.fi/whatsmeow/proto/waCommon"
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/proto/waHistorySync"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
@@ -525,5 +526,77 @@ func TestHandleMessageForwarded(t *testing.T) {
 	}
 	if !byID["FWD-BOT"].IsForwarded {
 		t.Fatalf("FWD-BOT expected IsForwarded=true: %+v", byID["FWD-BOT"])
+	}
+}
+
+func TestRecordDirectoryFromConversationSkipsEmptyDMs(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer st.Close()
+
+	// 1. Empty DM conversation should NOT be inserted
+	emptyDMJID, _ := types.ParseJID("628300000001@s.whatsapp.net")
+	recordDirectoryFromConversation(ctx, nil, st, emptyDMJID, &waHistorySync.Conversation{
+		ID:   proto.String(emptyDMJID.String()),
+		Name: proto.String("Kontak Kosong"),
+	})
+	if _, ok, err := st.GetDirectoryEntry(ctx, emptyDMJID.String()); err != nil || ok {
+		t.Fatalf("expected empty DM not inserted, got (ok=%v, err=%v)", ok, err)
+	}
+
+	// 2. Empty DM conversation for an already-existing chatted DM enriches name and preserves LastMessageAt
+	existingTS := time.Now().Unix() - 120
+	existingDMJID, _ := types.ParseJID("628300000002@s.whatsapp.net")
+	if err := st.UpsertDirectoryChat(ctx, store.DirectoryEntry{
+		JID:           existingDMJID.String(),
+		Phone:         "628300000002",
+		LastMessageAt: existingTS,
+		Source:        "message",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	recordDirectoryFromConversation(ctx, nil, st, existingDMJID, &waHistorySync.Conversation{
+		ID:   proto.String(existingDMJID.String()),
+		Name: proto.String("Nama Baru"),
+	})
+	entry, ok, err := st.GetDirectoryEntry(ctx, existingDMJID.String())
+	if err != nil || !ok {
+		t.Fatalf("expected existing DM preserved, got (ok=%v, err=%v)", ok, err)
+	}
+	if entry.Name != "Nama Baru" || entry.LastMessageAt != existingTS {
+		t.Fatalf("unexpected enriched DM entry: %+v (want name='Nama Baru', lastTS=%d)", entry, existingTS)
+	}
+
+	// 3. DM conversation with LastMsgTimestamp > 0 IS inserted and visible
+	activeTS := uint64(time.Now().Unix() - 30)
+	activeDMJID, _ := types.ParseJID("628300000003@s.whatsapp.net")
+	recordDirectoryFromConversation(ctx, nil, st, activeDMJID, &waHistorySync.Conversation{
+		ID:               proto.String(activeDMJID.String()),
+		Name:             proto.String("DM Aktif"),
+		LastMsgTimestamp: proto.Uint64(activeTS),
+	})
+	if entry, ok, err := st.GetDirectoryEntry(ctx, activeDMJID.String()); err != nil || !ok || entry.LastMessageAt != int64(activeTS) {
+		t.Fatalf("expected active DM inserted with ts=%d, got (%+v, ok=%v, err=%v)", activeTS, entry, ok, err)
+	}
+
+	// 4. Group conversation with LastMsgTimestamp unset IS inserted and visible
+	groupJID, _ := types.ParseJID("120363888000@g.us")
+	recordDirectoryFromConversation(ctx, nil, st, groupJID, &waHistorySync.Conversation{
+		ID:   proto.String(groupJID.String()),
+		Name: proto.String("Grup Kosong"),
+	})
+	if entry, ok, err := st.GetDirectoryEntry(ctx, groupJID.String()); err != nil || !ok || !entry.IsGroup {
+		t.Fatalf("expected empty group inserted, got (%+v, ok=%v, err=%v)", entry, ok, err)
+	}
+
+	dir, err := st.ListDirectory(ctx, "", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dir) != 3 {
+		t.Fatalf("ListDirectory len = %d, want 3: %+v", len(dir), dir)
 	}
 }

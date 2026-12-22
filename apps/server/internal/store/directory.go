@@ -282,9 +282,10 @@ func (s *Store) PruneUnchattedContacts(ctx context.Context) (int64, error) {
 		DELETE FROM chat_directory
 		WHERE is_group = 0
 		  AND COALESCE(last_message_at, 0) = 0
-		  AND source IN ('contacts', 'pushname')
+		  AND source IN ('contacts', 'pushname', 'group_member', 'history_sync')
 		  AND jid NOT IN (SELECT jid FROM allowed_chats)
 		  AND jid NOT IN (SELECT chat_jid FROM messages)
+		  AND jid NOT IN (SELECT jid FROM chats WHERE COALESCE(last_message_at, 0) > 0)
 	`)
 	if err != nil {
 		return 0, fmt.Errorf("prune unchatted contacts: %w", err)
@@ -416,7 +417,7 @@ type DirectoryPage struct {
 	Counts  DirectoryCounts
 }
 
-const directoryVisibleExpr = `(COALESCE(d.is_group, c.is_group, CASE WHEN all_jids.jid LIKE '%@g.us' THEN 1 ELSE 0 END) = 1 OR a.jid IS NOT NULL OR MAX(COALESCE(d.last_message_at, 0), COALESCE(c.last_message_at, 0), COALESCE(ms.max_ts, 0)) > 0 OR COALESCE(ms.msg_count, 0) > 0 OR COALESCE(d.source, '') IN ('history_sync', 'message', 'config', 'import', 'group_member'))`
+const directoryVisibleExpr = `(COALESCE(d.is_group, c.is_group, CASE WHEN all_jids.jid LIKE '%@g.us' THEN 1 ELSE 0 END) = 1 OR a.jid IS NOT NULL OR MAX(COALESCE(d.last_message_at, 0), COALESCE(c.last_message_at, 0), COALESCE(ms.max_ts, 0)) > 0 OR COALESCE(ms.msg_count, 0) > 0)`
 
 const directoryAllCTE = `
 		WITH all_jids AS (

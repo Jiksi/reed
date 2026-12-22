@@ -709,3 +709,93 @@ func TestAdminDirectoryPagination(t *testing.T) {
 		t.Fatalf("expected 4 unpaginated entries, got %+v", pAll)
 	}
 }
+
+func TestAdminDirectoryExcludesUnchattedGroupMembers(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	filter := privacy.NewFilter("allowlist", false, false, false, nil, nil)
+	srv, err := NewServer(ServerConfig{
+		Listen:   "127.0.0.1:8787",
+		Store:    st,
+		Filter:   filter,
+		WAStatus: stubWAStatus{connected: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := srv.Handler()
+
+	now := time.Now().Unix()
+	grpJID := "120363777000@g.us"
+	unchattedMember := "628777000111@s.whatsapp.net"
+	chattedMember := "628777000222@s.whatsapp.net"
+	emptyHistDM := "628777000333@s.whatsapp.net"
+
+	for _, e := range []store.DirectoryEntry{
+		{JID: grpJID, Name: "Grup Proyek", IsGroup: true, Source: "groups"},
+		{JID: unchattedMember, Name: "Tanpa DM", Phone: "628777000111", Source: "group_member"},
+		{JID: chattedMember, Name: "Pernah DM", Phone: "628777000222", LastMessageAt: now, Source: "group_member"},
+		{JID: emptyHistDM, Name: "History Kosong", Phone: "628777000333", Source: "history_sync"},
+	} {
+		if err := st.UpsertDirectoryChat(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.ReplaceGroupMembers(ctx, grpJID, []string{unchattedMember, chattedMember}); err != nil {
+		t.Fatal(err)
+	}
+
+	type dirResp struct {
+		Count   int                    `json:"count"`
+		Total   int                    `json:"total"`
+		Counts  store.DirectoryCounts  `json:"counts"`
+		Entries []store.DirectoryEntry `json:"entries"`
+	}
+	fetchDMs := func() dirResp {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/admin/directory?type=dm&limit=20&offset=0", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET dm directory = %d: %s", rec.Code, rec.Body.String())
+		}
+		var out dirResp
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	// Before whitelisting: only chattedMember appears in DMs
+	before := fetchDMs()
+	if before.Total != 1 || before.Entries[0].JID != chattedMember || before.Counts.DM != 1 {
+		t.Fatalf("before whitelist: expected only %s, got %+v", chattedMember, before)
+	}
+
+	// Whitelist group members: unchattedMember becomes visible because it is explicitly whitelisted
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/admin/whitelist/group-members", strings.NewReader(`{"group_jid":"`+grpJID+`"}`)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST whitelist/group-members = %d: %s", rec.Code, rec.Body.String())
+	}
+	afterWL := fetchDMs()
+	if afterWL.Total != 2 || afterWL.Counts.DM != 2 {
+		t.Fatalf("after whitelist/group-members: expected 2 DMs, got %+v", afterWL)
+	}
+
+	// Un-whitelist unchattedMember: it disappears again while chattedMember remains
+	unwlBody := `{"updates":[{"jid":"` + unchattedMember + `","whitelisted":false}]}`
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/api/admin/whitelist", strings.NewReader(unwlBody)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT unwhitelist = %d: %s", rec.Code, rec.Body.String())
+	}
+	afterUnWL := fetchDMs()
+	if afterUnWL.Total != 1 || afterUnWL.Entries[0].JID != chattedMember || afterUnWL.Counts.DM != 1 {
+		t.Fatalf("after unwhitelist: expected only %s, got %+v", chattedMember, afterUnWL)
+	}
+}

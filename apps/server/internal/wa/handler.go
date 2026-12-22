@@ -312,7 +312,7 @@ func recordDirectoryFromMessage(ctx context.Context, svc *Service, st *store.Sto
 }
 
 func recordDirectoryFromConversation(ctx context.Context, svc *Service, st *store.Store, chatJID types.JID, conv *waHistorySync.Conversation) {
-	if conv == nil {
+	if conv == nil || st == nil {
 		return
 	}
 	canon := resolveCanonicalDirectoryJID(ctx, svc, chatJID)
@@ -328,7 +328,7 @@ func recordDirectoryFromConversation(ctx context.Context, svc *Service, st *stor
 		phone = canon.User
 	}
 	name := firstNonEmpty(conv.GetName(), conv.GetDisplayName())
-	if !isGroup {
+	if !isGroup && svc != nil {
 		if resolved := svc.ResolveContactName(ctx, canon); resolved != "" {
 			name = resolved
 		}
@@ -345,6 +345,9 @@ func recordDirectoryFromConversation(ctx context.Context, svc *Service, st *stor
 		if hm == nil || hm.GetMessage() == nil {
 			continue
 		}
+		if svc == nil || svc.Client == nil {
+			continue
+		}
 		parsed, err := svc.Client.ParseWebMessage(chatJID, hm.GetMessage())
 		if err != nil || parsed == nil {
 			continue
@@ -359,6 +362,13 @@ func recordDirectoryFromConversation(ctx context.Context, svc *Service, st *stor
 		if ts > lastTS {
 			lastTS = ts
 		}
+	}
+
+	if !isGroup && lastTS <= 0 {
+		if name != "" || phone != "" {
+			_ = st.UpdateDirectoryContactName(ctx, canon.String(), name, phone, "history_sync")
+		}
+		return
 	}
 
 	_ = st.UpsertDirectoryChat(ctx, store.DirectoryEntry{
