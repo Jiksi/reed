@@ -39,7 +39,9 @@ jobs:
         with:
           node-version: "22"
           cache: "pnpm"
-          cache-dependency-path: apps/app/pnpm-lock.yaml
+          cache-dependency-path: |
+            apps/app/pnpm-lock.yaml
+            apps/site/pnpm-lock.yaml
 
       - name: Read version from package.json
         id: meta
@@ -68,6 +70,15 @@ jobs:
           tar -czf /tmp/web-runtime.tar.gz dist node_modules package.json server.mjs
           ls -lh /tmp/web-runtime.tar.gz
 
+      - name: Build reed-site runtime
+        working-directory: apps/site
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+          pnpm prune --prod
+          tar -czf /tmp/site-runtime.tar.gz dist node_modules package.json server.mjs
+          ls -lh /tmp/site-runtime.tar.gz
+
       - name: Connect to Tailscale
         uses: tailscale/github-action@v3
         with:
@@ -93,28 +104,38 @@ jobs:
         run: |
           scp -i ~/.ssh/id_deploy /tmp/reed "${DEPLOY_USER}@${DEPLOY_HOST}:/home/server/reed/reed.new"
           scp -i ~/.ssh/id_deploy /tmp/web-runtime.tar.gz "${DEPLOY_USER}@${DEPLOY_HOST}:/home/server/reed/web-runtime.tar.gz"
+          scp -i ~/.ssh/id_deploy /tmp/site-runtime.tar.gz "${DEPLOY_USER}@${DEPLOY_HOST}:/home/server/reed/site-runtime.tar.gz"
           ssh -i ~/.ssh/id_deploy "${DEPLOY_USER}@${DEPLOY_HOST}" bash -s <<'EOF'
             set -euo pipefail
             cd /home/server/reed
             chmod +x reed.new
             mv -f reed.new reed
 
-            rm -rf web-runtime.new web-runtime.old
-            mkdir -p web-runtime.new
-            tar -xzf web-runtime.tar.gz -C web-runtime.new
-            rm -f web-runtime.tar.gz
-            if [ -d web-runtime ]; then
-              mv web-runtime web-runtime.old
-            fi
-            mv web-runtime.new web-runtime
-            rm -rf web-runtime.old
+            swap_runtime() {
+              local tar_file="$1"
+              local target_dir="$2"
+              rm -rf "${target_dir}.new" "${target_dir}.old"
+              mkdir -p "${target_dir}.new"
+              tar -xzf "$tar_file" -C "${target_dir}.new"
+              rm -f "$tar_file"
+              if [ -d "$target_dir" ]; then
+                mv "$target_dir" "${target_dir}.old"
+              fi
+              mv "${target_dir}.new" "$target_dir"
+              rm -rf "${target_dir}.old"
+            }
 
-            docker-compose up -d --force-recreate --no-build reed reed-web
+            swap_runtime web-runtime.tar.gz web-runtime
+            swap_runtime site-runtime.tar.gz site-runtime
+
+            docker-compose up -d --force-recreate --no-build reed reed-web reed-site
             docker image prune -f >/dev/null 2>&1 || true
 
             for i in $(seq 1 20); do
-              if curl -sf http://127.0.0.1:8787/health >/dev/null && curl -sf http://127.0.0.1:8081 >/dev/null; then
-                echo "OK: reed and reed-web healthy after deploy"
+              if curl -sf http://127.0.0.1:8787/health >/dev/null && \
+                 curl -sf http://127.0.0.1:8081 >/dev/null && \
+                 curl -sf http://127.0.0.1:3001 >/dev/null; then
+                echo "OK: reed, reed-web, and reed-site healthy after deploy"
                 exit 0
               fi
               sleep 1
@@ -123,5 +144,6 @@ jobs:
             echo "FAIL: reed healthcheck timed out"
             docker logs --tail 30 reed
             docker logs --tail 30 reed-web
+            docker logs --tail 30 reed-site
             exit 1
           EOF
