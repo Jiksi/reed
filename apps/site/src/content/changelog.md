@@ -6,11 +6,11 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ### Dashboard
 
-- Changed: Standardized margins, padding, borders, focus rings, bundled offline fonts, skeleton loaders, styled confirmation dialogs, Radix selects, and page headers across the dashboard.
+- Changed: Standardized margins, padding, borders, focus rings, bundled offline fonts, skeleton loaders, styled confirmation dialogs, Radix selects, and page headers across the dashboard. ([#44](https://github.com/Jiksi/reed/pull/44))
 
 ### Site
 
-- Changed: Synchronized design tokens, bundled offline fonts, added active scroll-spy TOC highlights, and added keyboard navigation to the docs search modal.
+- Changed: Synchronized design tokens, bundled offline fonts, added active scroll-spy TOC highlights, and added keyboard navigation to the docs search modal. ([#44](https://github.com/Jiksi/reed/pull/44))
 
 ## 0.5.0 (2026-12-28)
 
