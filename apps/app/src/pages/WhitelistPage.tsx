@@ -161,19 +161,19 @@ function InlineGroupPills({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-1 pt-1">
+    <div className="flex flex-wrap items-center gap-1">
       {assigned.map((g) => {
         const style = getGroupColorStyle(g.color)
         return (
           <span
             key={g.id}
             className={cn(
-              "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-none",
+              "inline-flex max-w-full items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-tight",
               style.pill
             )}
           >
             <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", style.dot)} />
-            <span className="max-w-[110px] truncate">{g.name}</span>
+            <span className="max-w-[104px] truncate">{g.name}</span>
             <button
               type="button"
               onClick={() => toggleGroup(g.id)}
@@ -532,48 +532,58 @@ const WhitelistDesktopRow = memo(function WhitelistDesktopRow({
       : 0
 
   return (
-    <tr className={entry.whitelisted ? "bg-primary/[0.04]" : "hover:bg-surface-subtle/60 transition-colors"}>
-      <td className="px-4 py-3 first:pl-5 text-center">
+    <tr
+      className={cn(
+        "transition-colors",
+        entry.whitelisted
+          ? "bg-primary/[0.04] hover:bg-primary/[0.07]"
+          : "hover:bg-surface-subtle/60"
+      )}
+    >
+      <td className="pl-4 pr-2 py-3 text-center">
         <Checkbox
           checked={entry.whitelisted}
           onCheckedChange={(checked) => onUpdateRow(entry, { whitelisted: Boolean(checked) })}
         />
       </td>
 
-      <td className="px-4 py-3">
-        <div className="flex items-center gap-2">
+      <td className="px-2.5 py-3">
+        <div className="flex items-start gap-2 min-w-0">
           {entry.is_group ? (
-            <Users className="h-4 w-4 text-muted-foreground shrink-0" />
+            <Users className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
           ) : (
-            <User className="h-4 w-4 text-muted-foreground shrink-0" />
+            <User className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
           )}
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <div className="font-medium truncate max-w-[200px]">{entry.name}</div>
-              {showAccountBadge && (entry.account_name || entry.account_id) && (
-                <span
-                  className={cn(
-                    "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-none shrink-0",
-                    getGroupColorStyle(entry.account_color).pill
-                  )}
-                >
-                  <span
-                    className={cn("h-1.5 w-1.5 rounded-full", getGroupColorStyle(entry.account_color).dot)}
-                  />
-                  {entry.account_name || entry.account_id}
-                </span>
-              )}
+          <div className="min-w-0 flex-1">
+            <div className="font-medium truncate" title={entry.name}>
+              {entry.name}
             </div>
-            <div className="text-[11px] text-muted-foreground font-mono truncate max-w-[230px]">
+            <div className="text-[11px] text-muted-foreground font-mono truncate" title={entry.jid}>
               {entry.jid}
             </div>
+            {showAccountBadge && (entry.account_name || entry.account_id) && (
+              <span
+                className={cn(
+                  "mt-1 inline-flex max-w-full items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-tight",
+                  getGroupColorStyle(entry.account_color).pill
+                )}
+              >
+                <span
+                  className={cn(
+                    "h-1.5 w-1.5 rounded-full shrink-0",
+                    getGroupColorStyle(entry.account_color).dot
+                  )}
+                />
+                <span className="truncate">{entry.account_name || entry.account_id}</span>
+              </span>
+            )}
           </div>
         </div>
       </td>
 
-      <td className="px-4 py-3">
+      <td className="px-2.5 py-3">
         {entry.whitelisted ? (
-          <div className="space-y-1">
+          <div className="space-y-1.5 min-w-0">
             <Input
               value={labelDraft}
               onChange={(e) => setLabelDraft(e.target.value)}
@@ -603,31 +613,31 @@ const WhitelistDesktopRow = memo(function WhitelistDesktopRow({
         )}
       </td>
 
-      <td className="px-4 py-3">
-        <div className="flex flex-col gap-0.5">
-          <span className="font-medium tabular-nums">
+      <td className="px-2.5 py-3">
+        <div className="flex flex-col gap-0.5 min-w-0">
+          <span className="font-medium tabular-nums whitespace-nowrap">
             {t("whitelist.messagesCount", {
               count: formatNumber(entry.message_count, language),
             })}
           </span>
-          <span className="text-[11px] text-muted-foreground">
+          <span className="text-[11px] leading-snug text-muted-foreground">
             {formatMessageSummary(entry, language, t)}
           </span>
           {entry.whitelisted && entry.has_recent_gap && (
-            <Badge variant="warning" className="w-fit text-[10px] px-1.5 py-0 mt-0.5">
+            <Badge variant="warning" className="w-fit max-w-full text-[10px] px-1.5 py-0.5 mt-0.5">
               {t("whitelist.recentGapBadge")}
             </Badge>
           )}
         </div>
       </td>
 
-      <td className="px-4 py-3">
+      <td className="px-2.5 py-3">
         {entry.whitelisted ? (
           <Select
             value={String(entry.max_age_days)}
             onValueChange={(val) => onUpdateRow(entry, { max_age_days: Number(val) })}
           >
-            <SelectTrigger size="sm" className="w-[132px]">
+            <SelectTrigger size="sm" className="w-full px-2 gap-1.5">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -644,7 +654,7 @@ const WhitelistDesktopRow = memo(function WhitelistDesktopRow({
         )}
       </td>
 
-      <td className="px-4 py-3 text-center">
+      <td className="px-1.5 py-3 text-center">
         {entry.whitelisted ? (
           <Switch
             checked={entry.download_media}
@@ -656,12 +666,12 @@ const WhitelistDesktopRow = memo(function WhitelistDesktopRow({
         )}
       </td>
 
-      <td className="px-4 py-3 last:pr-5 text-right">
-        <div className="flex items-center justify-end gap-1.5">
+      <td className="pl-2.5 pr-6 py-3 text-right">
+        <div className="flex items-center justify-end gap-1.5 min-w-0">
           {activeJob ? (
-            <div className="flex items-center gap-2 min-w-[140px]">
-              <div className="flex-1 space-y-1 text-left">
-                <div className="text-[11px] font-medium tabular-nums">
+            <div className="flex items-center gap-1 min-w-0 flex-1">
+              <div className="min-w-0 flex-1 space-y-1 text-left">
+                <div className="text-[11px] font-medium tabular-nums truncate">
                   +{activeJob.messages_added} ({activeJob.completed_chunks}/
                   {activeJob.requested_chunks})
                 </div>
@@ -670,7 +680,7 @@ const WhitelistDesktopRow = memo(function WhitelistDesktopRow({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                className="text-destructive hover:text-destructive"
+                className="h-7 w-7 shrink-0 text-destructive hover:text-destructive"
                 onClick={() => onCancelSync(activeJob.id)}
                 title={t("whitelist.cancelSyncTooltip")}
                 aria-label={t("whitelist.cancelSyncTooltip")}
@@ -683,6 +693,7 @@ const WhitelistDesktopRow = memo(function WhitelistDesktopRow({
               <Button
                 variant={entry.has_recent_gap ? "default" : "outline"}
                 size="sm"
+                className="px-2.5 shrink-0"
                 disabled={!waConnected}
                 onClick={() => onSyncChat(entry)}
               >
@@ -1590,43 +1601,52 @@ export function WhitelistPage({
             </div>
           ) : (
             <div className={`overflow-x-auto transition-opacity ${fetching && !loading ? "opacity-75" : ""}`}>
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[970px] table-fixed text-sm">
+                <colgroup>
+                  <col className="w-[68px]" />
+                  <col />
+                  <col className="w-[17.5%]" />
+                  <col className="w-[15%]" />
+                  <col className="w-[134px]" />
+                  <col className="w-[56px]" />
+                  <col className="w-[188px]" />
+                </colgroup>
                 <thead>
                   <tr className="border-b border-border bg-surface-subtle text-left text-xs font-medium text-muted-foreground">
-                    <th className="px-4 py-3 first:pl-5 w-12 text-center">{t("whitelist.colAllow")}</th>
-                    <th className="px-4 py-3">{t("whitelist.colChatGroup")}</th>
-                    <th className="px-4 py-3 min-w-[200px]">{t("whitelist.colAiLabelGroups")}</th>
-                    <th className="px-4 py-3">{t("whitelist.colStoredMessages")}</th>
-                    <th className="px-4 py-3">{t("whitelist.colRetention")}</th>
-                    <th className="px-4 py-3 text-center">{t("whitelist.colMedia")}</th>
-                    <th className="px-4 py-3 last:pr-5 text-right">{t("whitelist.colActionsSync")}</th>
+                    <th className="pl-4 pr-2 py-3 text-center whitespace-nowrap">{t("whitelist.colAllow")}</th>
+                    <th className="px-2.5 py-3 whitespace-nowrap">{t("whitelist.colChatGroup")}</th>
+                    <th className="px-2.5 py-3 whitespace-nowrap">{t("whitelist.colAiLabelGroups")}</th>
+                    <th className="px-2.5 py-3 whitespace-nowrap">{t("whitelist.colStoredMessages")}</th>
+                    <th className="px-2.5 py-3 whitespace-nowrap">{t("whitelist.colRetention")}</th>
+                    <th className="px-1.5 py-3 text-center whitespace-nowrap">{t("whitelist.colMedia")}</th>
+                    <th className="pl-2.5 pr-6 py-3 text-right whitespace-nowrap">{t("whitelist.colActionsSync")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle">
                   {loading ? (
                     [0, 1, 2, 3, 4].map((i) => (
                       <tr key={i}>
-                        <td className="px-4 py-3 first:pl-5 text-center">
+                        <td className="pl-4 pr-2 py-3 text-center">
                           <Skeleton className="mx-auto h-4 w-4 rounded-sm" />
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-2.5 py-3">
                           <div className="space-y-1.5">
-                            <Skeleton className="h-4 w-36" />
-                            <Skeleton className="h-3 w-44" />
+                            <Skeleton className="h-4 w-36 max-w-full" />
+                            <Skeleton className="h-3 w-44 max-w-full" />
                           </div>
                         </td>
-                        <td className="px-4 py-3"><Skeleton className="h-8 w-44" /></td>
-                        <td className="px-4 py-3">
+                        <td className="px-2.5 py-3"><Skeleton className="h-8 w-full max-w-[160px]" /></td>
+                        <td className="px-2.5 py-3">
                           <div className="space-y-1.5">
-                            <Skeleton className="h-4 w-20" />
-                            <Skeleton className="h-3 w-32" />
+                            <Skeleton className="h-4 w-20 max-w-full" />
+                            <Skeleton className="h-3 w-28 max-w-full" />
                           </div>
                         </td>
-                        <td className="px-4 py-3"><Skeleton className="h-8 w-28" /></td>
-                        <td className="px-4 py-3 text-center">
+                        <td className="px-2.5 py-3"><Skeleton className="h-8 w-full" /></td>
+                        <td className="px-1.5 py-3 text-center">
                           <Skeleton className="mx-auto h-5 w-9 rounded-full" />
                         </td>
-                        <td className="px-4 py-3 last:pr-5 text-right">
+                        <td className="pl-2.5 pr-6 py-3 text-right">
                           <div className="inline-flex gap-1.5">
                             <Skeleton className="h-8 w-24" />
                             <Skeleton className="h-8 w-8" />
