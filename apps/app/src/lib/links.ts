@@ -3,6 +3,7 @@
 const DOCS_BASE = (import.meta.env.VITE_REED_DOCS_URL || "https://reed.jiksi.xyz/docs").replace(/\/+$/, "")
 
 export const LINKS = {
+  website: "https://reed.jiksi.xyz",
   docs: DOCS_BASE,
   docsGettingStarted: `${DOCS_BASE}/getting-started`,
   docsMcp: `${DOCS_BASE}/mcp`,
