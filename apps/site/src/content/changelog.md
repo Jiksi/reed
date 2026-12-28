@@ -4,6 +4,10 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.5.0 (2026-12-28)
+
 ### Dashboard
 
 - Added: Global `Ctrl+K`/`⌘K` search palette for pages, whitelisted chats, and messages, plus Website and Feedback links in the sidebar. ([#42](https://github.com/Jiksi/reed/pull/42))
