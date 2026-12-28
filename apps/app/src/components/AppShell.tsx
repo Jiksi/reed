@@ -8,6 +8,7 @@ import {
   ChevronsUpDown,
   Globe,
   KeyRound,
+  Languages,
   Layers,
   LayoutDashboard,
   LogOut,
@@ -24,6 +25,7 @@ import {
   ShieldCheck,
   Smartphone,
   Sun,
+  X,
 } from "lucide-react"
 import { toast } from "sonner"
 import { api, type AccountWithStatus, type SyncJob, type WAStatus } from "@/lib/api"
@@ -124,17 +126,17 @@ function getWAStatusMeta(
     case "connected":
       return {
         label: t("header.waConnected"),
-        dotClass: "bg-emerald-500 dark:bg-[#8CF5BE] ring-4 ring-emerald-500/20 dark:ring-[#8CF5BE]/20",
+        dotClass: "bg-success ring-4 ring-success/20",
       }
     case "qr_pending":
       return {
         label: t("header.waQrPending"),
-        dotClass: "bg-amber-500 ring-4 ring-amber-500/20",
+        dotClass: "bg-warning ring-4 ring-warning/20",
       }
     case "connecting":
       return {
         label: t("header.waConnecting"),
-        dotClass: "bg-sky-500 animate-pulse ring-4 ring-sky-500/20",
+        dotClass: "bg-info animate-pulse ring-4 ring-info/20",
       }
     case "logged_out":
       return {
@@ -196,9 +198,9 @@ function ReedSidebar({
         label: t("accounts.onlineSummary", { online: onlineCount, total: accounts.length }),
         dotClass:
           onlineCount === accounts.length
-            ? "bg-emerald-500 dark:bg-[#8CF5BE] ring-4 ring-emerald-500/20 dark:ring-[#8CF5BE]/20"
+            ? "bg-success ring-4 ring-success/20"
             : onlineCount > 0
-            ? "bg-amber-500 ring-4 ring-amber-500/20"
+            ? "bg-warning ring-4 ring-warning/20"
             : "bg-muted-foreground/50",
       }
     : getWAStatusMeta(selectedAccount?.status ?? waStatus, t)
@@ -251,7 +253,7 @@ function ReedSidebar({
                 <div className="flex size-8 shrink-0 items-center justify-center">
                   <ReedLogo className="size-8" />
                 </div>
-                <span className="font-brand text-xl font-semibold tracking-[-0.04em] text-[#103D33] dark:text-[#F5F7F4] truncate group-data-[collapsible=icon]:hidden">
+                <span className="font-brand text-xl font-bold tracking-[-0.04em] text-foreground truncate group-data-[collapsible=icon]:hidden">
                   reed
                 </span>
               </Link>
@@ -363,11 +365,11 @@ function ReedSidebar({
                   const st = acc.status
                   const dotClass =
                     st?.state === "connected"
-                      ? "bg-emerald-500 dark:bg-[#8CF5BE]"
+                      ? "bg-success"
                       : st?.state === "qr_pending"
-                      ? "bg-amber-500"
+                      ? "bg-warning"
                       : st?.state === "connecting"
-                      ? "bg-sky-500 animate-pulse"
+                      ? "bg-info animate-pulse"
                       : st?.state === "error" || st?.state === "logged_out"
                       ? "bg-destructive"
                       : "bg-muted-foreground/40"
@@ -542,16 +544,41 @@ export function AppShell({
       />
 
       <SidebarInset className={cn(isChatsRoute && "h-svh overflow-hidden")}>
-        <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b bg-background/95 px-3 backdrop-blur sm:gap-3 sm:px-4 md:px-6">
-          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
-            <SidebarTrigger className="-ml-1 shrink-0" />
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-background/95 px-4 backdrop-blur sm:gap-3 sm:px-6">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+            <SidebarTrigger className="-ml-1.5 h-8 w-8 shrink-0" />
             <Separator orientation="vertical" className="h-4 shrink-0" />
-            <h1 className="text-sm sm:text-base font-semibold tracking-tight truncate">
+            <h1 className="font-brand text-sm sm:text-base font-semibold tracking-tight truncate">
               {pageTitle}
             </h1>
+            {accounts.length > 1 && selectedAccount && (
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border pl-2 pr-1 py-0.5 text-xs font-medium leading-none shrink-0",
+                  getGroupColorStyle(selectedAccount.color).pill
+                )}
+              >
+                <span
+                  className={cn(
+                    "h-1.5 w-1.5 rounded-full shrink-0",
+                    getGroupColorStyle(selectedAccount.color).dot
+                  )}
+                />
+                <span className="max-w-[120px] truncate">{selectedAccount.name}</span>
+                <button
+                  type="button"
+                  onClick={() => onSelectedAccountChange("all")}
+                  title={t("accounts.clearFilter")}
+                  aria-label={t("accounts.clearFilter")}
+                  className="inline-flex h-4 w-4 items-center justify-center rounded-full transition-colors hover:bg-black/10 dark:hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            )}
           </div>
 
-          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <Button
               variant="outline"
               size="sm"
@@ -563,16 +590,16 @@ export function AppShell({
                 <Search className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">{t("search.triggerPlaceholder")}</span>
               </span>
-              <kbd className="pointer-events-none ml-2 inline-flex h-5 select-none items-center gap-0.5 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground shrink-0">
+              <kbd className="pointer-events-none ml-2 inline-flex h-5 select-none items-center gap-0.5 rounded-sm border border-border bg-surface-subtle px-1.5 font-mono text-[10px] font-medium text-muted-foreground shrink-0">
                 {isMac ? "⌘K" : "Ctrl K"}
               </kbd>
             </Button>
 
             <Button
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               onClick={() => setSearchOpen(true)}
-              className="sm:hidden h-8 w-8"
+              className="sm:hidden"
               title={t("search.triggerPlaceholder")}
               aria-label={t("search.triggerPlaceholder")}
             >
@@ -583,9 +610,9 @@ export function AppShell({
               <Link to="/app/ui/whitelist" className="shrink-0">
                 <Badge
                   variant="secondary"
-                  className="gap-1 text-[11px] sm:text-xs hover:bg-secondary/80"
+                  className="h-7 gap-1.5 px-2 text-xs tabular-nums hover:bg-secondary/80"
                 >
-                  <RefreshCw className="h-3 w-3 animate-spin" />
+                  <RefreshCw className="h-3.5 w-3.5 animate-spin" />
                   <span className="hidden sm:inline">
                     {t("header.syncing", { count: activeJobs.length })}
                   </span>
@@ -601,8 +628,9 @@ export function AppShell({
                   size="sm"
                   className="h-8 gap-1.5 px-2 text-xs font-medium"
                   title={t("nav.switchLanguage")}
+                  aria-label={t("nav.switchLanguage")}
                 >
-                  <Globe className="h-4 w-4" />
+                  <Languages className="h-4 w-4" />
                   <span className="uppercase">{language}</span>
                 </Button>
               </DropdownMenuTrigger>
@@ -626,10 +654,10 @@ export function AppShell({
 
             <Button
               variant="ghost"
-              size="icon"
-              className="h-8 w-8"
+              size="icon-sm"
               onClick={toggleTheme}
               title={t("nav.toggleTheme")}
+              aria-label={t("nav.toggleTheme")}
             >
               {theme === "dark" ? (
                 <Sun className="h-4 w-4" />
@@ -641,12 +669,12 @@ export function AppShell({
         </header>
 
         {paused && (
-          <div className="border-b bg-amber-500/15 px-4 py-2 text-xs font-medium text-amber-800 dark:text-amber-200 md:px-6">
+          <div className="border-b border-warning-border bg-warning-subtle px-4 py-2.5 text-xs font-medium text-warning-foreground sm:px-6">
             {t("header.pausedBanner")}
           </div>
         )}
         {!paused && selectedAccount?.paused && (
-          <div className="border-b bg-amber-500/15 px-4 py-2 text-xs font-medium text-amber-800 dark:text-amber-200 md:px-6 flex items-center gap-2">
+          <div className="flex items-center gap-2 border-b border-warning-border bg-warning-subtle px-4 py-2.5 text-xs font-medium text-warning-foreground sm:px-6">
             <Smartphone className="h-3.5 w-3.5 shrink-0" />
             <span>{t("accounts.accountPausedBanner", { name: selectedAccount.name })}</span>
           </div>
@@ -655,8 +683,8 @@ export function AppShell({
         <div
           className={cn(
             isChatsRoute
-              ? "flex-1 min-h-0 flex flex-col w-full overflow-hidden p-0 lg:p-3 lg:max-w-7xl lg:mx-auto"
-              : "flex-1 p-3 sm:p-4 md:p-5 max-w-7xl w-full mx-auto min-w-0 overflow-x-clip"
+              ? "flex-1 min-h-0 flex flex-col w-full overflow-hidden p-0 lg:p-4 lg:max-w-7xl lg:mx-auto"
+              : "flex-1 px-4 py-5 sm:px-6 sm:py-6 max-w-7xl w-full mx-auto min-w-0 overflow-x-clip"
           )}
         >
           {children}

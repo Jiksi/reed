@@ -244,15 +244,15 @@ export function GlobalSearchDialog({
         <DialogTitle className="sr-only">{t("search.dialogTitle")}</DialogTitle>
         <DialogDescription className="sr-only">{t("search.dialogDesc")}</DialogDescription>
 
-        <div className="flex items-center border-b px-3">
-          <Search className="mr-2 h-4 w-4 shrink-0 text-muted-foreground" />
+        <div className="flex items-center border-b border-border px-4">
+          <Search className="mr-2.5 h-4 w-4 shrink-0 text-muted-foreground" />
           <input
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={t("search.inputPlaceholder")}
-            className="flex h-11 w-full bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground"
+            className="flex h-12 w-full bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground"
             aria-label={t("search.dialogTitle")}
           />
           {isLoading ? (
@@ -261,8 +261,8 @@ export function GlobalSearchDialog({
             <button
               type="button"
               onClick={() => setQuery("")}
-              className="ml-2 rounded-sm p-1 text-muted-foreground hover:text-foreground"
-              aria-label={t("search.closeHint")}
+              className="ml-2 inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              aria-label={t("common.clearSearch")}
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -351,7 +351,7 @@ export function GlobalSearchDialog({
                           </Badge>
                         )}
                       </span>
-                      <span className="text-[11px] text-muted-foreground shrink-0">
+                      <span className="text-[11px] text-muted-foreground tabular-nums shrink-0">
                         {t("search.messagesCount", { count: formatNumber(entry.message_count) })}
                       </span>
                     </button>
@@ -408,7 +408,7 @@ export function GlobalSearchDialog({
           )}
         </div>
 
-        <div className="flex items-center justify-between border-t bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground">
+        <div className="flex items-center justify-between border-t border-border bg-surface-subtle px-4 py-2.5 text-[11px] text-muted-foreground">
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1">
               <kbd className="rounded border bg-background px-1 py-0.5 font-mono text-[10px]">↑↓</kbd>

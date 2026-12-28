@@ -14,6 +14,7 @@ import { useTheme } from "@/components/ThemeProvider"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Skeleton } from "@/components/ui/skeleton"
 
 interface InvitePageProps {
   token: string
@@ -108,34 +109,41 @@ export function InvitePage({ token, onLoggedIn }: InvitePageProps) {
       </div>
 
       <div className="w-full max-w-[420px] flex flex-col items-center">
-        <ReedLogo className="h-14 w-14 rounded-2xl shadow-md" />
-        <h1 className="mt-5 text-2xl font-bold tracking-tight text-foreground">
+        <ReedLogo className="h-14 w-14 rounded-xl shadow-sm" />
+        <h1 className="mt-5 text-center font-brand text-2xl font-bold tracking-tight text-foreground">
           {t("auth.inviteTitle")}
         </h1>
 
-        <div className="mt-6 w-full rounded-2xl border border-border bg-card p-6 shadow-sm">
+        <div className="mt-6 w-full rounded-xl border border-border bg-card p-6 shadow-xs">
           {checking ? (
-            <div className="py-6 text-center text-sm text-muted-foreground">
-              {t("common.loading")}
+            <div className="space-y-4 py-2" aria-label={t("common.loading")}>
+              <Skeleton className="h-4 w-full" />
+              <div className="space-y-1.5">
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-9 w-full" />
+              </div>
+              <Skeleton className="h-10 w-full" />
             </div>
           ) : !valid ? (
             <div className="space-y-4">
-              <div className="flex items-start gap-2.5 rounded-xl border border-destructive/35 bg-destructive/10 p-3.5 text-xs text-destructive">
+              <div className="flex items-start gap-2.5 rounded-lg border border-destructive/35 bg-destructive/10 p-3 text-xs text-destructive">
                 <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                 <span>{invalidError || t("auth.inviteInvalid")}</span>
               </div>
               <p className="text-xs leading-relaxed text-muted-foreground">
                 {t("auth.lockedOutBefore")}{" "}
-                <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                <code className="rounded-md bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-foreground">
                   reed owner invite
                 </code>{" "}
                 {t("auth.lockedOutAfter")}
               </p>
               <div className="flex items-center justify-between gap-2 pt-1">
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={handleCopyCommand}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                  className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
                 >
                   {copiedCmd ? (
                     <Check className="h-3.5 w-3.5 text-primary" />
@@ -143,7 +151,7 @@ export function InvitePage({ token, onLoggedIn }: InvitePageProps) {
                     <Copy className="h-3.5 w-3.5" />
                   )}
                   {copiedCmd ? t("common.copied") : t("auth.copyCommand")}
-                </button>
+                </Button>
                 <Link to="/app/login" className="text-xs font-medium text-primary hover:underline">
                   {t("auth.backToLogin")}
                 </Link>
@@ -155,7 +163,7 @@ export function InvitePage({ token, onLoggedIn }: InvitePageProps) {
                 {t("auth.inviteSubtitle")}
               </p>
               {note && (
-                <div className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                <div className="rounded-lg border border-border bg-surface-subtle px-3 py-2 text-xs text-muted-foreground">
                   {note}
                 </div>
               )}
@@ -172,16 +180,12 @@ export function InvitePage({ token, onLoggedIn }: InvitePageProps) {
               </div>
 
               {registerError && (
-                <div className="rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
+                <div className="rounded-lg border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
                   {registerError}
                 </div>
               )}
 
-              <Button
-                type="submit"
-                disabled={busy}
-                className="h-11 w-full rounded-full text-sm font-semibold gap-2"
-              >
+              <Button type="submit" size="lg" disabled={busy} className="w-full font-semibold">
                 <Fingerprint className="h-4 w-4" />
                 {busy ? t("auth.registering") : t("auth.registerPasskeyBtn")}
               </Button>

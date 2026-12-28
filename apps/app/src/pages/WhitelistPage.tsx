@@ -1,20 +1,20 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "@tanstack/react-router"
 import {
+  ArrowUpRight,
   Check,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
   Download,
-  ExternalLink,
+  Ellipsis,
   FileArchive,
   History,
-  MoreHorizontal,
+  MessageSquare,
   Pencil,
   Plus,
   RefreshCw,
-  Search,
   Tags,
   Trash2,
   Upload,
@@ -41,7 +41,7 @@ import {
   setDirectoryPageCache,
   setSettingsCache,
 } from "@/lib/cache"
-import { getGroupColorStyle, GROUP_COLORS } from "@/lib/groups"
+import { getGroupColorStyle } from "@/lib/groups"
 import type { Language, TranslationKey } from "@/lib/i18n"
 import { cn, formatNumber, formatRelativeTime, formatUnixDate } from "@/lib/utils"
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -50,6 +50,8 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
+import { ColorSwatchPicker } from "@/components/ui/color-swatch-picker"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import {
   Dialog,
   DialogContent,
@@ -65,10 +67,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { EmptyState } from "@/components/ui/empty-state"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { PageHeader } from "@/components/ui/page-header"
 import { Progress } from "@/components/ui/progress"
+import { SearchInput } from "@/components/ui/search-input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
@@ -244,8 +250,8 @@ function RowActionsMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0">
-          <MoreHorizontal className="h-4 w-4" />
+        <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label={t("chats.moreActions")}>
+          <Ellipsis className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -261,7 +267,7 @@ function RowActionsMenu({
                 to="/app/ui/chats"
                 search={{ chat: entry.label || entry.jid, account: entry.account_id || undefined }}
               >
-                <ExternalLink className="h-3.5 w-3.5" /> {t("whitelist.menuOpenInExplorer")}
+                <ArrowUpRight className="h-3.5 w-3.5" /> {t("whitelist.menuOpenInExplorer")}
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => onOpenImportForChat(entry)}>
@@ -345,7 +351,7 @@ const WhitelistMobileCard = memo(function WhitelistMobileCard({
       : 0
 
   return (
-    <div className={`p-3.5 space-y-2.5 ${entry.whitelisted ? "bg-primary/[0.04]" : ""}`}>
+    <div className={`p-4 space-y-3 ${entry.whitelisted ? "bg-primary/[0.04]" : ""}`}>
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-start gap-2.5 min-w-0 flex-1">
           <Checkbox
@@ -404,8 +410,8 @@ const WhitelistMobileCard = memo(function WhitelistMobileCard({
       </div>
 
       {entry.whitelisted && (
-        <div className="rounded-lg border bg-muted/30 p-3 space-y-2.5">
-          <div className="space-y-1">
+        <div className="rounded-lg border border-border bg-surface-subtle/60 p-3 space-y-3">
+          <div className="space-y-1.5">
             <Label className="text-xs">{t("whitelist.colAiLabel")}</Label>
             <Input
               value={labelDraft}
@@ -433,18 +439,22 @@ const WhitelistMobileCard = memo(function WhitelistMobileCard({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <select
+            <Select
               value={String(entry.max_age_days)}
-              onChange={(e) => onUpdateRow(entry, { max_age_days: Number(e.target.value) })}
-              className="h-8 flex-1 min-w-[140px] rounded-md border border-input bg-background px-2 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
+              onValueChange={(val) => onUpdateRow(entry, { max_age_days: Number(val) })}
             >
-              <option value="0">{t("whitelist.retentionGlobal")}</option>
-              <option value="30">{t("whitelist.retentionDays", { days: 30 })}</option>
-              <option value="90">{t("whitelist.retentionDays", { days: 90 })}</option>
-              <option value="180">{t("whitelist.retentionDays", { days: 180 })}</option>
-              <option value="365">{t("whitelist.retentionDays", { days: 365 })}</option>
-              <option value="-1">{t("whitelist.retentionPermanent")}</option>
-            </select>
+              <SelectTrigger size="sm" className="flex-1 min-w-[140px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="0">{t("whitelist.retentionGlobal")}</SelectItem>
+                <SelectItem value="30">{t("whitelist.retentionDays", { days: 30 })}</SelectItem>
+                <SelectItem value="90">{t("whitelist.retentionDays", { days: 90 })}</SelectItem>
+                <SelectItem value="180">{t("whitelist.retentionDays", { days: 180 })}</SelectItem>
+                <SelectItem value="365">{t("whitelist.retentionDays", { days: 365 })}</SelectItem>
+                <SelectItem value="-1">{t("whitelist.retentionPermanent")}</SelectItem>
+              </SelectContent>
+            </Select>
 
             <label className="flex items-center gap-2 text-xs shrink-0 cursor-pointer">
               <span>{t("whitelist.mediaLabel")}</span>
@@ -459,7 +469,7 @@ const WhitelistMobileCard = memo(function WhitelistMobileCard({
           {activeJob ? (
             <div className="flex items-center gap-2">
               <div className="flex-1 space-y-1 text-left">
-                <div className="text-[11px] font-medium">
+                <div className="text-[11px] font-medium tabular-nums">
                   +{activeJob.messages_added} ({activeJob.completed_chunks}/
                   {activeJob.requested_chunks})
                 </div>
@@ -467,10 +477,11 @@ const WhitelistMobileCard = memo(function WhitelistMobileCard({
               </div>
               <Button
                 variant="ghost"
-                size="icon"
-                className="h-7 w-7 text-destructive shrink-0"
+                size="icon-sm"
+                className="text-destructive hover:text-destructive shrink-0"
                 onClick={() => onCancelSync(activeJob.id)}
                 title={t("whitelist.cancelSyncTooltip")}
+                aria-label={t("whitelist.cancelSyncTooltip")}
               >
                 <XCircle className="h-4 w-4" />
               </Button>
@@ -479,7 +490,7 @@ const WhitelistMobileCard = memo(function WhitelistMobileCard({
             <Button
               variant={entry.has_recent_gap ? "default" : "outline"}
               size="sm"
-              className="w-full h-8 text-xs"
+              className="w-full"
               disabled={!waConnected}
               onClick={() => onSyncChat(entry)}
             >
@@ -521,15 +532,15 @@ const WhitelistDesktopRow = memo(function WhitelistDesktopRow({
       : 0
 
   return (
-    <tr className={entry.whitelisted ? "bg-primary/[0.04]" : "hover:bg-muted/30"}>
-      <td className="p-3 text-center">
+    <tr className={entry.whitelisted ? "bg-primary/[0.04]" : "hover:bg-surface-subtle/60 transition-colors"}>
+      <td className="px-4 py-3 first:pl-5 text-center">
         <Checkbox
           checked={entry.whitelisted}
           onCheckedChange={(checked) => onUpdateRow(entry, { whitelisted: Boolean(checked) })}
         />
       </td>
 
-      <td className="p-3">
+      <td className="px-4 py-3">
         <div className="flex items-center gap-2">
           {entry.is_group ? (
             <Users className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -560,9 +571,9 @@ const WhitelistDesktopRow = memo(function WhitelistDesktopRow({
         </div>
       </td>
 
-      <td className="p-3">
+      <td className="px-4 py-3">
         {entry.whitelisted ? (
-          <div className="space-y-0.5">
+          <div className="space-y-1">
             <Input
               value={labelDraft}
               onChange={(e) => setLabelDraft(e.target.value)}
@@ -592,9 +603,9 @@ const WhitelistDesktopRow = memo(function WhitelistDesktopRow({
         )}
       </td>
 
-      <td className="p-3">
+      <td className="px-4 py-3">
         <div className="flex flex-col gap-0.5">
-          <span className="font-medium">
+          <span className="font-medium tabular-nums">
             {t("whitelist.messagesCount", {
               count: formatNumber(entry.message_count, language),
             })}
@@ -610,26 +621,30 @@ const WhitelistDesktopRow = memo(function WhitelistDesktopRow({
         </div>
       </td>
 
-      <td className="p-3">
+      <td className="px-4 py-3">
         {entry.whitelisted ? (
-          <select
+          <Select
             value={String(entry.max_age_days)}
-            onChange={(e) => onUpdateRow(entry, { max_age_days: Number(e.target.value) })}
-            className="h-8 w-[125px] rounded-md border border-input bg-background px-2 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
+            onValueChange={(val) => onUpdateRow(entry, { max_age_days: Number(val) })}
           >
-            <option value="0">{t("whitelist.retentionGlobal")}</option>
-            <option value="30">{t("whitelist.retentionDays", { days: 30 })}</option>
-            <option value="90">{t("whitelist.retentionDays", { days: 90 })}</option>
-            <option value="180">{t("whitelist.retentionDays", { days: 180 })}</option>
-            <option value="365">{t("whitelist.retentionDays", { days: 365 })}</option>
-            <option value="-1">{t("whitelist.retentionPermanent")}</option>
-          </select>
+            <SelectTrigger size="sm" className="w-[132px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="0">{t("whitelist.retentionGlobal")}</SelectItem>
+              <SelectItem value="30">{t("whitelist.retentionDays", { days: 30 })}</SelectItem>
+              <SelectItem value="90">{t("whitelist.retentionDays", { days: 90 })}</SelectItem>
+              <SelectItem value="180">{t("whitelist.retentionDays", { days: 180 })}</SelectItem>
+              <SelectItem value="365">{t("whitelist.retentionDays", { days: 365 })}</SelectItem>
+              <SelectItem value="-1">{t("whitelist.retentionPermanent")}</SelectItem>
+            </SelectContent>
+          </Select>
         ) : (
           <span className="text-xs text-muted-foreground">—</span>
         )}
       </td>
 
-      <td className="p-3 text-center">
+      <td className="px-4 py-3 text-center">
         {entry.whitelisted ? (
           <Switch
             checked={entry.download_media}
@@ -641,12 +656,12 @@ const WhitelistDesktopRow = memo(function WhitelistDesktopRow({
         )}
       </td>
 
-      <td className="p-3 text-right">
+      <td className="px-4 py-3 last:pr-5 text-right">
         <div className="flex items-center justify-end gap-1.5">
           {activeJob ? (
             <div className="flex items-center gap-2 min-w-[140px]">
               <div className="flex-1 space-y-1 text-left">
-                <div className="text-[11px] font-medium">
+                <div className="text-[11px] font-medium tabular-nums">
                   +{activeJob.messages_added} ({activeJob.completed_chunks}/
                   {activeJob.requested_chunks})
                 </div>
@@ -654,10 +669,11 @@ const WhitelistDesktopRow = memo(function WhitelistDesktopRow({
               </div>
               <Button
                 variant="ghost"
-                size="icon"
-                className="h-7 w-7 text-destructive"
+                size="icon-sm"
+                className="text-destructive hover:text-destructive"
                 onClick={() => onCancelSync(activeJob.id)}
                 title={t("whitelist.cancelSyncTooltip")}
+                aria-label={t("whitelist.cancelSyncTooltip")}
               >
                 <XCircle className="h-4 w-4" />
               </Button>
@@ -667,7 +683,6 @@ const WhitelistDesktopRow = memo(function WhitelistDesktopRow({
               <Button
                 variant={entry.has_recent_gap ? "default" : "outline"}
                 size="sm"
-                className="h-8 text-xs"
                 disabled={!waConnected}
                 onClick={() => onSyncChat(entry)}
               >
@@ -746,6 +761,13 @@ export function WhitelistPage({
   const [importFile, setImportFile] = useState<File | null>(null)
   const [importing, setImporting] = useState(false)
   const [importOptions, setImportOptions] = useState<DirectoryEntry[]>([])
+  const [confirmBusy, setConfirmBusy] = useState(false)
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string
+    description: string
+    confirmLabel: string
+    onConfirm: () => Promise<void>
+  } | null>(null)
 
   const listCardRef = useRef<HTMLDivElement>(null)
   const reqSeqRef = useRef(0)
@@ -1062,23 +1084,31 @@ export function WhitelistPage({
     }
   }
 
-  const handleDeleteGroup = async (grp: ChatGroup) => {
-    if (!confirm(t("whitelist.groupDeleteConfirm", { name: grp.name, count: grp.chat_count }))) {
-      return
-    }
-    try {
-      await api.deleteGroup(grp.id)
-      invalidateDirectoryCache()
-      if (groupFilter === grp.id) {
-        setGroupFilter("all")
-        setPage(1)
-      }
-      toast.success(t("whitelist.groupDeletedToast", { name: grp.name }))
-      await loadGroups()
-      loadDirectoryPage({ silent: true })
-    } catch (err: any) {
-      toast.error(err.message)
-    }
+  const handleDeleteGroup = (grp: ChatGroup) => {
+    setPendingConfirm({
+      title: t("common.delete"),
+      description: t("whitelist.groupDeleteConfirm", { name: grp.name, count: grp.chat_count }),
+      confirmLabel: t("common.delete"),
+      onConfirm: async () => {
+        setConfirmBusy(true)
+        try {
+          await api.deleteGroup(grp.id)
+          invalidateDirectoryCache()
+          if (groupFilter === grp.id) {
+            setGroupFilter("all")
+            setPage(1)
+          }
+          toast.success(t("whitelist.groupDeletedToast", { name: grp.name }))
+          setPendingConfirm(null)
+          await loadGroups()
+          loadDirectoryPage({ silent: true })
+        } catch (err: any) {
+          toast.error(err.message)
+        } finally {
+          setConfirmBusy(false)
+        }
+      },
+    })
   }
 
   const handleToggleAutoGroupMembers = async (checked: boolean) => {
@@ -1212,25 +1242,29 @@ export function WhitelistPage({
   }
 
   const handlePurge = useCallback(
-    async (entry: DirectoryEntry) => {
-      if (
-        !confirm(
-          t("whitelist.purgeConfirm", {
-            label: entry.label || entry.name,
-            count: entry.message_count,
-          })
-        )
-      ) {
-        return
-      }
-      try {
-        const res = await api.purgeChat(entry.jid, entry.account_id)
-        toast.success(t("whitelist.purgeSuccess", { count: res.deleted }))
-        invalidateDirectoryCache()
-        loadDirectoryPage({ silent: true })
-      } catch (err: any) {
-        toast.error(err.message)
-      }
+    (entry: DirectoryEntry) => {
+      setPendingConfirm({
+        title: t("whitelist.menuPurgeAll"),
+        description: t("whitelist.purgeConfirm", {
+          label: entry.label || entry.name,
+          count: entry.message_count,
+        }),
+        confirmLabel: t("whitelist.menuPurgeAll"),
+        onConfirm: async () => {
+          setConfirmBusy(true)
+          try {
+            const res = await api.purgeChat(entry.jid, entry.account_id)
+            toast.success(t("whitelist.purgeSuccess", { count: res.deleted }))
+            setPendingConfirm(null)
+            invalidateDirectoryCache()
+            loadDirectoryPage({ silent: true })
+          } catch (err: any) {
+            toast.error(err.message)
+          } finally {
+            setConfirmBusy(false)
+          }
+        },
+      })
     },
     [loadDirectoryPage, t]
   )
@@ -1281,230 +1315,253 @@ export function WhitelistPage({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <span className="text-xs text-muted-foreground">{t("whitelist.syncDepth")}</span>
-          <Select value={chunksPerSync} onValueChange={setChunksPerSync}>
-            <SelectTrigger className="h-8 w-[140px] text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="5">
-                {t("whitelist.chunksOption", { chunks: 5, approx: "250" })}
-              </SelectItem>
-              <SelectItem value="10">
-                {t("whitelist.chunksOption", { chunks: 10, approx: "500" })}
-              </SelectItem>
-              <SelectItem value="25">
-                {t("whitelist.chunksOption", { chunks: 25, approx: "1.2k" })}
-              </SelectItem>
-              <SelectItem value="50">
-                {t("whitelist.chunksOption", { chunks: 50, approx: "2.5k" })}
-              </SelectItem>
-              <SelectItem value="100">
-                {t("whitelist.chunksOption", { chunks: 100, approx: "5k" })}
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+    <div className="space-y-6">
+      <PageHeader
+        title={t("whitelist.title")}
+        description={t("whitelist.subtitle")}
+        actions={
+          <>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-muted-foreground">{t("whitelist.syncDepth")}</span>
+              <Select value={chunksPerSync} onValueChange={setChunksPerSync}>
+                <SelectTrigger size="sm" className="w-[144px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="5">
+                    {t("whitelist.chunksOption", { chunks: 5, approx: "250" })}
+                  </SelectItem>
+                  <SelectItem value="10">
+                    {t("whitelist.chunksOption", { chunks: 10, approx: "500" })}
+                  </SelectItem>
+                  <SelectItem value="25">
+                    {t("whitelist.chunksOption", { chunks: 25, approx: "1.2k" })}
+                  </SelectItem>
+                  <SelectItem value="50">
+                    {t("whitelist.chunksOption", { chunks: 50, approx: "2.5k" })}
+                  </SelectItem>
+                  <SelectItem value="100">
+                    {t("whitelist.chunksOption", { chunks: 100, approx: "5k" })}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleRefreshDirectory}
-            disabled={refreshingDir || !waConnected}
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshingDir ? "animate-spin" : ""}`} />
-            {t("whitelist.refreshWa")}
-          </Button>
-
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setImportAccountId(
-                selectedAccountId !== "all" ? selectedAccountId : accounts[0]?.id || "default"
-              )
-              setImportOpen(true)
-            }}
-          >
-            <Upload className="h-3.5 w-3.5" />
-            {t("whitelist.importExport")}
-          </Button>
-
-          {counts.gap > 0 && (
             <Button
+              variant="outline"
               size="sm"
-              onClick={() => handleSyncAll(true)}
-              disabled={syncingAll || !waConnected}
+              onClick={handleRefreshDirectory}
+              disabled={refreshingDir || !waConnected}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshingDir ? "animate-spin" : ""}`} />
+              {t("whitelist.refreshWa")}
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setImportAccountId(
+                  selectedAccountId !== "all" ? selectedAccountId : accounts[0]?.id || "default"
+                )
+                setImportOpen(true)
+              }}
+            >
+              <Upload className="h-3.5 w-3.5" />
+              {t("whitelist.importExport")}
+            </Button>
+
+            {counts.gap > 0 && (
+              <Button
+                size="sm"
+                onClick={() => handleSyncAll(true)}
+                disabled={syncingAll || !waConnected}
+              >
+                <History className="h-3.5 w-3.5" />
+                {t("whitelist.syncAllRecent", { count: counts.gap })}
+              </Button>
+            )}
+
+            <Button
+              variant={counts.gap > 0 ? "outline" : "default"}
+              size="sm"
+              onClick={() => handleSyncAll(false)}
+              disabled={syncingAll || !waConnected || counts.syncable === 0}
             >
               <History className="h-3.5 w-3.5" />
-              {t("whitelist.syncAllRecent", { count: counts.gap })}
+              {t("whitelist.syncAll", { count: counts.syncable })}
             </Button>
-          )}
 
-          <Button
-            variant={counts.gap > 0 ? "outline" : "default"}
-            size="sm"
-            onClick={() => handleSyncAll(false)}
-            disabled={syncingAll || !waConnected || counts.syncable === 0}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleDownloadAllMedia}
+              disabled={backfillingMedia || counts.whitelisted === 0}
+            >
+              <Download className="h-3.5 w-3.5" />
+              {t("whitelist.downloadAllMedia")}
+            </Button>
+          </>
+        }
+      />
+
+      <div className="space-y-3">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <Tabs
+            value={filterTab}
+            onValueChange={(v) => {
+              setFilterTab(v as any)
+              setPage(1)
+            }}
           >
-            <History className="h-3.5 w-3.5" />
-            {t("whitelist.syncAll", { count: counts.syncable })}
-          </Button>
+            <TabsList className="grid grid-cols-2 h-auto gap-1 w-full sm:inline-flex sm:h-9 sm:w-auto">
+              <TabsTrigger value="all">
+                {t("whitelist.tabAll", { count: Math.max(0, counts.all - counts.whitelisted) })}
+              </TabsTrigger>
+              <TabsTrigger value="whitelisted">
+                {t("whitelist.tabWhitelisted", { count: counts.whitelisted })}
+              </TabsTrigger>
+              <TabsTrigger value="group">{t("whitelist.tabGroups", { count: counts.group })}</TabsTrigger>
+              <TabsTrigger value="dm">{t("whitelist.tabDms", { count: counts.dm })}</TabsTrigger>
+            </TabsList>
+          </Tabs>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleDownloadAllMedia}
-            disabled={backfillingMedia || counts.whitelisted === 0}
-          >
-            <Download className="h-3.5 w-3.5" />
-            {t("whitelist.downloadAllMedia")}
-          </Button>
-        </div>
-      </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            {settings && (
+              <label className="flex h-9 w-full sm:w-auto items-center justify-between sm:justify-start gap-2.5 rounded-lg border border-border bg-card px-3 text-xs font-medium cursor-pointer">
+                <span>{t("whitelist.autoWhitelistMembers")}</span>
+                <Switch
+                  checked={settings.auto_whitelist_group_members}
+                  onCheckedChange={handleToggleAutoGroupMembers}
+                />
+              </label>
+            )}
 
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <Tabs
-          value={filterTab}
-          onValueChange={(v) => {
-            setFilterTab(v as any)
-            setPage(1)
-          }}
-        >
-          <TabsList className="grid grid-cols-2 h-auto gap-1 w-full sm:inline-flex sm:h-9 sm:w-auto">
-            <TabsTrigger value="all">
-              {t("whitelist.tabAll", { count: Math.max(0, counts.all - counts.whitelisted) })}
-            </TabsTrigger>
-            <TabsTrigger value="whitelisted">
-              {t("whitelist.tabWhitelisted", { count: counts.whitelisted })}
-            </TabsTrigger>
-            <TabsTrigger value="group">{t("whitelist.tabGroups", { count: counts.group })}</TabsTrigger>
-            <TabsTrigger value="dm">{t("whitelist.tabDms", { count: counts.dm })}</TabsTrigger>
-          </TabsList>
-        </Tabs>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {settings && (
-            <label className="flex w-full sm:w-auto items-center justify-between sm:justify-start gap-2 rounded-md border px-3 py-1.5 text-xs cursor-pointer bg-card">
-              <span>{t("whitelist.autoWhitelistMembers")}</span>
-              <Switch
-                checked={settings.auto_whitelist_group_members}
-                onCheckedChange={handleToggleAutoGroupMembers}
-              />
-            </label>
-          )}
-
-          <div className="relative w-full sm:w-72">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder={t("whitelist.searchPlaceholder")}
+            <SearchInput
               value={query}
-              onChange={(e) => {
-                setQuery(e.target.value)
+              onChange={(val) => {
+                setQuery(val)
                 setPage(1)
               }}
-              className="pl-8"
+              placeholder={t("whitelist.searchPlaceholder")}
+              clearLabel={t("common.clearSearch")}
+              containerClassName="w-full sm:w-72"
             />
           </div>
         </div>
-      </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {groups.length > 0 && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setGroupFilter("all")
-                  setPage(1)
-                }}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
-                  groupFilter === "all"
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-card text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {t("whitelist.groupsFilterAll")}
-              </button>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {groups.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGroupFilter("all")
+                    setPage(1)
+                  }}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                    groupFilter === "all"
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-card text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {t("whitelist.groupsFilterAll")}
+                </button>
 
-              {groups.map((grp) => {
-                const style = getGroupColorStyle(grp.color)
-                const active = groupFilter === grp.id
-                return (
-                  <button
-                    key={grp.id}
-                    type="button"
-                    onClick={() => {
-                      setGroupFilter(active ? "all" : grp.id)
-                      setPage(1)
-                    }}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
-                      active ? style.pillActive : style.pill
-                    )}
-                  >
-                    <span
+                {groups.map((grp) => {
+                  const style = getGroupColorStyle(grp.color)
+                  const active = groupFilter === grp.id
+                  return (
+                    <button
+                      key={grp.id}
+                      type="button"
+                      onClick={() => {
+                        setGroupFilter(active ? "all" : grp.id)
+                        setPage(1)
+                      }}
                       className={cn(
-                        "h-2 w-2 rounded-full shrink-0",
-                        active ? "bg-current opacity-80" : style.dot
+                        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                        active ? style.pillActive : style.pill
                       )}
-                    />
-                    <span>{grp.name}</span>
-                    <span className="opacity-75 text-[11px]">({grp.chat_count})</span>
-                  </button>
-                )
-              })}
+                    >
+                      <span
+                        className={cn(
+                          "h-2 w-2 rounded-full shrink-0",
+                          active ? "bg-current opacity-80" : style.dot
+                        )}
+                      />
+                      <span>{grp.name}</span>
+                      <span className="opacity-75 text-[11px] tabular-nums">({grp.chat_count})</span>
+                    </button>
+                  )
+                })}
 
-              <button
-                type="button"
-                onClick={() => {
-                  setGroupFilter(groupFilter === "ungrouped" ? "all" : "ungrouped")
-                  setPage(1)
-                }}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
-                  groupFilter === "ungrouped"
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-dashed border-border bg-card text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {t("whitelist.groupsFilterUngrouped")}
-              </button>
-            </>
-          )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGroupFilter(groupFilter === "ungrouped" ? "all" : "ungrouped")
+                    setPage(1)
+                  }}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                    groupFilter === "ungrouped"
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-dashed border-border bg-card text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {t("whitelist.groupsFilterUngrouped")}
+                </button>
+              </>
+            )}
+          </div>
+
+          <Button
+            variant="outline"
+            size="sm"
+            className="shrink-0"
+            onClick={() => setManageGroupsOpen(true)}
+          >
+            <Tags className="h-3.5 w-3.5" />
+            {groups.length > 0 ? t("whitelist.manageGroups") : t("whitelist.newGroupBtn")}
+          </Button>
         </div>
-
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-8 text-xs shrink-0"
-          onClick={() => setManageGroupsOpen(true)}
-        >
-          <Tags className="h-3.5 w-3.5" />
-          {groups.length > 0 ? t("whitelist.manageGroups") : t("whitelist.newGroupBtn")}
-        </Button>
       </div>
 
-      <Card ref={listCardRef} className="scroll-mt-16">
+      <Card ref={listCardRef} className="scroll-mt-16 overflow-hidden">
         <CardContent className="p-0">
           {isMobile ? (
-            <div className={`divide-y transition-opacity ${fetching && !loading ? "opacity-75" : ""}`}>
+            <div className={`divide-y divide-border-subtle transition-opacity ${fetching && !loading ? "opacity-75" : ""}`}>
               {loading ? (
-                <div className="p-8 text-center text-sm text-muted-foreground">
-                  {t("whitelist.loadingChats")}
+                <div className="divide-y divide-border-subtle" aria-label={t("whitelist.loadingChats")}>
+                  {[0, 1, 2, 3, 4].map((i) => (
+                    <div key={i} className="p-4 space-y-2.5">
+                      <div className="flex items-start gap-2.5">
+                        <Skeleton className="mt-0.5 h-4 w-4 rounded-sm shrink-0" />
+                        <Skeleton className="mt-0.5 h-4 w-4 rounded-full shrink-0" />
+                        <div className="flex-1 space-y-1.5">
+                          <Skeleton className="h-4 w-40" />
+                          <Skeleton className="h-3 w-48 max-w-full" />
+                        </div>
+                      </div>
+                      <Skeleton className="ml-6 h-3.5 w-44" />
+                    </div>
+                  ))}
                 </div>
               ) : entries.length === 0 ? (
-                <div className="p-8 text-center text-sm text-muted-foreground">
-                  {t("whitelist.emptyChatsBefore")}
-                  <strong>{t("whitelist.emptyChatsStrong")}</strong>
-                  {t("whitelist.emptyChatsAfter")}
-                </div>
+                <EmptyState
+                  icon={MessageSquare}
+                  description={
+                    <>
+                      {t("whitelist.emptyChatsBefore")}
+                      <strong className="font-semibold text-foreground">
+                        {t("whitelist.emptyChatsStrong")}
+                      </strong>
+                      {t("whitelist.emptyChatsAfter")}
+                    </>
+                  }
+                />
               ) : (
                 entries.map((entry) => {
                   const key = entryCompositeKey(entry.account_id, entry.jid)
@@ -1535,29 +1592,63 @@ export function WhitelistPage({
             <div className={`overflow-x-auto transition-opacity ${fetching && !loading ? "opacity-75" : ""}`}>
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b bg-muted/40 text-left text-xs font-medium text-muted-foreground">
-                    <th className="p-3 w-12 text-center">{t("whitelist.colAllow")}</th>
-                    <th className="p-3">{t("whitelist.colChatGroup")}</th>
-                    <th className="p-3 min-w-[200px]">{t("whitelist.colAiLabelGroups")}</th>
-                    <th className="p-3">{t("whitelist.colStoredMessages")}</th>
-                    <th className="p-3">{t("whitelist.colRetention")}</th>
-                    <th className="p-3 text-center">{t("whitelist.colMedia")}</th>
-                    <th className="p-3 text-right">{t("whitelist.colActionsSync")}</th>
+                  <tr className="border-b border-border bg-surface-subtle text-left text-xs font-medium text-muted-foreground">
+                    <th className="px-4 py-3 first:pl-5 w-12 text-center">{t("whitelist.colAllow")}</th>
+                    <th className="px-4 py-3">{t("whitelist.colChatGroup")}</th>
+                    <th className="px-4 py-3 min-w-[200px]">{t("whitelist.colAiLabelGroups")}</th>
+                    <th className="px-4 py-3">{t("whitelist.colStoredMessages")}</th>
+                    <th className="px-4 py-3">{t("whitelist.colRetention")}</th>
+                    <th className="px-4 py-3 text-center">{t("whitelist.colMedia")}</th>
+                    <th className="px-4 py-3 last:pr-5 text-right">{t("whitelist.colActionsSync")}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y">
+                <tbody className="divide-y divide-border-subtle">
                   {loading ? (
-                    <tr>
-                      <td colSpan={7} className="p-8 text-center text-muted-foreground">
-                        {t("whitelist.loadingChats")}
-                      </td>
-                    </tr>
+                    [0, 1, 2, 3, 4].map((i) => (
+                      <tr key={i}>
+                        <td className="px-4 py-3 first:pl-5 text-center">
+                          <Skeleton className="mx-auto h-4 w-4 rounded-sm" />
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="space-y-1.5">
+                            <Skeleton className="h-4 w-36" />
+                            <Skeleton className="h-3 w-44" />
+                          </div>
+                        </td>
+                        <td className="px-4 py-3"><Skeleton className="h-8 w-44" /></td>
+                        <td className="px-4 py-3">
+                          <div className="space-y-1.5">
+                            <Skeleton className="h-4 w-20" />
+                            <Skeleton className="h-3 w-32" />
+                          </div>
+                        </td>
+                        <td className="px-4 py-3"><Skeleton className="h-8 w-28" /></td>
+                        <td className="px-4 py-3 text-center">
+                          <Skeleton className="mx-auto h-5 w-9 rounded-full" />
+                        </td>
+                        <td className="px-4 py-3 last:pr-5 text-right">
+                          <div className="inline-flex gap-1.5">
+                            <Skeleton className="h-8 w-24" />
+                            <Skeleton className="h-8 w-8" />
+                          </div>
+                        </td>
+                      </tr>
+                    ))
                   ) : entries.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="p-8 text-center text-muted-foreground">
-                        {t("whitelist.emptyChatsBefore")}
-                        <strong>{t("whitelist.emptyChatsStrong")}</strong>
-                        {t("whitelist.emptyChatsAfter")}
+                      <td colSpan={7} className="p-4">
+                        <EmptyState
+                          icon={MessageSquare}
+                          description={
+                            <>
+                              {t("whitelist.emptyChatsBefore")}
+                              <strong className="font-semibold text-foreground">
+                                {t("whitelist.emptyChatsStrong")}
+                              </strong>
+                              {t("whitelist.emptyChatsAfter")}
+                            </>
+                          }
+                        />
                       </td>
                     </tr>
                   ) : (
@@ -1591,9 +1682,9 @@ export function WhitelistPage({
           )}
 
           {total > 0 && (
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t px-4 py-3 text-xs text-muted-foreground">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t border-border px-5 py-3 text-xs text-muted-foreground">
               <div className="flex flex-wrap items-center gap-3">
-                <span>
+                <span className="tabular-nums">
                   {t("whitelist.showingRange", {
                     start: formatNumber(startItem, language),
                     end: formatNumber(endItem, language),
@@ -1602,26 +1693,29 @@ export function WhitelistPage({
                 </span>
                 <div className="flex items-center gap-1.5">
                   <span>{t("whitelist.perPage")}</span>
-                  <select
+                  <Select
                     value={String(pageSize)}
-                    onChange={(e) => {
-                      setPageSize(Number(e.target.value))
+                    onValueChange={(val) => {
+                      setPageSize(Number(val))
                       setPage(1)
                     }}
-                    className="h-7 rounded-md border border-input bg-background px-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
                   >
-                    <option value="25">25</option>
-                    <option value="50">50</option>
-                    <option value="100">100</option>
-                  </select>
+                    <SelectTrigger size="sm" className="w-[74px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="25">25</SelectItem>
+                      <SelectItem value="50">50</SelectItem>
+                      <SelectItem value="100">100</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
 
               <div className="flex items-center justify-between sm:justify-end gap-1">
                 <Button
                   variant="outline"
-                  size="icon"
-                  className="h-7 w-7"
+                  size="icon-sm"
                   disabled={page <= 1 || fetching}
                   onClick={() => goToPage(1)}
                   aria-label="First page"
@@ -1630,8 +1724,7 @@ export function WhitelistPage({
                 </Button>
                 <Button
                   variant="outline"
-                  size="icon"
-                  className="h-7 w-7"
+                  size="icon-sm"
                   disabled={page <= 1 || fetching}
                   onClick={() => goToPage(page - 1)}
                   aria-label={t("common.previous")}
@@ -1650,7 +1743,7 @@ export function WhitelistPage({
                         key={item}
                         variant={item === page ? "default" : "outline"}
                         size="sm"
-                        className="h-7 min-w-[28px] px-2 text-xs"
+                        className="min-w-8 px-2 tabular-nums"
                         disabled={fetching && item !== page}
                         onClick={() => goToPage(item)}
                       >
@@ -1660,14 +1753,13 @@ export function WhitelistPage({
                   )}
                 </div>
 
-                <span className="sm:hidden px-2 text-xs font-medium text-foreground">
+                <span className="sm:hidden px-2 text-xs font-medium text-foreground tabular-nums">
                   {t("whitelist.pageOf", { page, total: totalPages })}
                 </span>
 
                 <Button
                   variant="outline"
-                  size="icon"
-                  className="h-7 w-7"
+                  size="icon-sm"
                   disabled={page >= totalPages || fetching}
                   onClick={() => goToPage(page + 1)}
                   aria-label={t("common.next")}
@@ -1676,8 +1768,7 @@ export function WhitelistPage({
                 </Button>
                 <Button
                   variant="outline"
-                  size="icon"
-                  className="h-7 w-7"
+                  size="icon-sm"
                   disabled={page >= totalPages || fetching}
                   onClick={() => goToPage(totalPages)}
                   aria-label="Last page"
@@ -1693,12 +1784,12 @@ export function WhitelistPage({
       {syncJobs.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">{t("whitelist.syncQueueTitle")}</CardTitle>
+            <CardTitle>{t("whitelist.syncQueueTitle")}</CardTitle>
             <CardDescription>{t("whitelist.syncQueueDesc")}</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-2">
+          <CardContent className="space-y-2.5">
             {syncJobs.slice(0, 10).map((job) => (
-              <div key={job.id} className="rounded-lg border px-3 py-2.5 text-xs space-y-1.5">
+              <div key={job.id} className="rounded-lg border border-border bg-surface-subtle/40 p-3 text-xs space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2 min-w-0">
                     <Badge
@@ -1718,7 +1809,7 @@ export function WhitelistPage({
                       {job.chat_label || job.chat_jid}
                     </span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground tabular-nums">
                     <span>{t("dashboard.messagesAdded", { count: job.messages_added })}</span>
                     <span>
                       {t("dashboard.chunkProgress", {
@@ -1755,7 +1846,7 @@ export function WhitelistPage({
             <DialogDescription>{t("whitelist.groupsDialogDesc")}</DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleCreateGroup} className="space-y-2.5">
+          <form onSubmit={handleCreateGroup} className="space-y-3">
             <div className="flex gap-2">
               <Input
                 placeholder={t("whitelist.groupNamePlaceholder")}
@@ -1764,42 +1855,24 @@ export function WhitelistPage({
                 maxLength={64}
                 required
               />
-              <Button type="submit" size="sm" className="shrink-0" disabled={creatingGroup}>
+              <Button type="submit" className="shrink-0" disabled={creatingGroup}>
                 <Plus className="h-4 w-4" />
                 {t("whitelist.createGroupBtn")}
               </Button>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              {GROUP_COLORS.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setNewGroupColor(c.id)}
-                  className={cn(
-                    "h-5 w-5 rounded-full flex items-center justify-center transition-transform",
-                    c.dot,
-                    newGroupColor === c.id ? "ring-2 ring-offset-2 ring-ring scale-110" : "opacity-70 hover:opacity-100"
-                  )}
-                  aria-label={c.id}
-                >
-                  {newGroupColor === c.id && <Check className="h-3 w-3 text-white" />}
-                </button>
-              ))}
-            </div>
+            <ColorSwatchPicker value={newGroupColor} onChange={setNewGroupColor} size="sm" />
           </form>
 
-          <div className="max-h-72 overflow-y-auto divide-y rounded-md border">
+          <div className="max-h-72 overflow-y-auto divide-y divide-border-subtle rounded-lg border border-border">
             {groups.length === 0 ? (
-              <div className="p-6 text-center text-xs text-muted-foreground">
-                {t("whitelist.noGroupsYet")}
-              </div>
+              <EmptyState icon={Tags} description={t("whitelist.noGroupsYet")} compact />
             ) : (
               groups.map((grp) => {
                 const style = getGroupColorStyle(grp.color)
                 const isEditing = editingGroupId === grp.id
                 return (
-                  <div key={grp.id} className="p-2.5 flex flex-col gap-2">
+                  <div key={grp.id} className="p-3 flex flex-col gap-2.5">
                     {isEditing ? (
                       <>
                         <div className="flex items-center gap-2">
@@ -1821,7 +1894,6 @@ export function WhitelistPage({
                           <Button
                             type="button"
                             size="sm"
-                            className="h-8 text-xs"
                             disabled={savingGroup}
                             onClick={() => void handleSaveEditGroup(grp.id)}
                           >
@@ -1831,36 +1903,19 @@ export function WhitelistPage({
                             type="button"
                             variant="ghost"
                             size="sm"
-                            className="h-8 text-xs"
                             onClick={() => setEditingGroupId(null)}
                           >
                             {t("common.cancel")}
                           </Button>
                         </div>
-                        <div className="flex items-center gap-1.5">
-                          {GROUP_COLORS.map((c) => (
-                            <button
-                              key={c.id}
-                              type="button"
-                              onClick={() => setEditGroupColor(c.id)}
-                              className={cn(
-                                "h-4 w-4 rounded-full flex items-center justify-center",
-                                c.dot,
-                                editGroupColor === c.id ? "ring-2 ring-offset-1 ring-ring" : "opacity-70"
-                              )}
-                              aria-label={c.id}
-                            >
-                              {editGroupColor === c.id && <Check className="h-2.5 w-2.5 text-white" />}
-                            </button>
-                          ))}
-                        </div>
+                        <ColorSwatchPicker value={editGroupColor} onChange={setEditGroupColor} size="sm" />
                       </>
                     ) : (
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
                           <span className={cn("h-2.5 w-2.5 rounded-full shrink-0", style.dot)} />
                           <span className="font-medium text-sm truncate">{grp.name}</span>
-                          <Badge variant="secondary" className="text-[10px] px-1.5 py-0 shrink-0">
+                          <Badge variant="secondary" className="text-[11px] px-1.5 py-0 tabular-nums shrink-0">
                             {t("whitelist.groupChatCount", { count: grp.chat_count })}
                           </Badge>
                         </div>
@@ -1869,22 +1924,21 @@ export function WhitelistPage({
                             type="button"
                             variant="ghost"
                             size="sm"
-                            className="h-7 px-2 text-xs"
                             onClick={() => {
                               setEditingGroupId(grp.id)
                               setEditGroupName(grp.name)
                               setEditGroupColor(grp.color || "emerald")
                             }}
                           >
-                            <Pencil className="h-3 w-3" />
+                            <Pencil className="h-3.5 w-3.5" />
                             {t("whitelist.renameGroupBtn")}
                           </Button>
                           <Button
                             type="button"
                             variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 text-destructive hover:text-destructive"
-                            onClick={() => void handleDeleteGroup(grp)}
+                            size="icon-sm"
+                            className="text-destructive hover:text-destructive"
+                            onClick={() => handleDeleteGroup(grp)}
                             aria-label={t("common.delete")}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -1993,6 +2047,20 @@ export function WhitelistPage({
           )}
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={pendingConfirm !== null}
+        onOpenChange={(open) => {
+          if (!open && !confirmBusy) setPendingConfirm(null)
+        }}
+        title={pendingConfirm?.title ?? ""}
+        description={pendingConfirm?.description ?? ""}
+        confirmLabel={pendingConfirm?.confirmLabel ?? t("common.confirm")}
+        cancelLabel={t("common.cancel")}
+        destructive
+        busy={confirmBusy}
+        onConfirm={() => pendingConfirm?.onConfirm()}
+      />
     </div>
   )
 }

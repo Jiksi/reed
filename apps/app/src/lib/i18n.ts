@@ -18,6 +18,11 @@ export const translations = {
     "common.delete": "Hapus",
     "common.all": "Semua",
     "common.done": "Selesai",
+    "common.confirm": "Konfirmasi",
+    "common.clearSearch": "Hapus pencarian",
+    "common.unsavedChanges": "Ada perubahan yang belum disimpan",
+    "accounts.clearFilter": "Tampilkan semua akun",
+    "passkeys.renameTitle": "Ubah Nama Passkey",
 
     "accounts.switcherTooltip": "Pilih akun WhatsApp yang ditampilkan",
     "accounts.switcherTitle": "Akun WhatsApp",
@@ -718,6 +723,11 @@ export const translations = {
     "common.delete": "Delete",
     "common.all": "All",
     "common.done": "Done",
+    "common.confirm": "Confirm",
+    "common.clearSearch": "Clear search",
+    "common.unsavedChanges": "You have unsaved changes",
+    "accounts.clearFilter": "Show all accounts",
+    "passkeys.renameTitle": "Rename Passkey",
 
     "accounts.switcherTooltip": "Filter dashboard by WhatsApp account",
     "accounts.switcherTitle": "WhatsApp Accounts",

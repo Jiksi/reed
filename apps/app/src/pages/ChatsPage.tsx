@@ -16,11 +16,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Ellipsis,
   Eye,
   Forward,
   History,
   MessageSquareText,
-  MoreVertical,
   Pencil,
   Pin,
   Search,
@@ -65,7 +65,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
+import { EmptyState } from "@/components/ui/empty-state"
+import { SearchInput } from "@/components/ui/search-input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 
 const ChatStatsDialog = lazy(() =>
@@ -718,13 +721,12 @@ export function ChatsPage({
 
   if (mode === "search") {
     return (
-      <div className="flex-1 min-h-0 flex flex-col w-full bg-card lg:rounded-xl lg:border lg:overflow-hidden">
-        <div className="flex items-center justify-between gap-2 border-b px-3 py-2 shrink-0">
+      <div className="flex-1 min-h-0 flex flex-col w-full bg-card lg:rounded-xl lg:border lg:border-border lg:overflow-hidden">
+        <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2.5 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <Button
               variant="ghost"
               size="sm"
-              className="h-8 px-2 text-xs gap-1.5"
               onClick={() => setMode("viewer")}
             >
               <ArrowLeft className="h-4 w-4" />
@@ -739,10 +741,10 @@ export function ChatsPage({
             type="button"
             onClick={() => setAiView((v) => !v)}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+              "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
               aiView
-                ? "border-[#103D33]/25 bg-[#8CF5BE]/35 text-[#103D33] dark:border-[#8CF5BE]/30 dark:bg-[#8CF5BE]/15 dark:text-[#8CF5BE]"
-                : "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                ? "border-success-border bg-success-subtle text-success-foreground"
+                : "border-warning-border bg-warning-subtle text-warning-foreground"
             )}
           >
             {aiView ? <ShieldCheck className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
@@ -750,63 +752,64 @@ export function ChatsPage({
           </button>
         </div>
 
-        <div className="p-3 border-b bg-muted/20 shrink-0">
+        <div className="p-3 border-b border-border bg-surface-subtle/50 shrink-0">
           <form onSubmit={handleGlobalSearch} className="flex flex-col gap-2 sm:flex-row">
-            <div className="relative flex-1">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder={t("chats.searchPlaceholder")}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-8 h-9"
-              />
-            </div>
+            <SearchInput
+              placeholder={t("chats.searchPlaceholder")}
+              value={searchQuery}
+              onChange={setSearchQuery}
+              clearLabel={t("common.clearSearch")}
+              containerClassName="flex-1"
+            />
             <div className="flex flex-wrap gap-2">
               {groups.length > 0 && (
-                <select
-                  value={searchGroup}
-                  onChange={(e) => setSearchGroup(e.target.value)}
-                  className="h-9 flex-1 sm:flex-none sm:w-36 rounded-md border border-input bg-background px-2 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
-                >
-                  <option value="all">{t("chats.allGroupsOption")}</option>
-                  {groups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
+                <Select value={searchGroup} onValueChange={setSearchGroup}>
+                  <SelectTrigger className="flex-1 sm:flex-none sm:w-40 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">{t("chats.allGroupsOption")}</SelectItem>
+                    {groups.map((g) => (
+                      <SelectItem key={g.id} value={g.id}>
+                        {g.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               )}
-              <select
-                value={searchChat}
-                onChange={(e) => setSearchChat(e.target.value)}
-                className="h-9 flex-1 sm:w-44 rounded-md border border-input bg-background px-2 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
-              >
-                <option value="all">{t("chats.allChatsOption")}</option>
-                {chats.map((c) => {
-                  const key = `${c.account_id || "default"}::${c.jid}`
-                  const val = `${c.account_id || "default"}::${c.label || c.jid}`
-                  return (
-                    <option key={key} value={val}>
-                      {c.label || c.name}
-                      {showAccountBadge && (c.account_name || c.account_id)
-                        ? ` (${c.account_name || c.account_id})`
-                        : ""}
-                    </option>
-                  )
-                })}
-              </select>
-              <select
-                value={searchType}
-                onChange={(e) => setSearchType(e.target.value)}
-                className="h-9 w-28 sm:w-32 rounded-md border border-input bg-background px-2 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
-              >
-                <option value="all">{t("chats.typeAll")}</option>
-                <option value="text">{t("chats.typeText")}</option>
-                <option value="document">{t("chats.typeDocument")}</option>
-                <option value="image">{t("chats.typeImage")}</option>
-                <option value="link">{t("chats.typeLink")}</option>
-              </select>
-              <Button type="submit" size="sm" className="h-9" disabled={searching}>
+              <Select value={searchChat} onValueChange={setSearchChat}>
+                <SelectTrigger className="flex-1 sm:w-48 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t("chats.allChatsOption")}</SelectItem>
+                  {chats.map((c) => {
+                    const key = `${c.account_id || "default"}::${c.jid}`
+                    const val = `${c.account_id || "default"}::${c.label || c.jid}`
+                    return (
+                      <SelectItem key={key} value={val}>
+                        {c.label || c.name}
+                        {showAccountBadge && (c.account_name || c.account_id)
+                          ? ` (${c.account_name || c.account_id})`
+                          : ""}
+                      </SelectItem>
+                    )
+                  })}
+                </SelectContent>
+              </Select>
+              <Select value={searchType} onValueChange={setSearchType}>
+                <SelectTrigger className="w-32 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t("chats.typeAll")}</SelectItem>
+                  <SelectItem value="text">{t("chats.typeText")}</SelectItem>
+                  <SelectItem value="document">{t("chats.typeDocument")}</SelectItem>
+                  <SelectItem value="image">{t("chats.typeImage")}</SelectItem>
+                  <SelectItem value="link">{t("chats.typeLink")}</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button type="submit" disabled={searching}>
                 {searching ? t("chats.searching") : t("chats.searchBtn")}
               </Button>
             </div>
@@ -913,22 +916,22 @@ export function ChatsPage({
           mobileShowChat ? "hidden lg:flex" : "flex"
         )}
       >
-        <div className="px-3 py-2 border-b flex items-center gap-1.5 shrink-0">
-          <div className="relative flex-1 min-w-0">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder={t("chats.filterWhitelistedPlaceholder")}
-              value={chatFilter}
-              onChange={(e) => setChatFilter(e.target.value)}
-              className="h-9 rounded-full bg-muted/60 border-0 pl-9 pr-3 text-sm focus-visible:ring-1"
-            />
-          </div>
+        <div className="px-3 py-2.5 border-b border-border flex items-center gap-1.5 shrink-0">
+          <SearchInput
+            placeholder={t("chats.filterWhitelistedPlaceholder")}
+            value={chatFilter}
+            onChange={setChatFilter}
+            clearLabel={t("common.clearSearch")}
+            containerClassName="flex-1 min-w-0"
+            className="h-9 rounded-full bg-surface-subtle border-transparent text-sm"
+          />
 
           <Button
             variant="ghost"
             size="icon"
-            className="h-9 w-9 shrink-0 rounded-full"
+            className="shrink-0 rounded-full"
             title={t("chats.tabSearch")}
+            aria-label={t("chats.tabSearch")}
             onClick={() => setMode("search")}
           >
             <Search className="h-4 w-4" />
@@ -939,10 +942,11 @@ export function ChatsPage({
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-9 w-9 shrink-0 rounded-full"
+                className="shrink-0 rounded-full"
                 title={t("chats.moreActions")}
+                aria-label={t("chats.moreActions")}
               >
-                <MoreVertical className="h-4 w-4" />
+                <Ellipsis className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
@@ -1257,10 +1261,10 @@ export function ChatsPage({
                   onClick={() => setAiView((v) => !v)}
                   title={aiView ? t("chats.aiViewRedacted") : t("chats.rawView")}
                   className={cn(
-                    "inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-medium transition-colors",
+                    "inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                     aiView
-                      ? "border-[#103D33]/25 bg-[#8CF5BE]/35 text-[#103D33] dark:border-[#8CF5BE]/30 dark:bg-[#8CF5BE]/15 dark:text-[#8CF5BE]"
-                      : "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                      ? "border-success-border bg-success-subtle text-success-foreground"
+                      : "border-warning-border bg-warning-subtle text-warning-foreground"
                   )}
                 >
                   {aiView ? (
@@ -1271,40 +1275,44 @@ export function ChatsPage({
                   <span>{aiView ? "AI" : "Raw"}</span>
                 </button>
 
-                <select
-                  value={msgType}
-                  onChange={(e) => setMsgType(e.target.value)}
-                  className="hidden sm:block h-8 rounded-md border border-input bg-background px-2 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
-                >
-                  {msgTypeOptions.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+                <div className="hidden sm:block">
+                  <Select value={msgType} onValueChange={setMsgType}>
+                    <SelectTrigger size="sm" className="w-[126px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {msgTypeOptions.map((opt) => (
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0">
-                      <MoreVertical className="h-4 w-4" />
+                    <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label={t("chats.moreActions")}>
+                      <Ellipsis className="h-4 w-4" />
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuContent align="end" className="w-56">
                     <div className="sm:hidden px-2 py-1.5">
                       <div className="text-[11px] font-medium text-muted-foreground mb-1">
                         {t("chats.filterType")}
                       </div>
-                      <select
-                        value={msgType}
-                        onChange={(e) => setMsgType(e.target.value)}
-                        className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
-                      >
-                        {msgTypeOptions.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
+                      <Select value={msgType} onValueChange={setMsgType}>
+                        <SelectTrigger size="sm" className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {msgTypeOptions.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
                     <DropdownMenuSeparator className="sm:hidden" />
                     <DropdownMenuItem onClick={handleOpenStats}>
@@ -1358,8 +1366,8 @@ export function ChatsPage({
             )}
 
             {currentChatEntry?.has_recent_gap && (
-              <div className="flex items-center justify-between gap-2 border-b bg-amber-500/10 px-3 py-1.5 text-xs shrink-0">
-                <span className="text-amber-800 dark:text-amber-300 truncate">
+              <div className="flex items-center justify-between gap-2 border-b border-warning-border bg-warning-subtle px-3.5 py-2 text-xs shrink-0">
+                <span className="text-warning-foreground truncate">
                   {t("chats.gapBannerBefore")}
                   <strong>
                     {formatRelativeTime(
@@ -1372,11 +1380,11 @@ export function ChatsPage({
                 </span>
                 <Button
                   size="sm"
-                  className="h-7 px-2.5 text-xs shrink-0"
+                  className="shrink-0"
                   disabled={!currentChatConnected}
                   onClick={handleSyncOlder}
                 >
-                  <History className="h-3 w-3" /> {t("chats.syncRecent")}
+                  <History className="h-3.5 w-3.5" /> {t("chats.syncRecent")}
                 </Button>
               </div>
             )}
@@ -1388,8 +1396,19 @@ export function ChatsPage({
               className="flex-1 min-h-0 overflow-y-auto px-2.5 sm:px-4 py-3"
             >
               {loadingMsgs && messages.length === 0 ? (
-                <div className="py-12 text-center text-sm text-muted-foreground">
-                  {t("chats.loadingMessages")}
+                <div className="max-w-4xl mx-auto space-y-3 py-4" aria-label={t("chats.loadingMessages")}>
+                  <div className="flex justify-start">
+                    <Skeleton className="h-14 w-64 max-w-[75%] rounded-2xl rounded-tl-[4px]" />
+                  </div>
+                  <div className="flex justify-end">
+                    <Skeleton className="h-12 w-52 max-w-[70%] rounded-2xl rounded-tr-[4px]" />
+                  </div>
+                  <div className="flex justify-start">
+                    <Skeleton className="h-20 w-80 max-w-[80%] rounded-2xl rounded-tl-[4px]" />
+                  </div>
+                  <div className="flex justify-end">
+                    <Skeleton className="h-16 w-60 max-w-[72%] rounded-2xl rounded-tr-[4px]" />
+                  </div>
                 </div>
               ) : messages.length === 0 ? (
                 <div className="py-12 text-center text-sm text-muted-foreground">
@@ -1473,10 +1492,11 @@ export function ChatsPage({
             </div>
           </>
         ) : (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
-            <MessageSquareText className="h-8 w-8 opacity-40" />
-            <span>{t("chats.selectChatPrompt")}</span>
-          </div>
+          <EmptyState
+            icon={MessageSquareText}
+            description={t("chats.selectChatPrompt")}
+            className="flex-1"
+          />
         )}
       </div>
 
@@ -1499,8 +1519,8 @@ export function ChatsPage({
         const totalImgs = gallery.messages.length
         return (
           <Dialog open={true} onOpenChange={(open) => { if (!open) setGallery(null) }}>
-            <DialogContent className="max-w-3xl p-4 sm:p-6">
-              <DialogHeader className="flex flex-row items-center justify-between gap-3 pr-6">
+            <DialogContent className="max-w-3xl">
+              <DialogHeader className="flex flex-row items-center justify-between gap-3">
                 <DialogTitle className="text-sm font-medium truncate">
                   {activeImg.media_filename || formatMsgTypeLabel(activeImg.type, t)}
                   {totalImgs > 1 && (

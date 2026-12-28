@@ -1,11 +1,13 @@
 import { useEffect, useRef } from "react"
 import { createFileRoute, Outlet, useLocation, useNavigate } from "@tanstack/react-router"
 import { AppShell } from "@/components/AppShell"
+import { ReedLogo } from "@/components/ReedLogo"
 import {
   ReedWorkspaceProvider,
   useReedAuth,
   useReedWorkspace,
 } from "@/components/ReedAppContext"
+import { Skeleton } from "@/components/ui/skeleton"
 
 export const Route = createFileRoute("/app/_authed")({
   component: AppAuthedLayoutRoute,
@@ -38,8 +40,9 @@ function AppAuthedLayoutRoute() {
 
   if (!authStatus || !isAuthed) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center text-sm text-muted-foreground">
-        …
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-3">
+        <ReedLogo className="size-10 animate-pulse" />
+        <Skeleton className="h-3 w-28" />
       </div>
     )
   }

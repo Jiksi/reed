@@ -11,13 +11,16 @@ import {
   YAxis,
 } from "recharts"
 import {
+  Activity,
   AlertCircle,
   CheckSquare,
   Download,
+  Ellipsis,
+  History,
   KeyRound,
+  Loader2,
   LogOut,
   MessageSquare,
-  MoreHorizontal,
   Pause,
   Pencil,
   Play,
@@ -26,7 +29,6 @@ import {
   RefreshCw,
   RotateCcw,
   ScrollText,
-  ShieldCheck,
   Smartphone,
   Trash2,
   Wifi,
@@ -41,13 +43,15 @@ import {
   type SyncJob,
   type WAStatus,
 } from "@/lib/api"
-import { getGroupColorStyle, GROUP_COLORS } from "@/lib/groups"
+import { getGroupColorStyle } from "@/lib/groups"
 import { cn, formatNumber, formatRelativeTime, formatUnixDate } from "@/lib/utils"
 import { useLanguage } from "@/components/LanguageProvider"
 import { useTheme } from "@/components/ThemeProvider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { ColorSwatchPicker } from "@/components/ui/color-swatch-picker"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import {
   Dialog,
   DialogContent,
@@ -63,8 +67,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { EmptyState } from "@/components/ui/empty-state"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { PageHeader } from "@/components/ui/page-header"
 import { Progress } from "@/components/ui/progress"
 
 interface DashboardPageProps {
@@ -109,6 +115,13 @@ export function DashboardPage({
   const [editName, setEditName] = useState("")
   const [editColor, setEditColor] = useState("emerald")
   const [savingEdit, setSavingEdit] = useState(false)
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string
+    description: string
+    confirmLabel: string
+    destructive?: boolean
+    onConfirm: () => Promise<void>
+  } | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -174,18 +187,26 @@ export function DashboardPage({
     }
   }
 
-  const handleAccountLogout = async (acc: AccountWithStatus) => {
-    if (!confirm(t("accounts.logoutConfirm", { name: acc.name }))) return
-    setBusyAction(`logout:${acc.id}`)
-    try {
-      await api.accountLogout(acc.id)
-      await onRefreshAccounts()
-      toast.success(t("dashboard.logoutSuccess"))
-    } catch (err: any) {
-      toast.error(err.message)
-    } finally {
-      setBusyAction(null)
-    }
+  const handleAccountLogout = (acc: AccountWithStatus) => {
+    setPendingConfirm({
+      title: t("dashboard.unlinkLogout"),
+      description: t("accounts.logoutConfirm", { name: acc.name }),
+      confirmLabel: t("dashboard.unlinkLogout"),
+      destructive: true,
+      onConfirm: async () => {
+        setBusyAction(`logout:${acc.id}`)
+        try {
+          await api.accountLogout(acc.id)
+          await onRefreshAccounts()
+          toast.success(t("dashboard.logoutSuccess"))
+          setPendingConfirm(null)
+        } catch (err: any) {
+          toast.error(err.message)
+        } finally {
+          setBusyAction(null)
+        }
+      },
+    })
   }
 
   const handleAccountRefreshDirectory = async (acc: AccountWithStatus) => {
@@ -201,18 +222,26 @@ export function DashboardPage({
     }
   }
 
-  const handleAccountResetSession = async (acc: AccountWithStatus) => {
-    if (!confirm(t("accounts.resetSessionConfirm", { name: acc.name }))) return
-    setBusyAction(`reset_session:${acc.id}`)
-    try {
-      await api.accountResetSession(acc.id)
-      await onRefreshAccounts()
-      toast.success(t("dashboard.resetSessionSuccess"))
-    } catch (err: any) {
-      toast.error(err.message)
-    } finally {
-      setBusyAction(null)
-    }
+  const handleAccountResetSession = (acc: AccountWithStatus) => {
+    setPendingConfirm({
+      title: t("dashboard.resetWaSession"),
+      description: t("accounts.resetSessionConfirm", { name: acc.name }),
+      confirmLabel: t("dashboard.resetWaSession"),
+      destructive: false,
+      onConfirm: async () => {
+        setBusyAction(`reset_session:${acc.id}`)
+        try {
+          await api.accountResetSession(acc.id)
+          await onRefreshAccounts()
+          toast.success(t("dashboard.resetSessionSuccess"))
+          setPendingConfirm(null)
+        } catch (err: any) {
+          toast.error(err.message)
+        } finally {
+          setBusyAction(null)
+        }
+      },
+    })
   }
 
   const handleAccountTogglePause = async (acc: AccountWithStatus) => {
@@ -232,22 +261,30 @@ export function DashboardPage({
     }
   }
 
-  const handleAccountDelete = async (acc: AccountWithStatus) => {
-    if (!confirm(t("accounts.removeConfirm", { name: acc.name }))) return
-    setBusyAction(`delete:${acc.id}`)
-    try {
-      await api.deleteAccount(acc.id)
-      if (selectedAccountId === acc.id) {
-        onSelectAccount("all")
-      }
-      await onRefreshAccounts()
-      await load()
-      toast.success(t("accounts.removedToast", { name: acc.name }))
-    } catch (err: any) {
-      toast.error(err.message)
-    } finally {
-      setBusyAction(null)
-    }
+  const handleAccountDelete = (acc: AccountWithStatus) => {
+    setPendingConfirm({
+      title: t("accounts.removeAction"),
+      description: t("accounts.removeConfirm", { name: acc.name }),
+      confirmLabel: t("accounts.removeAction"),
+      destructive: true,
+      onConfirm: async () => {
+        setBusyAction(`delete:${acc.id}`)
+        try {
+          await api.deleteAccount(acc.id)
+          if (selectedAccountId === acc.id) {
+            onSelectAccount("all")
+          }
+          await onRefreshAccounts()
+          await load()
+          toast.success(t("accounts.removedToast", { name: acc.name }))
+          setPendingConfirm(null)
+        } catch (err: any) {
+          toast.error(err.message)
+        } finally {
+          setBusyAction(null)
+        }
+      },
+    })
   }
 
   const openEditAccount = (acc: AccountWithStatus) => {
@@ -337,33 +374,38 @@ export function DashboardPage({
       <div
         key={acc.id}
         className={cn(
-          compact && "rounded-lg border p-3.5 space-y-3 bg-card/50",
+          compact && "rounded-lg border border-border bg-surface-subtle/50 p-4 space-y-3",
           !compact && "space-y-4"
         )}
       >
         {(compact || effectiveAccounts.length > 1) && (
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <span className={cn("h-2.5 w-2.5 rounded-full shrink-0", colorStyle.dot)} />
               <button
                 type="button"
                 onClick={() => onSelectAccount(selectedAccountId === acc.id ? "all" : acc.id)}
-                className="font-semibold text-sm truncate hover:underline text-left"
+                className={cn(
+                  "inline-flex items-center gap-2 rounded-md px-2 py-1 -ml-2 text-sm font-semibold transition-colors min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                  selectedAccountId === acc.id
+                    ? "bg-accent text-accent-foreground"
+                    : "hover:bg-accent/60"
+                )}
                 title={t("accounts.focusAccountHint")}
               >
-                {acc.name}
+                <span className={cn("h-2.5 w-2.5 rounded-full shrink-0", colorStyle.dot)} />
+                <span className="truncate">{acc.name}</span>
               </button>
               {acc.paused && (
-                <Badge variant="warning" className="text-[10px] h-5 px-1.5">
+                <Badge variant="warning" className="text-[11px] h-5 px-1.5">
                   {t("accounts.pausedBadge")}
                 </Badge>
               )}
               {st.state === "connected" ? (
-                <Badge variant="success" className="text-[10px] h-5 px-1.5">
+                <Badge variant="success" className="text-[11px] h-5 px-1.5">
                   {t("dashboard.online")}
                 </Badge>
               ) : (
-                <Badge variant={isErrorState ? "destructive" : "secondary"} className="text-[10px] h-5 px-1.5">
+                <Badge variant={isErrorState ? "destructive" : "secondary"} className="text-[11px] h-5 px-1.5">
                   {waStateLabel}
                 </Badge>
               )}
@@ -372,38 +414,38 @@ export function DashboardPage({
             <div className="flex items-center gap-1 shrink-0">
               <Button
                 variant="ghost"
-                size="icon"
-                className="h-7 w-7"
+                size="icon-sm"
                 disabled={busyAction !== null}
                 onClick={() => handleAccountTogglePause(acc)}
                 title={acc.paused ? t("accounts.resumeAccount") : t("accounts.pauseAccount")}
+                aria-label={acc.paused ? t("accounts.resumeAccount") : t("accounts.pauseAccount")}
               >
                 {acc.paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
               </Button>
               <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="h-7 w-7" disabled={busyAction !== null}>
-                    <MoreHorizontal className="h-4 w-4" />
+                  <Button variant="ghost" size="icon-sm" disabled={busyAction !== null} aria-label={t("chats.moreActions")}>
+                    <Ellipsis className="h-4 w-4" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-48">
                   <DropdownMenuItem onClick={() => openEditAccount(acc)}>
-                    <Pencil className="h-3.5 w-3.5 mr-2" />
+                    <Pencil className="h-3.5 w-3.5" />
                     {t("accounts.renameAction")}
                   </DropdownMenuItem>
                   {st.state === "connected" ? (
                     <DropdownMenuItem onClick={() => handleAccountRefreshDirectory(acc)}>
-                      <RefreshCw className="h-3.5 w-3.5 mr-2" />
+                      <RefreshCw className="h-3.5 w-3.5" />
                       {t("dashboard.refreshGroupsContacts")}
                     </DropdownMenuItem>
                   ) : (
                     <DropdownMenuItem onClick={() => handleAccountConnect(acc)}>
-                      <QrCode className="h-3.5 w-3.5 mr-2" />
+                      <QrCode className="h-3.5 w-3.5" />
                       {t("dashboard.connectShowQr")}
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuItem onClick={() => handleAccountResetSession(acc)}>
-                    <RotateCcw className="h-3.5 w-3.5 mr-2" />
+                    <RotateCcw className="h-3.5 w-3.5" />
                     {t("dashboard.resetWaSession")}
                   </DropdownMenuItem>
                   {st.state === "connected" && (
@@ -411,7 +453,7 @@ export function DashboardPage({
                       onClick={() => handleAccountLogout(acc)}
                       className="text-destructive focus:text-destructive"
                     >
-                      <LogOut className="h-3.5 w-3.5 mr-2" />
+                      <LogOut className="h-3.5 w-3.5" />
                       {t("dashboard.unlinkLogout")}
                     </DropdownMenuItem>
                   )}
@@ -422,7 +464,7 @@ export function DashboardPage({
                         onClick={() => handleAccountDelete(acc)}
                         className="text-destructive focus:text-destructive"
                       >
-                        <Trash2 className="h-3.5 w-3.5 mr-2" />
+                        <Trash2 className="h-3.5 w-3.5" />
                         {t("accounts.removeAction")}
                       </DropdownMenuItem>
                     </>
@@ -435,8 +477,8 @@ export function DashboardPage({
 
         {st.state === "qr_pending" && st.qr_code ? (
           <div className="space-y-3">
-            <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-muted/40 p-4 dark:border-[#8CF5BE]/15 dark:bg-[#0B1E1A]/75">
-              <div className="rounded-xl border border-border/80 bg-white p-2.5 shadow-xs dark:border-[#8CF5BE]/25 dark:bg-[#EFF7F2] dark:shadow-lg dark:shadow-black/30 [&>svg]:block [&>svg]:max-w-full [&>svg]:h-auto">
+            <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-surface-subtle p-4">
+              <div className="rounded-xl border border-border bg-white p-3 shadow-xs dark:border-success-border dark:bg-[#EFF7F2] [&>svg]:block [&>svg]:max-w-full [&>svg]:h-auto">
                 <QRCodeSVG
                   value={st.qr_code}
                   size={compact ? 175 : 210}
@@ -445,7 +487,7 @@ export function DashboardPage({
                   marginSize={1}
                 />
               </div>
-              <div className="text-center text-xs text-muted-foreground">
+              <div className="text-center text-xs leading-relaxed text-muted-foreground">
                 {t("dashboard.qrInstructions")}
               </div>
             </div>
@@ -462,13 +504,13 @@ export function DashboardPage({
           </div>
         ) : st.state === "connected" ? (
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#103D33]/15 bg-[#8CF5BE]/20 p-3 dark:border-[#8CF5BE]/20 dark:bg-[#103D33]/60">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success-border bg-success-subtle p-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#103D33]/10 text-[#103D33] dark:bg-[#8CF5BE]/20 dark:text-[#8CF5BE]">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-success">
                   <Wifi className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="font-semibold text-sm truncate">
+                  <div className="font-semibold text-sm tabular-nums truncate">
                     +{st.phone || acc.phone || "Connected"}
                   </div>
                   <div className="text-xs text-muted-foreground break-words">
@@ -482,7 +524,7 @@ export function DashboardPage({
                 </div>
               </div>
               {compact ? (
-                <div className="text-[11px] text-muted-foreground">
+                <div className="text-xs text-muted-foreground tabular-nums">
                   {t("accounts.chatCountMeta", {
                     chats: formatNumber(acc.chat_count, language),
                     messages: formatNumber(acc.message_count, language),
@@ -541,8 +583,8 @@ export function DashboardPage({
             <div
               className={
                 isErrorState
-                  ? "flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3"
-                  : "flex items-start gap-3 rounded-lg border border-dashed p-3"
+                  ? "flex items-start gap-3 rounded-lg border border-destructive/35 bg-destructive/5 p-3"
+                  : "flex items-start gap-3 rounded-lg border border-dashed border-border p-3"
               }
             >
               {isErrorState ? (
@@ -550,11 +592,11 @@ export function DashboardPage({
                   <AlertCircle className="h-4 w-4" />
                 </div>
               ) : isConnecting ? (
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400">
-                  <RefreshCw className="h-4 w-4 animate-spin" />
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-info-subtle text-info">
+                  <Loader2 className="h-4 w-4 animate-spin" />
                 </div>
               ) : (
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-muted-foreground">
                   <QrCode className="h-4 w-4" />
                 </div>
               )}
@@ -599,10 +641,10 @@ export function DashboardPage({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-          <span>
-            <code>{acc.session_display || (acc.id === "default" ? "data/session.db" : `data/sessions/${acc.id}.db`)}</code>
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+          <code className="rounded-md bg-surface-subtle px-1.5 py-0.5 text-[11px]">
+            {acc.session_display || (acc.id === "default" ? "data/session.db" : `data/sessions/${acc.id}.db`)}
+          </code>
           {!compact && (
             <Link to="/app/ui/privacy" hash="danger-zone" className="text-primary hover:underline">
               {t("dashboard.openResetMenu")}
@@ -614,44 +656,47 @@ export function DashboardPage({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-xs text-muted-foreground">
-          {focusedAccount
+    <div className="space-y-6">
+      <PageHeader
+        title={t("dashboard.title")}
+        description={
+          focusedAccount
             ? t("accounts.viewingAccount", { name: focusedAccount.name })
             : effectiveAccounts.length > 1
             ? t("accounts.viewingAllAccounts", { count: effectiveAccounts.length })
-            : null}
-        </div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={onOpenAddAccount}>
-            <Plus className="h-3.5 w-3.5" />
-            {t("accounts.addAccountButton")}
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            {t("common.refresh")}
-          </Button>
-          <Button size="sm" onClick={handleSyncAll} disabled={busyAction !== null || !anyConnected}>
-            <Download className="h-3.5 w-3.5" />
-            {t("dashboard.downloadAllOld")}
-          </Button>
-        </div>
-      </div>
+            : t("dashboard.subtitle")
+        }
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={onOpenAddAccount}>
+              <Plus className="h-3.5 w-3.5" />
+              {t("accounts.addAccountButton")}
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+              {t("common.refresh")}
+            </Button>
+            <Button size="sm" onClick={handleSyncAll} disabled={busyAction !== null || !anyConnected}>
+              <Download className="h-3.5 w-3.5" />
+              {t("dashboard.downloadAllOld")}
+            </Button>
+          </>
+        }
+      />
 
-      <div className="grid gap-3 sm:gap-4 grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3.5 sm:p-5 pb-1.5 sm:pb-2 gap-2">
-            <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 pb-2 sm:p-5 sm:pb-2 gap-2">
+            <CardTitle className="font-sans text-xs sm:text-sm font-medium text-muted-foreground">
               {t("dashboard.kpiWhitelisted")}
             </CardTitle>
             <CheckSquare className="h-4 w-4 text-primary shrink-0" />
           </CardHeader>
-          <CardContent className="p-3.5 sm:p-5 pt-0">
-            <div className="text-xl sm:text-2xl font-bold">
+          <CardContent className="p-4 pt-0 sm:p-5 sm:pt-0">
+            <div className="font-brand text-2xl sm:text-3xl font-bold tracking-tight tabular-nums">
               {formatNumber(stats?.allowed_chats ?? 0, language)}
             </div>
-            <p className="text-xs text-muted-foreground mt-1">
+            <p className="text-xs text-muted-foreground mt-1 tabular-nums">
               {t("dashboard.kpiFromDiscovered", {
                 count: formatNumber(stats?.discovered_chats ?? 0, language),
               })}
@@ -660,17 +705,17 @@ export function DashboardPage({
         </Card>
 
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3.5 sm:p-5 pb-1.5 sm:pb-2 gap-2">
-            <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 pb-2 sm:p-5 sm:pb-2 gap-2">
+            <CardTitle className="font-sans text-xs sm:text-sm font-medium text-muted-foreground">
               {t("dashboard.kpiIndexedMessages")}
             </CardTitle>
             <MessageSquare className="h-4 w-4 text-primary shrink-0" />
           </CardHeader>
-          <CardContent className="p-3.5 sm:p-5 pt-0">
-            <div className="text-xl sm:text-2xl font-bold">
+          <CardContent className="p-4 pt-0 sm:p-5 sm:pt-0">
+            <div className="font-brand text-2xl sm:text-3xl font-bold tracking-tight tabular-nums">
               {formatNumber(stats?.readable_messages ?? 0, language)}
             </div>
-            <p className="text-xs text-muted-foreground mt-1">
+            <p className="text-xs text-muted-foreground mt-1 tabular-nums">
               {t("dashboard.kpiTotalStored", {
                 count: formatNumber(stats?.total_messages ?? 0, language),
               })}
@@ -679,17 +724,17 @@ export function DashboardPage({
         </Card>
 
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3.5 sm:p-5 pb-1.5 sm:pb-2 gap-2">
-            <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 pb-2 sm:p-5 sm:pb-2 gap-2">
+            <CardTitle className="font-sans text-xs sm:text-sm font-medium text-muted-foreground">
               {t("dashboard.kpiMcpCalls24h")}
             </CardTitle>
-            <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
+            <Activity className="h-4 w-4 text-primary shrink-0" />
           </CardHeader>
-          <CardContent className="p-3.5 sm:p-5 pt-0">
-            <div className="text-xl sm:text-2xl font-bold">
+          <CardContent className="p-4 pt-0 sm:p-5 sm:pt-0">
+            <div className="font-brand text-2xl sm:text-3xl font-bold tracking-tight tabular-nums">
               {formatNumber(overview?.audit_summary?.last_24h ?? 0, language)}
             </div>
-            <p className="text-xs text-muted-foreground mt-1">
+            <p className="text-xs text-muted-foreground mt-1 tabular-nums">
               {t("dashboard.kpiTotalAuditLog", {
                 count: formatNumber(stats?.audit_entries ?? 0, language),
               })}
@@ -698,14 +743,14 @@ export function DashboardPage({
         </Card>
 
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 p-3.5 sm:p-5 pb-1.5 sm:pb-2 gap-2">
-            <CardTitle className="text-xs sm:text-sm font-medium text-muted-foreground">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 pb-2 sm:p-5 sm:pb-2 gap-2">
+            <CardTitle className="font-sans text-xs sm:text-sm font-medium text-muted-foreground">
               {t("dashboard.kpiActiveTokens")}
             </CardTitle>
             <KeyRound className="h-4 w-4 text-primary shrink-0" />
           </CardHeader>
-          <CardContent className="p-3.5 sm:p-5 pt-0">
-            <div className="text-xl sm:text-2xl font-bold">
+          <CardContent className="p-4 pt-0 sm:p-5 sm:pt-0">
+            <div className="font-brand text-2xl sm:text-3xl font-bold tracking-tight tabular-nums">
               {formatNumber(stats?.active_tokens ?? 0, language)}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
@@ -717,11 +762,11 @@ export function DashboardPage({
         </Card>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid gap-4 lg:grid-cols-12">
         <Card className="lg:col-span-5 min-w-0 overflow-hidden">
           <CardHeader className="flex flex-col gap-2 space-y-0 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
             <div className="min-w-0">
-              <CardTitle className="flex items-start gap-2 text-base leading-snug">
+              <CardTitle className="flex items-start gap-2">
                 <Smartphone className="h-4 w-4 text-primary shrink-0 mt-0.5" />
                 <span>
                   {effectiveAccounts.length > 1 && !focusedAccount
@@ -729,14 +774,14 @@ export function DashboardPage({
                     : t("dashboard.waCardTitle")}
                 </span>
               </CardTitle>
-              <CardDescription className="mt-1 leading-relaxed">
+              <CardDescription className="mt-1">
                 {effectiveAccounts.length > 1 && !focusedAccount
                   ? t("accounts.waAccountsCardDesc")
                   : `${language === "en" ? "Isolated local session" : "Sesi lokal terisolasi"} · strictly read-only.`}
               </CardDescription>
             </div>
             <div className="flex items-center gap-1 shrink-0 self-start">
-              <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={openLogs}>
+              <Button variant="ghost" size="sm" onClick={openLogs}>
                 <ScrollText className="h-3.5 w-3.5" /> {t("dashboard.viewLogs")}
               </Button>
             </div>
@@ -748,14 +793,17 @@ export function DashboardPage({
 
         <Card className="lg:col-span-7 min-w-0">
           <CardHeader>
-            <CardTitle className="text-base">{t("dashboard.chartTitle")}</CardTitle>
+            <CardTitle>{t("dashboard.chartTitle")}</CardTitle>
             <CardDescription>{t("dashboard.chartDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="h-56 sm:h-64">
             {dailyData.length === 0 ? (
-              <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                {t("dashboard.chartEmpty")}
-              </div>
+              <EmptyState
+                icon={Activity}
+                description={t("dashboard.chartEmpty")}
+                compact
+                className="h-full"
+              />
             ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={dailyData}>
@@ -792,7 +840,7 @@ export function DashboardPage({
       <Card>
         <CardHeader className="flex flex-col gap-2 space-y-0 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <CardTitle className="text-base">{t("dashboard.syncHistoryTitle")}</CardTitle>
+            <CardTitle>{t("dashboard.syncHistoryTitle")}</CardTitle>
             <CardDescription>{t("dashboard.syncHistoryDesc")}</CardDescription>
           </div>
           <Button variant="ghost" size="sm" className="self-start sm:self-auto" asChild>
@@ -801,13 +849,19 @@ export function DashboardPage({
         </CardHeader>
         <CardContent>
           {jobs.length === 0 ? (
-            <div className="py-6 text-center text-sm text-muted-foreground">
-              {t("dashboard.syncHistoryEmptyBefore")}
-              <Link to="/app/ui/whitelist" className="text-primary underline">
-                {t("dashboard.syncHistoryEmptyLink")}
-              </Link>
-              {t("dashboard.syncHistoryEmptyAfter")}
-            </div>
+            <EmptyState
+              icon={History}
+              compact
+              description={
+                <>
+                  {t("dashboard.syncHistoryEmptyBefore")}
+                  <Link to="/app/ui/whitelist" className="font-medium text-primary hover:underline">
+                    {t("dashboard.syncHistoryEmptyLink")}
+                  </Link>
+                  {t("dashboard.syncHistoryEmptyAfter")}
+                </>
+              }
+            />
           ) : (
             <div className="space-y-3">
               {jobs.slice(0, 8).map((job) => {
@@ -817,7 +871,7 @@ export function DashboardPage({
                     : 0
                 const jobAccount = accountMap.get(job.account_id || "default")
                 return (
-                  <div key={job.id} className="rounded-lg border p-3 space-y-2">
+                  <div key={job.id} className="rounded-lg border border-border bg-surface-subtle/40 p-3 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2 min-w-0">
                         <span className="font-medium text-sm break-words">
@@ -853,7 +907,7 @@ export function DashboardPage({
                           {t(`syncStatus.${job.status}` as any)}
                         </Badge>
                       </div>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
                         <span>{t("dashboard.messagesAdded", { count: job.messages_added })}</span>
                         <span>
                           {t("dashboard.chunkProgress", {
@@ -872,7 +926,7 @@ export function DashboardPage({
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="h-6 px-2 text-destructive"
+                            className="h-7 px-2 text-destructive hover:text-destructive"
                             onClick={() => handleCancelJob(job.id)}
                           >
                             <XCircle className="h-3.5 w-3.5" /> {t("dashboard.cancelJob")}
@@ -897,7 +951,7 @@ export function DashboardPage({
             <DialogDescription>{t("accounts.renameDesc")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label htmlFor="edit-account-name">{t("accounts.nameLabel")}</Label>
               <Input
                 id="edit-account-name"
@@ -906,24 +960,9 @@ export function DashboardPage({
                 maxLength={64}
               />
             </div>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label>{t("accounts.colorLabel")}</Label>
-              <div className="flex flex-wrap gap-2">
-                {GROUP_COLORS.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => setEditColor(c.id)}
-                    aria-label={c.id}
-                    className={cn(
-                      "flex h-7 w-7 items-center justify-center rounded-full border-2 transition-transform",
-                      editColor === c.id ? "border-foreground scale-110" : "border-transparent hover:scale-105"
-                    )}
-                  >
-                    <span className={cn("h-4 w-4 rounded-full", c.dot)} />
-                  </button>
-                ))}
-              </div>
+              <ColorSwatchPicker value={editColor} onChange={setEditColor} />
             </div>
           </div>
           <DialogFooter>
@@ -939,7 +978,7 @@ export function DashboardPage({
 
       <Dialog open={logsOpen} onOpenChange={setLogsOpen}>
         <DialogContent className="max-w-3xl">
-          <DialogHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between pr-8 text-left">
+          <DialogHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between text-left">
             <div>
               <DialogTitle>{t("dashboard.logsDialogTitle")}</DialogTitle>
               <DialogDescription>{t("dashboard.logsDialogDesc")}</DialogDescription>
@@ -955,15 +994,13 @@ export function DashboardPage({
               {t("common.refresh")}
             </Button>
           </DialogHeader>
-          <div className="max-h-[420px] overflow-y-auto rounded-md border bg-muted/40 p-3 font-mono text-xs space-y-1.5">
+          <div className="max-h-[420px] overflow-y-auto rounded-lg border border-border bg-surface-subtle p-4 font-mono text-xs space-y-1.5">
             {logs.length === 0 ? (
-              <div className="text-center text-muted-foreground py-6">
-                {t("dashboard.logsEmpty")}
-              </div>
+              <EmptyState icon={ScrollText} description={t("dashboard.logsEmpty")} compact />
             ) : (
               logs.map((entry, idx) => (
-                <div key={idx} className="border-b border-border/50 pb-1 last:border-0 break-all">
-                  <span className="text-muted-foreground">
+                <div key={idx} className="border-b border-border-subtle pb-1.5 last:border-0 break-all">
+                  <span className="text-muted-foreground tabular-nums">
                     [{formatUnixDate(entry.ts, language)}]
                   </span>{" "}
                   <span
@@ -971,7 +1008,7 @@ export function DashboardPage({
                       entry.level === "ERROR"
                         ? "text-destructive font-semibold"
                         : entry.level === "WARN"
-                        ? "text-amber-500 font-semibold"
+                        ? "text-warning font-semibold"
                         : "text-primary font-semibold"
                     }
                   >
@@ -992,6 +1029,20 @@ export function DashboardPage({
           </div>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={pendingConfirm !== null}
+        onOpenChange={(open) => {
+          if (!open && busyAction === null) setPendingConfirm(null)
+        }}
+        title={pendingConfirm?.title ?? ""}
+        description={pendingConfirm?.description ?? ""}
+        confirmLabel={pendingConfirm?.confirmLabel ?? t("common.confirm")}
+        cancelLabel={t("common.cancel")}
+        destructive={pendingConfirm?.destructive}
+        busy={busyAction !== null}
+        onConfirm={() => pendingConfirm?.onConfirm()}
+      />
     </div>
   )
 }

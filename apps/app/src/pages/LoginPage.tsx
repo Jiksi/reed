@@ -86,40 +86,43 @@ export function LoginPage({ authStatus, nextParam, onLoggedIn }: LoginPageProps)
       </div>
 
       <div className="w-full max-w-[400px] flex flex-col items-center">
-        <ReedLogo className="h-14 w-14 rounded-2xl shadow-md" />
-        <h1 className="mt-5 text-center text-2xl font-bold tracking-tight text-foreground">
+        <ReedLogo className="h-14 w-14 rounded-xl shadow-sm" />
+        <h1 className="mt-5 text-center font-brand text-2xl font-bold tracking-tight text-foreground">
           {t("auth.loginTitle")}
         </h1>
 
-        <div className="mt-6 w-full rounded-2xl border border-border bg-card p-6 shadow-sm">
+        <div className="mt-6 w-full rounded-xl border border-border bg-card p-6 shadow-xs">
           <Button
             type="button"
+            size="lg"
             disabled={busy}
             onClick={handlePasskeyLogin}
-            className="h-11 w-full rounded-full text-sm font-semibold gap-2"
+            className="w-full font-semibold"
           >
             <Fingerprint className="h-4 w-4" />
             {busy ? t("auth.signingIn") : t("auth.signInWithPasskey")}
           </Button>
 
           {errorMsg && (
-            <div className="mt-4 rounded-xl border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-center text-xs text-destructive">
+            <div className="mt-4 rounded-lg border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-center text-xs text-destructive">
               {errorMsg}
             </div>
           )}
 
-          <div className="mt-5 flex flex-col items-center border-t border-border pt-4 text-center text-xs leading-relaxed text-muted-foreground">
+          <div className="mt-5 flex flex-col items-center border-t border-border-subtle pt-4 text-center text-xs leading-relaxed text-muted-foreground">
             <p>
               {t("auth.lockedOutBefore")}{" "}
-              <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+              <code className="rounded-md bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-foreground">
                 {inviteCmd}
               </code>{" "}
               {t("auth.lockedOutAfter")}
             </p>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={handleCopyCommand}
-              className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+              className="mt-2 h-8 text-xs text-muted-foreground hover:text-foreground"
             >
               {copiedCmd ? (
                 <Check className="h-3.5 w-3.5 text-primary" />
@@ -127,7 +130,7 @@ export function LoginPage({ authStatus, nextParam, onLoggedIn }: LoginPageProps)
                 <Copy className="h-3.5 w-3.5" />
               )}
               {copiedCmd ? t("common.copied") : t("auth.copyCommand")}
-            </button>
+            </Button>
           </div>
         </div>
       </div>

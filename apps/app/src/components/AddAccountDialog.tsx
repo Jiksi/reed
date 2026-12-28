@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { QRCodeSVG } from "qrcode.react"
-import { AlertCircle, CheckCircle2, QrCode, RefreshCw, Smartphone } from "lucide-react"
+import { AlertCircle, CheckCircle2, Loader2, QrCode, RefreshCw, Smartphone } from "lucide-react"
 import { toast } from "sonner"
 import { api, type AccountWithStatus } from "@/lib/api"
 import { GROUP_COLORS } from "@/lib/groups"
@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils"
 import { useLanguage } from "@/components/LanguageProvider"
 import { useTheme } from "@/components/ThemeProvider"
 import { Button } from "@/components/ui/button"
+import { ColorSwatchPicker } from "@/components/ui/color-swatch-picker"
 import {
   Dialog,
   DialogContent,
@@ -108,7 +109,7 @@ export function AddAccountDialog({
 
         {!liveAccount ? (
           <div className="space-y-4">
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label htmlFor="account-name">{t("accounts.nameLabel")}</Label>
               <Input
                 id="account-name"
@@ -125,24 +126,9 @@ export function AddAccountDialog({
               />
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label>{t("accounts.colorLabel")}</Label>
-              <div className="flex flex-wrap gap-2">
-                {GROUP_COLORS.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => setColor(c.id)}
-                    aria-label={c.id}
-                    className={cn(
-                      "flex h-7 w-7 items-center justify-center rounded-full border-2 transition-transform",
-                      color === c.id ? "border-foreground scale-110" : "border-transparent hover:scale-105"
-                    )}
-                  >
-                    <span className={cn("h-4 w-4 rounded-full", c.dot)} />
-                  </button>
-                ))}
-              </div>
+              <ColorSwatchPicker value={color} onChange={setColor} />
             </div>
 
             <DialogFooter>
@@ -152,12 +138,12 @@ export function AddAccountDialog({
               <Button onClick={handleCreate} disabled={creating || !name.trim()}>
                 {creating ? (
                   <>
-                    <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                     {t("accounts.creating")}
                   </>
                 ) : (
                   <>
-                    <QrCode className="h-3.5 w-3.5" />
+                    <QrCode className="h-4 w-4" />
                     {t("accounts.createAndShowQr")}
                   </>
                 )}
@@ -167,21 +153,21 @@ export function AddAccountDialog({
         ) : (
           <div className="space-y-4">
             {liveStatus?.state === "connected" ? (
-              <div className="flex flex-col items-center gap-3 rounded-xl border border-[#103D33]/20 bg-[#8CF5BE]/20 p-5 text-center dark:border-[#8CF5BE]/25 dark:bg-[#103D33]/50">
-                <CheckCircle2 className="h-10 w-10 text-emerald-600 dark:text-[#8CF5BE]" />
+              <div className="flex flex-col items-center gap-3 rounded-xl border border-success-border bg-success-subtle p-5 text-center">
+                <CheckCircle2 className="h-10 w-10 text-success" />
                 <div className="space-y-1">
-                  <div className="font-semibold">
+                  <div className="font-brand font-semibold text-foreground">
                     {t("accounts.connectedSuccess", { name: liveAccount.name })}
                   </div>
-                  <div className="text-xs text-muted-foreground">
+                  <div className="text-xs text-muted-foreground tabular-nums">
                     {liveStatus.phone ? `+${liveStatus.phone}` : ""}
                     {liveStatus.push_name ? ` · ${liveStatus.push_name}` : ""}
                   </div>
                 </div>
               </div>
             ) : liveStatus?.state === "qr_pending" && liveStatus.qr_code ? (
-              <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-muted/40 p-4 dark:border-[#8CF5BE]/15 dark:bg-[#0B1E1A]/75">
-                <div className="rounded-xl border border-border/80 bg-white p-2.5 shadow-xs dark:border-[#8CF5BE]/25 dark:bg-[#EFF7F2]">
+              <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-surface-subtle p-4">
+                <div className="rounded-xl border border-border bg-white p-3 shadow-xs dark:border-success-border dark:bg-[#EFF7F2]">
                   <QRCodeSVG
                     value={liveStatus.qr_code}
                     size={210}
@@ -190,12 +176,12 @@ export function AddAccountDialog({
                     marginSize={1}
                   />
                 </div>
-                <div className="text-center text-xs text-muted-foreground">
+                <div className="text-center text-xs leading-relaxed text-muted-foreground">
                   {t("dashboard.qrInstructions")}
                 </div>
               </div>
             ) : liveStatus?.state === "error" || liveStatus?.state === "logged_out" ? (
-              <div className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3.5 text-sm">
+              <div className="flex items-start gap-3 rounded-lg border border-destructive/35 bg-destructive/5 p-4 text-sm">
                 <AlertCircle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
                 <div className="space-y-1 min-w-0">
                   <div className="font-medium text-destructive">
@@ -209,16 +195,16 @@ export function AddAccountDialog({
                 </div>
               </div>
             ) : (
-              <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-8 text-center text-xs text-muted-foreground">
-                <RefreshCw className="h-6 w-6 animate-spin text-primary" />
+              <div className="flex flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-border p-8 text-center text-xs text-muted-foreground">
+                <Loader2 className="h-6 w-6 animate-spin text-primary" />
                 <span>{t("accounts.waitingForQr")}</span>
               </div>
             )}
 
-            <DialogFooter className="gap-2 sm:gap-0">
+            <DialogFooter>
               {liveStatus?.state !== "connected" && (
                 <Button variant="outline" onClick={handleRetryQr} disabled={reconnecting}>
-                  <RefreshCw className={cn("h-3.5 w-3.5", reconnecting && "animate-spin")} />
+                  <RefreshCw className={cn("h-4 w-4", reconnecting && "animate-spin")} />
                   {t("accounts.refreshQr")}
                 </Button>
               )}
