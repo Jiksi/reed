@@ -1,16 +1,17 @@
-import React, { useState } from "react"
+import React, { useEffect, useState } from "react"
 import { Link, useLocation } from "@tanstack/react-router"
 import {
   Activity,
   BookOpen,
   Check,
   CheckSquare,
-  ChevronDown,
+  ChevronsUpDown,
   Globe,
   KeyRound,
   Layers,
   LayoutDashboard,
   LogOut,
+  MessageSquarePlus,
   MessageSquareText,
   Moon,
   Pause,
@@ -18,6 +19,8 @@ import {
   Plug,
   Plus,
   RefreshCw,
+  Search,
+  Settings,
   ShieldCheck,
   Smartphone,
   Sun,
@@ -29,6 +32,7 @@ import type { TranslationKey } from "@/lib/i18n"
 import { LINKS } from "@/lib/links"
 import { cn } from "@/lib/utils"
 import { AddAccountDialog } from "@/components/AddAccountDialog"
+import { GlobalSearchDialog } from "@/components/GlobalSearchDialog"
 import { useLanguage } from "@/components/LanguageProvider"
 import { ReedLogo } from "@/components/ReedLogo"
 import { useTheme } from "@/components/ThemeProvider"
@@ -155,20 +159,28 @@ function ReedSidebar({
   waStatus,
   accounts,
   selectedAccountId,
+  onSelectedAccountChange,
+  onAddAccountOpenChange,
   paused,
   togglingPause,
   onTogglePause,
+  authRequired,
+  onSignedOut,
 }: {
   activeJobsCount: number
   waStatus: WAStatus
   accounts: AccountWithStatus[]
   selectedAccountId: string
+  onSelectedAccountChange: (accountId: string) => void
+  onAddAccountOpenChange: (open: boolean) => void
   paused: boolean
   togglingPause: boolean
   onTogglePause: () => void
+  authRequired: boolean
+  onSignedOut?: () => void
 }) {
   const { pathname } = useLocation()
-  const { setOpenMobile } = useSidebar()
+  const { isMobile, setOpenMobile } = useSidebar()
   const { t } = useLanguage()
 
   const isRouteActive = (item: NavItem) =>
@@ -267,10 +279,26 @@ function ReedSidebar({
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
-                <SidebarMenuButton size="sm" asChild tooltip="Documentation">
+                <SidebarMenuButton size="sm" asChild tooltip={t("nav.docs")}>
                   <a href={LINKS.docs} target="_blank" rel="noreferrer" onClick={() => setOpenMobile(false)}>
                     <BookOpen />
-                    <span>Docs</span>
+                    <span>{t("nav.docs")}</span>
+                  </a>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton size="sm" asChild tooltip={t("nav.websiteTooltip")}>
+                  <a href={LINKS.website} target="_blank" rel="noreferrer" onClick={() => setOpenMobile(false)}>
+                    <Globe />
+                    <span>{t("nav.website")}</span>
+                  </a>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton size="sm" asChild tooltip={t("nav.feedbackTooltip")}>
+                  <a href={LINKS.githubIssues} target="_blank" rel="noreferrer" onClick={() => setOpenMobile(false)}>
+                    <MessageSquarePlus />
+                    <span>{t("nav.feedback")}</span>
                   </a>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -282,158 +310,33 @@ function ReedSidebar({
       <SidebarFooter className="border-t border-sidebar-border">
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton
-              size="sm"
-              disabled={togglingPause}
-              onClick={onTogglePause}
-              tooltip={paused ? t("header.resumeTooltip") : t("header.pauseTooltip")}
-              aria-label={paused ? t("header.resumeService") : t("header.pauseKillSwitch")}
-              className={cn(
-                paused
-                  ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 font-medium hover:bg-amber-500/20 hover:text-amber-800 dark:hover:text-amber-200"
-                  : "text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300"
-              )}
-            >
-              {paused ? <Play className="shrink-0" /> : <Pause className="shrink-0" />}
-              <span className="truncate">
-                {paused ? t("header.resumeService") : t("header.pauseKillSwitch")}
-              </span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              size="lg"
-              asChild
-              tooltip={statusTooltip}
-              className="h-auto py-2"
-            >
-              <Link to="/app" onClick={() => setOpenMobile(false)}>
-                <div className="flex size-8 items-center justify-center shrink-0">
-                  <span className={cn("size-2.5 rounded-full", statusMeta.dotClass)} />
-                </div>
-                <div className="grid flex-1 text-left text-xs leading-tight group-data-[collapsible=icon]:hidden">
-                  <span className="font-medium text-foreground truncate">
-                    {statusMeta.label}
-                  </span>
-                  <span className="text-[11px] text-muted-foreground truncate">
-                    {statusDetail}
-                  </span>
-                </div>
-              </Link>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
-
-      <SidebarRail />
-    </Sidebar>
-  )
-}
-
-export function AppShell({
-  waStatus,
-  accounts,
-  selectedAccountId,
-  onSelectedAccountChange,
-  addAccountOpen,
-  onAddAccountOpenChange,
-  onAccountCreated,
-  paused,
-  activeJobs,
-  onPausedChange,
-  authRequired = false,
-  onSignedOut,
-  children,
-}: AppShellProps) {
-  const { pathname } = useLocation()
-  const { theme, toggleTheme } = useTheme()
-  const { language, setLanguage, t } = useLanguage()
-  const [togglingPause, setTogglingPause] = useState(false)
-
-  const selectedAccount =
-    selectedAccountId !== "all" ? accounts.find((a) => a.id === selectedAccountId) : undefined
-  const onlineCount = accounts.filter((a) => a.status?.state === "connected").length
-
-  const handleTogglePause = async () => {
-    setTogglingPause(true)
-    try {
-      const res = paused ? await api.resume() : await api.pause()
-      onPausedChange(res.paused)
-      toast.success(res.paused ? t("header.pausedToast") : t("header.resumedToast"))
-    } catch (err: any) {
-      toast.error(err.message || t("header.pauseErrorToast"))
-    } finally {
-      setTogglingPause(false)
-    }
-  }
-
-  const currentNav = allNavItems.find((item) =>
-    item.end ? pathname === "/app" || pathname === "/app/" : pathname.startsWith(item.to)
-  )
-  const pageTitle = currentNav ? t(currentNav.labelKey) : "reed"
-  const isChatsRoute = pathname.startsWith("/app/ui/chats")
-
-  return (
-    <SidebarProvider>
-      <ReedSidebar
-        activeJobsCount={activeJobs.length}
-        waStatus={waStatus}
-        accounts={accounts}
-        selectedAccountId={selectedAccountId}
-        paused={paused}
-        togglingPause={togglingPause}
-        onTogglePause={handleTogglePause}
-      />
-
-      <SidebarInset className={cn(isChatsRoute && "h-svh overflow-hidden")}>
-        <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b bg-background/95 px-3 backdrop-blur sm:gap-3 sm:px-4 md:px-6">
-          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
-            <SidebarTrigger className="-ml-1 shrink-0" />
-            <Separator orientation="vertical" className="h-4 shrink-0" />
-            <h1 className="text-sm sm:text-base font-semibold tracking-tight truncate">
-              {pageTitle}
-            </h1>
-          </div>
-
-          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-8 gap-1.5 px-2 sm:px-2.5 text-xs font-medium max-w-[155px] sm:max-w-[210px]"
-                  title={t("accounts.switcherTooltip")}
+                <SidebarMenuButton
+                  size="lg"
+                  tooltip={statusTooltip}
+                  className="h-auto py-2 data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
                 >
-                  {selectedAccount ? (
-                    <>
-                      <span
-                        className={cn(
-                          "h-2 w-2 rounded-full shrink-0",
-                          getGroupColorStyle(selectedAccount.color).dot
-                        )}
-                      />
-                      <span className="truncate">{selectedAccount.name}</span>
-                      {selectedAccount.paused && (
-                        <Pause className="h-3 w-3 text-amber-500 shrink-0" />
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <Layers className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                      <span className="truncate hidden sm:inline">
-                        {accounts.length > 1
-                          ? `${t("accounts.allAccountsLabel")} (${onlineCount}/${accounts.length})`
-                          : t("accounts.allAccountsLabel")}
-                      </span>
-                      <span className="truncate sm:hidden">
-                        {accounts.length > 1 ? `${onlineCount}/${accounts.length}` : t("accounts.allShort")}
-                      </span>
-                    </>
-                  )}
-                  <ChevronDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                </Button>
+                  <div className="flex size-8 items-center justify-center shrink-0">
+                    <span className={cn("size-2.5 rounded-full", statusMeta.dotClass)} />
+                  </div>
+                  <div className="grid flex-1 text-left text-xs leading-tight group-data-[collapsible=icon]:hidden">
+                    <span className="font-medium text-foreground truncate">
+                      {statusMeta.label}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground truncate">
+                      {statusDetail}
+                    </span>
+                  </div>
+                  <ChevronsUpDown className="ml-auto size-4 shrink-0 text-muted-foreground group-data-[collapsible=icon]:hidden" />
+                </SidebarMenuButton>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-64">
+              <DropdownMenuContent
+                side={isMobile ? "top" : "right"}
+                align="end"
+                sideOffset={4}
+                className="w-64 rounded-lg"
+              >
                 <div className="px-2 py-1.5 text-xs text-muted-foreground font-medium">
                   {t("accounts.switcherTitle")}
                 </div>
@@ -504,14 +407,177 @@ export function AppShell({
 
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  onClick={() => onAddAccountOpenChange(true)}
+                  onClick={() => {
+                    setOpenMobile(false)
+                    onAddAccountOpenChange(true)
+                  }}
                   className="gap-2 text-primary focus:text-primary"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span className="text-xs font-medium">{t("accounts.addAccountButton")}</span>
                 </DropdownMenuItem>
+
+                <DropdownMenuSeparator />
+                <DropdownMenuItem asChild>
+                  <Link to="/app" onClick={() => setOpenMobile(false)} className="gap-2">
+                    <Settings className="h-3.5 w-3.5 text-muted-foreground" />
+                    <span className="text-xs font-medium">{t("header.accountSettings")}</span>
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={togglingPause}
+                  onClick={onTogglePause}
+                  className={cn(
+                    "gap-2",
+                    paused
+                      ? "text-amber-700 dark:text-amber-300 font-medium focus:text-amber-800 dark:focus:text-amber-200"
+                      : "text-amber-600 dark:text-amber-400 focus:text-amber-700 dark:focus:text-amber-300"
+                  )}
+                >
+                  {paused ? <Play className="h-3.5 w-3.5 shrink-0" /> : <Pause className="h-3.5 w-3.5 shrink-0" />}
+                  <span className="text-xs font-medium">
+                    {paused ? t("header.resumeService") : t("header.pauseKillSwitch")}
+                  </span>
+                </DropdownMenuItem>
+
+                {authRequired && onSignedOut && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setOpenMobile(false)
+                        onSignedOut()
+                      }}
+                      className="gap-2 text-muted-foreground focus:text-foreground"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      <span className="text-xs font-medium">{t("header.signOut")}</span>
+                    </DropdownMenuItem>
+                  </>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+
+      <SidebarRail />
+    </Sidebar>
+  )
+}
+
+export function AppShell({
+  waStatus,
+  accounts,
+  selectedAccountId,
+  onSelectedAccountChange,
+  addAccountOpen,
+  onAddAccountOpenChange,
+  onAccountCreated,
+  paused,
+  activeJobs,
+  onPausedChange,
+  authRequired = false,
+  onSignedOut,
+  children,
+}: AppShellProps) {
+  const { pathname } = useLocation()
+  const { theme, toggleTheme } = useTheme()
+  const { language, setLanguage, t } = useLanguage()
+  const [togglingPause, setTogglingPause] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [isMac, setIsMac] = useState(false)
+
+  useEffect(() => {
+    setIsMac(typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform))
+  }, [])
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault()
+        setSearchOpen((prev) => !prev)
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown)
+    return () => window.removeEventListener("keydown", handleKeyDown)
+  }, [])
+
+  const selectedAccount =
+    selectedAccountId !== "all" ? accounts.find((a) => a.id === selectedAccountId) : undefined
+
+  const handleTogglePause = async () => {
+    setTogglingPause(true)
+    try {
+      const res = paused ? await api.resume() : await api.pause()
+      onPausedChange(res.paused)
+      toast.success(res.paused ? t("header.pausedToast") : t("header.resumedToast"))
+    } catch (err: any) {
+      toast.error(err.message || t("header.pauseErrorToast"))
+    } finally {
+      setTogglingPause(false)
+    }
+  }
+
+  const currentNav = allNavItems.find((item) =>
+    item.end ? pathname === "/app" || pathname === "/app/" : pathname.startsWith(item.to)
+  )
+  const pageTitle = currentNav ? t(currentNav.labelKey) : "reed"
+  const isChatsRoute = pathname.startsWith("/app/ui/chats")
+
+  return (
+    <SidebarProvider>
+      <ReedSidebar
+        activeJobsCount={activeJobs.length}
+        waStatus={waStatus}
+        accounts={accounts}
+        selectedAccountId={selectedAccountId}
+        onSelectedAccountChange={onSelectedAccountChange}
+        onAddAccountOpenChange={onAddAccountOpenChange}
+        paused={paused}
+        togglingPause={togglingPause}
+        onTogglePause={handleTogglePause}
+        authRequired={authRequired}
+        onSignedOut={onSignedOut}
+      />
+
+      <SidebarInset className={cn(isChatsRoute && "h-svh overflow-hidden")}>
+        <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b bg-background/95 px-3 backdrop-blur sm:gap-3 sm:px-4 md:px-6">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+            <SidebarTrigger className="-ml-1 shrink-0" />
+            <Separator orientation="vertical" className="h-4 shrink-0" />
+            <h1 className="text-sm sm:text-base font-semibold tracking-tight truncate">
+              {pageTitle}
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setSearchOpen(true)}
+              className="hidden sm:flex h-8 w-52 md:w-64 justify-between px-2.5 text-xs font-normal text-muted-foreground hover:text-foreground"
+              aria-label={t("search.triggerPlaceholder")}
+            >
+              <span className="flex items-center gap-2 truncate">
+                <Search className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{t("search.triggerPlaceholder")}</span>
+              </span>
+              <kbd className="pointer-events-none ml-2 inline-flex h-5 select-none items-center gap-0.5 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground shrink-0">
+                {isMac ? "⌘K" : "Ctrl K"}
+              </kbd>
+            </Button>
+
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setSearchOpen(true)}
+              className="sm:hidden h-8 w-8"
+              title={t("search.triggerPlaceholder")}
+              aria-label={t("search.triggerPlaceholder")}
+            >
+              <Search className="h-4 w-4" />
+            </Button>
 
             {activeJobs.length > 0 && (
               <Link to="/app/ui/whitelist" className="shrink-0">
@@ -571,20 +637,6 @@ export function AppShell({
                 <Moon className="h-4 w-4" />
               )}
             </Button>
-
-            {authRequired && onSignedOut && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
-                onClick={onSignedOut}
-                title={t("header.signOut")}
-                aria-label={t("header.signOut")}
-              >
-                <LogOut className="h-4 w-4" />
-                <span className="hidden md:inline">{t("header.signOut")}</span>
-              </Button>
-            )}
           </div>
         </header>
 
@@ -616,6 +668,13 @@ export function AppShell({
         onOpenChange={onAddAccountOpenChange}
         accounts={accounts}
         onCreated={onAccountCreated}
+      />
+
+      <GlobalSearchDialog
+        open={searchOpen}
+        onOpenChange={setSearchOpen}
+        selectedAccountId={selectedAccountId}
+        accounts={accounts}
       />
     </SidebarProvider>
   )
