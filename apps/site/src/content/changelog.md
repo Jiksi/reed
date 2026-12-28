@@ -6,8 +6,8 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ### Dashboard
 
-- Added: Global `Ctrl+K`/`⌘K` search palette for pages, whitelisted chats, and messages, plus Website and Feedback links in the sidebar.
-- Changed: Consolidated the account switcher, pause toggle, account settings, and sign out into a sidebar footer profile dropdown.
+- Added: Global `Ctrl+K`/`⌘K` search palette for pages, whitelisted chats, and messages, plus Website and Feedback links in the sidebar. ([#42](https://github.com/Jiksi/reed/pull/42))
+- Changed: Consolidated the account switcher, pause toggle, account settings, and sign out into a sidebar footer profile dropdown. ([#42](https://github.com/Jiksi/reed/pull/42))
 
 ## 0.4.0 (2026-12-22)
 
