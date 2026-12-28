@@ -144,24 +144,24 @@ export function DocsLayout({ page, theme, onToggleTheme, children }: DocsLayoutP
             </Link>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="inline-flex h-8 items-center gap-2 rounded-lg border border-border bg-card px-3 text-xs text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              className="inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-border bg-card px-3 text-xs text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             >
-              <Search className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Search docs…</span>
-              <kbd className="hidden rounded-sm border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[10px] sm:inline">
+              <Search className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden md:inline">Search docs…</span>
+              <kbd className="hidden rounded-sm border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[10px] md:inline">
                 {isMac ? "⌘K" : "Ctrl K"}
               </kbd>
             </button>
 
             <Link
               to={LINKS.landing}
-              className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary"
+              className="hidden lg:inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             >
-              <Home className="h-3.5 w-3.5" />
+              <Home className="h-3.5 w-3.5 shrink-0" />
               Website
             </Link>
 
@@ -169,9 +169,9 @@ export function DocsLayout({ page, theme, onToggleTheme, children }: DocsLayoutP
               href={LINKS.githubReleases}
               target="_blank"
               rel="noreferrer"
-              className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary"
+              className="hidden lg:inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             >
-              <Download className="h-3.5 w-3.5" />
+              <Download className="h-3.5 w-3.5 shrink-0" />
               Releases
             </a>
 
@@ -179,9 +179,9 @@ export function DocsLayout({ page, theme, onToggleTheme, children }: DocsLayoutP
               href={LINKS.github}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             >
-              <GithubIcon className="h-3.5 w-3.5" />
+              <GithubIcon className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden sm:inline">GitHub</span>
             </a>
 
@@ -189,7 +189,7 @@ export function DocsLayout({ page, theme, onToggleTheme, children }: DocsLayoutP
               type="button"
               onClick={onToggleTheme}
               aria-label="Toggle theme"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             >
               {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>

@@ -583,7 +583,7 @@ export function AppShell({
               variant="outline"
               size="sm"
               onClick={() => setSearchOpen(true)}
-              className="hidden sm:flex h-8 w-52 md:w-64 justify-between px-2.5 text-xs font-normal text-muted-foreground hover:text-foreground"
+              className="hidden sm:flex h-8 w-44 lg:w-64 justify-between px-2.5 text-xs font-normal text-muted-foreground hover:text-foreground"
               aria-label={t("search.triggerPlaceholder")}
             >
               <span className="flex items-center gap-2 truncate">

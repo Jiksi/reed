@@ -33,7 +33,7 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
           </span>
         </a>
 
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-muted-foreground">
+        <nav className="hidden lg:flex items-center gap-6 text-sm font-medium text-muted-foreground">
           {sectionLinks.map((item) => (
             <a
               key={item.href}
@@ -45,7 +45,7 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
           ))}
         </nav>
 
-        <div className="hidden md:flex items-center gap-2">
+        <div className="hidden lg:flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={onToggleTheme}
@@ -59,7 +59,7 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
             href={LINKS.github}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1"
+            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1"
           >
             <GithubIcon className="h-4 w-4" />
             GitHub
@@ -68,13 +68,13 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
           <Link
             to="/docs/$slug"
             params={{ slug: "getting-started" }}
-            className="inline-flex h-9 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-xs transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1"
+            className="inline-flex h-9 items-center whitespace-nowrap rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-xs transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1"
           >
             Get Started
           </Link>
         </div>
 
-        <div className="flex md:hidden items-center gap-2">
+        <div className="flex lg:hidden items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={onToggleTheme}
@@ -95,7 +95,7 @@ export function Navbar({ theme, onToggleTheme }: NavbarProps) {
       </div>
 
       {mobileOpen && (
-        <div className="border-t border-border bg-background px-4 py-4 md:hidden">
+        <div className="border-t border-border bg-background px-4 py-4 lg:hidden">
           <div className="flex flex-col gap-3 text-sm font-medium">
             {sectionLinks.map((item) => (
               <a
