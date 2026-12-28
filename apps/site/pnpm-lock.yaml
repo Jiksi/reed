@@ -8,6 +8,15 @@ importers:
 
   .:
     dependencies:
+      '@fontsource-variable/inter':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource-variable/jetbrains-mono':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource-variable/space-grotesk':
+        specifier: ^6.0.0
+        version: 6.0.0
       '@tailwindcss/vite':
         specifier: ^4.1.18
         version: 4.3.5(vite@8.4.4(@types/node@22.20.8)(jiti@2.7.0))
@@ -142,6 +151,15 @@ packages:
 
   '@emnapi/wasi-threads@1.2.3':
     resolution: {integrity: sha512-ELEBe8PsLvvJ6QMr0zLt8ffvOHW/dc1m3CEzNMg7aJUv3bMaoDtw2TXyDAwkYBuroxxuHEwhRTLJSe5sya547g==}
+
+  '@fontsource-variable/inter@6.0.0':
+    resolution: {integrity: sha512-sMmOXLk3u91uicB3uoUosbHxmCsVDkUmoLLWerjtW84E7GM7+l7UWnL88QpLGBu+Q+LSVGRUAke1POLzaTCFng==}
+
+  '@fontsource-variable/jetbrains-mono@6.0.0':
+    resolution: {integrity: sha512-AT+eaG6UbSPcSRfaavnNI7qQMYWUW8lZEOM88VXM5LnTjCyIcLEkQvq8SK2/tvMpSUnBB3m40Ac6WoqhVR4eXg==}
+
+  '@fontsource-variable/space-grotesk@6.0.0':
+    resolution: {integrity: sha512-yG/uFNahCBQBuT+j34AqiuaOk5IJvxO50+SILQeRfqmhYdWlUGsrbDBLv2//xRckBNsjYnVAZV7PVGrulejcmA==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -1456,6 +1474,12 @@ snapshots:
     dependencies:
       tslib: 2.9.1
     optional: true
+
+  '@fontsource-variable/inter@6.0.0': {}
+
+  '@fontsource-variable/jetbrains-mono@6.0.0': {}
+
+  '@fontsource-variable/space-grotesk@6.0.0': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

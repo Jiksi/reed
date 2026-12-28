@@ -148,7 +148,7 @@ export function IntegrationSection() {
                   </button>
                 </div>
               </div>
-              <pre className="max-w-full overflow-x-auto bg-[#081512] p-4 text-xs leading-relaxed text-[#E7F4EC] sm:p-5 sm:text-sm">
+              <pre className="max-w-full overflow-x-auto bg-surface-code p-4 text-xs leading-relaxed text-surface-code-foreground sm:p-5 sm:text-sm">
                 <code>{current.code}</code>
               </pre>
             </div>

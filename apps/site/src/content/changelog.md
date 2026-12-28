@@ -4,7 +4,13 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ## Unreleased
 
-Nothing yet.
+### Dashboard
+
+- Changed: Standardized margins, padding, borders, focus rings, bundled offline fonts, skeleton loaders, styled confirmation dialogs, Radix selects, and page headers across the dashboard.
+
+### Site
+
+- Changed: Synchronized design tokens, bundled offline fonts, added active scroll-spy TOC highlights, and added keyboard navigation to the docs search modal.
 
 ## 0.5.0 (2026-12-28)
 
