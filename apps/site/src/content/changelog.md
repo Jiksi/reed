@@ -6,7 +6,7 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ### Dashboard
 
-- Fixed: Stabilized Whitelist & Sync table column widths across tabs and improved right-edge spacing for the Actions & Sync column.
+- Fixed: Stabilized Whitelist & Sync table column widths across tabs and improved right-edge spacing for the Actions & Sync column. ([#47](https://github.com/Jiksi/reed/pull/47))
 
 ## 0.6.0 (2026-12-28)
 
