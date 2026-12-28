@@ -163,16 +163,22 @@ WhatsApp Servers (Read-Only Linked Device via whatsmeow)
 
 > Full walkthrough: **[Getting Started Guide →](https://reed.jiksi.xyz/docs/getting-started)**
 
-### Option 1: Download a Release (Recommended)
+### Option 1: Download a Release + Docker Compose (Recommended)
 
 Every versioned release on [GitHub Releases](https://github.com/Jiksi/reed/releases) ships a self-hosting source bundle (`reed-vX.Y.Z.zip`) containing only the Go server (`apps/server`), Admin Dashboard (`apps/app`), and `docker-compose.yml` (without the marketing site/docs):
 
 ```bash
-# Download and extract a release, then build & start with Docker Compose
-unzip reed-v0.1.0.zip
-cd reed-v0.1.0
+# Download and extract the latest release, then build & start with Docker Compose
+unzip reed-vX.Y.Z.zip
+cd reed-vX.Y.Z
+# Optional: copy .env.example to .env to customize TZ or REED_APP_PORT (default 3000)
 docker compose up -d --build
+
+# Generate a one-time Passkey enrollment link and open it in your browser
+docker compose exec reed reed owner invite
 ```
+
+Then open the printed `/app/invite/<token>` link (or `http://127.0.0.1:3000/app/`) to register your first Passkey and link your WhatsApp account.
 
 ### Option 2: Run from Source
 
@@ -186,20 +192,17 @@ docker compose up -d --build
 **Linux / macOS:**
 ```bash
 git clone https://github.com/Jiksi/reed.git
-cd reed/apps/server
-go build -o ../../bin/reed ./cmd/reed
+cd reed
+cd apps/server && go build -o ../../bin/reed ./cmd/reed
+cd ../app && pnpm install && pnpm run build
 ```
 
 **Windows (PowerShell):**
 ```powershell
 git clone https://github.com/Jiksi/reed.git
-cd reed\apps\server
-go build -o ..\..\bin\reed.exe .\cmd\reed
-```
-
-*Build & start the Admin Dashboard (`apps/app`):*
-```bash
-cd apps/app && pnpm install && pnpm run build && pnpm start
+cd reed
+cd apps\server; go build -o ..\..\bin\reed.exe .\cmd\reed
+cd ..\app; pnpm install; pnpm run build
 ```
 
 #### Docker Compose (From Repo Checkout)
@@ -209,25 +212,26 @@ cd apps/app && pnpm install && pnpm run build && pnpm start
 ```bash
 # Optional: create .env from .env.example to override TZ or REED_APP_PORT (e.g. REED_APP_PORT=8081)
 docker compose up -d --build
+docker compose exec reed reed owner invite
 ```
 
 #### 2. Run & Initial Setup
 
-1. Start the Go backend (bound strictly to `127.0.0.1:8787` by default):
+1. In **Terminal 1**, start the Go backend from the repo root (bound strictly to `127.0.0.1:8787` by default):
    ```bash
    ./bin/reed run        # or .\bin\reed.exe run on Windows
    ```
-2. Start the Admin Dashboard (`http://127.0.0.1:3000/app`):
+2. In **Terminal 2**, start the Admin Dashboard (`http://127.0.0.1:3000/app`):
    ```bash
-   cd apps/app && pnpm dev   # or pnpm start after pnpm build
+   cd apps/app && pnpm start   # or `pnpm run dev:app` from repo root for dev mode
    ```
 3. Generate a one-time owner enrollment link and register your first Passkey:
    ```bash
-   ./bin/reed owner invite
+   ./bin/reed owner invite     # or `docker compose exec reed reed owner invite` in Docker
    ```
 4. Open the printed `/app/invite/<token>` link in your browser (or visit **`http://127.0.0.1:3000/app/`** after registering).
-5. On **Dashboard**, scan the QR code in WhatsApp (**Linked Devices → Link a Device**).
-6. Go to **Whitelist & Sync**, select the groups/DMs you want AI to read, click **Refresh WA** if names are still syncing, and run **Sync All Recent** (or **Sync All**).
+5. On **Dashboard**, click **Connect / Show QR** (or **Add Account** to link additional WhatsApp numbers) and scan the QR code in WhatsApp (**Linked Devices → Link a Device**).
+6. Go to **Whitelist & Sync**, select the groups/DMs you want AI to read, click **Refresh WA** if names are still syncing, and run **Sync All Recent** (or **Sync All** / **Download All Media**).
 7. Go to **MCP & Tokens**, create a scoped token, and paste the generated config into your AI client.
 
 ---

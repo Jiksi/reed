@@ -109,71 +109,98 @@ export function GettingStartedPage() {
       <SectionHeading id="prerequisites">Prerequisites</SectionHeading>
       <ul className="list-disc space-y-2 pl-5">
         <li>
-          <strong className="text-foreground">Go 1.26+</strong> —{" "}
-          <code className="rounded bg-secondary px-1 py-0.5 text-xs">CGO_ENABLED=0</code> works out
-          of the box because <code className="rounded bg-secondary px-1 py-0.5 text-xs">modernc.org/sqlite</code>{" "}
-          is pure Go.
-        </li>
-        <li>
-          <strong className="text-foreground">Node.js 22+ &amp; pnpm</strong> — required for the
-          Admin Dashboard in{" "}
-          <code className="rounded bg-secondary px-1 py-0.5 text-xs">apps/app/</code> (or use{" "}
-          <code className="rounded bg-secondary px-1 py-0.5 text-xs">docker compose up -d --build</code>{" "}
-          from a{" "}
+          <strong className="text-foreground">Option 1 — Docker &amp; Docker Compose (Recommended):</strong>{" "}
+          Works out of the box from a{" "}
           <a href={LINKS.githubReleases} target="_blank" rel="noreferrer" className="text-primary hover:underline">
             GitHub Release
           </a>{" "}
-          source zip).
+          source zip (<code className="rounded bg-secondary px-1 py-0.5 text-xs">reed-vX.Y.Z.zip</code>)
+          or a git clone.
+        </li>
+        <li>
+          <strong className="text-foreground">Option 2 — Run from Source:</strong>{" "}
+          <strong className="text-foreground">Go 1.26+</strong> (
+          <code className="rounded bg-secondary px-1 py-0.5 text-xs">CGO_ENABLED=0</code> works out
+          of the box because <code className="rounded bg-secondary px-1 py-0.5 text-xs">modernc.org/sqlite</code>{" "}
+          is pure Go) and <strong className="text-foreground">Node.js 22+ &amp; pnpm</strong> for
+          the Admin Dashboard in{" "}
+          <code className="rounded bg-secondary px-1 py-0.5 text-xs">apps/app/</code>.
         </li>
       </ul>
 
-      <SectionHeading id="clone-and-build">Clone &amp; Build</SectionHeading>
+      <SectionHeading id="docker-quickstart">Option 1: Docker Compose (Recommended)</SectionHeading>
+      <p>
+        Download and extract the latest release bundle from{" "}
+        <a href={LINKS.githubReleasesLatest} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+          GitHub Releases
+        </a>{" "}
+        (or clone the repository), then start both{" "}
+        <code className="rounded bg-secondary px-1 py-0.5 text-xs">reed</code> and{" "}
+        <code className="rounded bg-secondary px-1 py-0.5 text-xs">reed-app</code>:
+      </p>
+      <CodeBlock
+        language="bash"
+        code={`unzip reed-vX.Y.Z.zip
+cd reed-vX.Y.Z
+# Optional: copy .env.example to .env to customize TZ or REED_APP_PORT (default 3000)
+docker compose up -d --build
+
+# Generate a one-time Passkey enrollment link
+docker compose exec reed reed owner invite`}
+      />
+
+      <SectionHeading id="clone-and-build">Option 2: Clone &amp; Build from Source</SectionHeading>
       <SubHeading>Linux / macOS</SubHeading>
       <CodeBlock
         language="bash"
         code={`git clone https://github.com/Jiksi/reed.git
-cd reed/apps/server
-go build -o ../../bin/reed ./cmd/reed`}
+cd reed
+cd apps/server && go build -o ../../bin/reed ./cmd/reed
+cd ../app && pnpm install && pnpm run build`}
       />
 
       <SubHeading>Windows (PowerShell)</SubHeading>
       <CodeBlock
         language="powershell"
         code={`git clone https://github.com/Jiksi/reed.git
-cd reed\\apps\\server
-go build -o ..\\..\\bin\\reed.exe .\\cmd\\reed`}
-      />
-
-      <SubHeading>Build &amp; Start the Admin Dashboard (apps/app)</SubHeading>
-      <CodeBlock
-        language="bash"
-        code={`cd apps/app && pnpm install && pnpm run build && pnpm start`}
+cd reed
+cd apps\\server; go build -o ..\\..\\bin\\reed.exe .\\cmd\\reed
+cd ..\\app; pnpm install; pnpm run build`}
       />
 
       <SectionHeading id="initial-setup">Run &amp; Initial Setup</SectionHeading>
       <ol className="list-decimal space-y-2.5 pl-5">
         <li>
-          Start the server (bound strictly to{" "}
+          If running from source, start the Go backend in <strong className="text-foreground">Terminal 1</strong>{" "}
+          (bound strictly to{" "}
           <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">127.0.0.1:8787</code> by
-          default):
+          default) and the Admin Dashboard in <strong className="text-foreground">Terminal 2</strong>{" "}
+          (<code className="rounded bg-secondary px-1.5 py-0.5 text-xs">127.0.0.1:3000/app</code>):
           <CodeBlock
             language="bash"
-            code={`./bin/reed run        # or .\\bin\\reed.exe run on Windows`}
+            code={`# Terminal 1 (from repo root)
+./bin/reed run        # or .\\bin\\reed.exe run on Windows
+
+# Terminal 2
+cd apps/app && pnpm start`}
           />
         </li>
         <li>
           Create an owner passkey enrollment link and open it in your browser:
           <CodeBlock
             language="bash"
-            code={`./bin/reed owner invite`}
+            code={`./bin/reed owner invite   # or: docker compose exec reed reed owner invite`}
           />
           Or open{" "}
           <code className="rounded bg-secondary px-1.5 py-0.5 text-xs">http://127.0.0.1:3000/app/</code>{" "}
           after registering a passkey.
         </li>
         <li>
-          On <strong className="text-foreground">Dashboard</strong>, scan the QR code in WhatsApp
-          (<strong className="text-foreground">Linked Devices → Link a Device</strong>).
+          On <strong className="text-foreground">Dashboard</strong>, click{" "}
+          <strong className="text-foreground">Connect / Show QR</strong> (or{" "}
+          <strong className="text-foreground">Add Account</strong> to link additional WhatsApp
+          numbers) and scan the QR code in WhatsApp (
+          <strong className="text-foreground">Linked Devices → Link a Device</strong>).
         </li>
         <li>
           Go to <strong className="text-foreground">Whitelist &amp; Sync</strong>:
@@ -184,9 +211,10 @@ go build -o ..\\..\\bin\\reed.exe .\\cmd\\reed`}
               names are still syncing.
             </li>
             <li>
-              Use <strong className="text-foreground">Sync All Recent</strong> or{" "}
-              <strong className="text-foreground">Sync All</strong> to fetch recent/older chat
-              history on demand.
+              Use <strong className="text-foreground">Sync All Recent</strong>,{" "}
+              <strong className="text-foreground">Sync All</strong>, or{" "}
+              <strong className="text-foreground">Download All Media</strong> to fetch chat history
+              and attachments on demand.
             </li>
           </ul>
         </li>

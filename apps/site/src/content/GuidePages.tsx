@@ -382,11 +382,13 @@ WantedBy=multi-user.target`}
         language="bash"
         code={`# Build Go backend (./bin/reed), Dashboard (apps/app, :3000), and Site (apps/site, :3001)
 cd apps/server && go build -o ../../bin/reed ./cmd/reed
-cd ../app && pnpm install && pnpm run build && pnpm start
-cd ../site && pnpm install && pnpm run build && pnpm start
+cd ../app && pnpm install && pnpm run build
+cd ../site && pnpm install && pnpm run build
 
-# In a separate terminal, start Go backend on 127.0.0.1:8787
-./bin/reed run
+# Run each service in its own terminal (or systemd / pm2):
+# Terminal 1: ./bin/reed run
+# Terminal 2: cd apps/app && pnpm start
+# Terminal 3: cd apps/site && pnpm start
 
 # Set server.public_url: "https://reed.jiksi.xyz" in config.yaml, then
 # generate a one-time Passkey enrollment URL:
@@ -461,7 +463,10 @@ cd ../site && pnpm install && pnpm run build && pnpm start
       <CodeBlock
         language="bash"
         code={`# Optional: copy .env.example to .env to customize REED_APP_PORT or TZ
-docker compose up -d --build`}
+docker compose up -d --build
+
+# Generate a one-time Passkey enrollment link
+docker compose exec reed reed owner invite`}
       />
       <Callout type="tip" title="Low-RAM Hosts">
         On memory-constrained servers, build one container at a time to avoid concurrent Go and
