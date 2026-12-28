@@ -27,6 +27,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import {
   Dialog,
   DialogContent,
@@ -35,8 +36,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { EmptyState } from "@/components/ui/empty-state"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { PageHeader } from "@/components/ui/page-header"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 const mcpTools: { name: string; descKey: TranslationKey }[] = [
@@ -326,6 +330,8 @@ export function McpPage() {
 
   const [revealedToken, setRevealedToken] = useState<string | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const [revokeTarget, setRevokeTarget] = useState<string | null>(null)
+  const [revoking, setRevoking] = useState(false)
 
   const load = async () => {
     try {
@@ -433,16 +439,22 @@ export function McpPage() {
     }
   }
 
-  const handleRevoke = async (name: string) => {
-    if (!confirm(t("mcp.revokeConfirm", { name }))) {
-      return
-    }
+  const handleRevoke = (name: string) => {
+    setRevokeTarget(name)
+  }
+
+  const confirmRevoke = async () => {
+    if (!revokeTarget) return
+    setRevoking(true)
     try {
-      await api.revokeToken(name)
-      toast.success(t("mcp.revokeSuccess", { name }))
-      load()
+      await api.revokeToken(revokeTarget)
+      toast.success(t("mcp.revokeSuccess", { name: revokeTarget }))
+      setRevokeTarget(null)
+      await load()
     } catch (err: any) {
       toast.error(err.message)
+    } finally {
+      setRevoking(false)
     }
   }
 
@@ -483,42 +495,70 @@ export function McpPage() {
   )
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-end">
-        <Button size="sm" className="w-full sm:w-auto" onClick={() => setCreateOpen(true)}>
-          <Plus className="h-4 w-4" /> {t("mcp.createTokenBtn")}
-        </Button>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title={t("mcp.title")}
+        description={t("mcp.subtitle")}
+        actions={
+          <Button size="sm" className="w-full sm:w-auto" onClick={() => setCreateOpen(true)}>
+            <Plus className="h-3.5 w-3.5" /> {t("mcp.createTokenBtn")}
+          </Button>
+        }
+      />
 
-      <Card>
+      <Card className="overflow-hidden">
         <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2">
+          <CardTitle className="flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-primary" /> {t("mcp.tokensCardTitle")}
           </CardTitle>
           <CardDescription>{t("mcp.tokensCardDesc")}</CardDescription>
         </CardHeader>
         <CardContent className="p-0">
-          <div className="md:hidden divide-y border-t">
+          <div className="md:hidden divide-y divide-border-subtle border-t border-border">
             {loading ? (
-              <div className="p-6 text-center text-sm text-muted-foreground">
-                {t("mcp.loadingTokens")}
+              <div className="divide-y divide-border-subtle" aria-label={t("mcp.loadingTokens")}>
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <Skeleton className="h-4 w-32" />
+                      <div className="flex gap-1.5">
+                        <Skeleton className="h-7 w-14" />
+                        <Skeleton className="h-7 w-16" />
+                      </div>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <Skeleton className="h-5 w-24 rounded-full" />
+                      <Skeleton className="h-5 w-20 rounded-md" />
+                    </div>
+                    <Skeleton className="h-3.5 w-56 max-w-full" />
+                  </div>
+                ))}
               </div>
             ) : tokens.length === 0 ? (
-              <div className="p-6 text-center text-sm text-muted-foreground">
-                {t("mcp.noTokensBefore")}
-                <strong>{t("mcp.noTokensStrong")}</strong>
-                {t("mcp.noTokensAfter")}
-              </div>
+              <EmptyState
+                icon={KeyRound}
+                description={
+                  <>
+                    {t("mcp.noTokensBefore")}
+                    <strong className="font-semibold text-foreground">{t("mcp.noTokensStrong")}</strong>
+                    {t("mcp.noTokensAfter")}
+                  </>
+                }
+                action={
+                  <Button size="sm" onClick={() => setCreateOpen(true)}>
+                    <Plus className="h-3.5 w-3.5" /> {t("mcp.createTokenBtn")}
+                  </Button>
+                }
+              />
             ) : (
               tokens.map((tok) => (
-                <div key={tok.name} className="p-3.5 space-y-2.5">
+                <div key={tok.name} className="p-4 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-sm truncate">{tok.name}</span>
                     <div className="flex items-center gap-1 shrink-0">
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-8 px-2"
                         onClick={() => openEditDialog(tok)}
                       >
                         <Pencil className="h-3.5 w-3.5" /> {t("mcp.editBtn")}
@@ -526,7 +566,7 @@ export function McpPage() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-8 px-2 text-destructive hover:text-destructive"
+                        className="text-destructive hover:text-destructive"
                         onClick={() => handleRevoke(tok.name)}
                       >
                         <Trash2 className="h-3.5 w-3.5" /> {t("mcp.revokeBtn")}
@@ -534,7 +574,7 @@ export function McpPage() {
                     </div>
                   </div>
                   <TokenScopeBadges tok={tok} t={t} />
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground tabular-nums">
                     <span>
                       {t("mcp.colMaxAge")}: {t("mcp.daysUnit", { days: tok.max_age_days })}
                     </span>
@@ -556,49 +596,71 @@ export function McpPage() {
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-y bg-muted/40 text-left text-xs font-medium text-muted-foreground">
-                  <th className="p-3">{t("mcp.colName")}</th>
-                  <th className="p-3">{t("mcp.colChatScope")}</th>
-                  <th className="p-3">{t("mcp.colMaxAge")}</th>
-                  <th className="p-3">{t("mcp.colCreated")}</th>
-                  <th className="p-3">{t("mcp.colLastUsed")}</th>
-                  <th className="p-3 text-right">{t("mcp.colAction")}</th>
+                <tr className="border-y border-border bg-surface-subtle text-left text-xs font-medium text-muted-foreground">
+                  <th className="px-4 py-3 first:pl-5">{t("mcp.colName")}</th>
+                  <th className="px-4 py-3">{t("mcp.colChatScope")}</th>
+                  <th className="px-4 py-3">{t("mcp.colMaxAge")}</th>
+                  <th className="px-4 py-3">{t("mcp.colCreated")}</th>
+                  <th className="px-4 py-3">{t("mcp.colLastUsed")}</th>
+                  <th className="px-4 py-3 last:pr-5 text-right">{t("mcp.colAction")}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y">
+              <tbody className="divide-y divide-border-subtle">
                 {loading ? (
-                  <tr>
-                    <td colSpan={6} className="p-6 text-center text-muted-foreground">
-                      {t("mcp.loadingTokens")}
-                    </td>
-                  </tr>
+                  [0, 1, 2].map((i) => (
+                    <tr key={i}>
+                      <td className="px-4 py-3 first:pl-5"><Skeleton className="h-4 w-28" /></td>
+                      <td className="px-4 py-3"><Skeleton className="h-5 w-36 rounded-full" /></td>
+                      <td className="px-4 py-3"><Skeleton className="h-4 w-16" /></td>
+                      <td className="px-4 py-3"><Skeleton className="h-4 w-28" /></td>
+                      <td className="px-4 py-3"><Skeleton className="h-4 w-20" /></td>
+                      <td className="px-4 py-3 last:pr-5 text-right">
+                        <div className="inline-flex gap-1.5">
+                          <Skeleton className="h-8 w-14" />
+                          <Skeleton className="h-8 w-16" />
+                        </div>
+                      </td>
+                    </tr>
+                  ))
                 ) : tokens.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="p-6 text-center text-muted-foreground">
-                      {t("mcp.noTokensBefore")}
-                      <strong>{t("mcp.noTokensStrong")}</strong>
-                      {t("mcp.noTokensAfter")}
+                    <td colSpan={6} className="p-4">
+                      <EmptyState
+                        icon={KeyRound}
+                        description={
+                          <>
+                            {t("mcp.noTokensBefore")}
+                            <strong className="font-semibold text-foreground">{t("mcp.noTokensStrong")}</strong>
+                            {t("mcp.noTokensAfter")}
+                          </>
+                        }
+                        action={
+                          <Button size="sm" onClick={() => setCreateOpen(true)}>
+                            <Plus className="h-3.5 w-3.5" /> {t("mcp.createTokenBtn")}
+                          </Button>
+                        }
+                      />
                     </td>
                   </tr>
                 ) : (
                   tokens.map((tok) => (
-                    <tr key={tok.name}>
-                      <td className="p-3 font-medium">{tok.name}</td>
-                      <td className="p-3">
+                    <tr key={tok.name} className="hover:bg-surface-subtle/50 transition-colors">
+                      <td className="px-4 py-3 first:pl-5 font-medium">{tok.name}</td>
+                      <td className="px-4 py-3">
                         <TokenScopeBadges tok={tok} t={t} />
                       </td>
-                      <td className="p-3 text-xs">
+                      <td className="px-4 py-3 text-xs tabular-nums">
                         {t("mcp.daysUnit", { days: tok.max_age_days })}
                       </td>
-                      <td className="p-3 text-xs text-muted-foreground">
+                      <td className="px-4 py-3 text-xs text-muted-foreground tabular-nums">
                         {formatUnixDate(tok.created_at, language)}
                       </td>
-                      <td className="p-3 text-xs text-muted-foreground">
+                      <td className="px-4 py-3 text-xs text-muted-foreground">
                         {tok.last_used_at
                           ? formatRelativeTime(tok.last_used_at, language)
                           : t("mcp.neverUsed")}
                       </td>
-                      <td className="p-3 text-right">
+                      <td className="px-4 py-3 last:pr-5 text-right">
                         <div className="inline-flex items-center justify-end gap-1">
                           <Button
                             variant="ghost"
@@ -628,11 +690,14 @@ export function McpPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">{t("mcp.integrationTitle")}</CardTitle>
+          <CardTitle>{t("mcp.integrationTitle")}</CardTitle>
           <CardDescription>
             {t("mcp.integrationDescPrefix")}
-            <code>stdio</code> (<code>reed mcp</code>){t("mcp.integrationDescMid")}
-            <code>Streamable HTTP</code> (<code className="break-all">{originUrl}/mcp</code>).
+            <code className="rounded-sm bg-surface-subtle px-1 py-0.5 text-xs text-foreground">stdio</code> (
+            <code className="rounded-sm bg-surface-subtle px-1 py-0.5 text-xs text-foreground">reed mcp</code>)
+            {t("mcp.integrationDescMid")}
+            <code className="rounded-sm bg-surface-subtle px-1 py-0.5 text-xs text-foreground">Streamable HTTP</code> (
+            <code className="rounded-sm bg-surface-subtle px-1 py-0.5 text-xs text-foreground break-all">{originUrl}/mcp</code>).
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -648,13 +713,13 @@ export function McpPage() {
 
             <TabsContent value="http" className="mt-3">
               <div className="relative">
-                <pre className="rounded-lg border bg-muted/50 p-4 pt-12 sm:pt-4 sm:pr-24 text-xs overflow-x-auto font-mono">
+                <pre className="rounded-xl border border-border bg-surface-code p-4 pt-12 sm:pt-4 sm:pr-24 text-xs leading-relaxed text-surface-code-foreground overflow-x-auto font-mono">
                   {httpConfigJSON}
                 </pre>
                 <Button
                   size="sm"
                   variant="secondary"
-                  className="absolute right-3 top-3 h-7 text-xs"
+                  className="absolute right-3 top-3"
                   onClick={() => copyText("http", httpConfigJSON)}
                 >
                   {copiedKey === "http" ? (
@@ -669,13 +734,13 @@ export function McpPage() {
 
             <TabsContent value="stdio" className="mt-3">
               <div className="relative">
-                <pre className="rounded-lg border bg-muted/50 p-4 pt-12 sm:pt-4 sm:pr-24 text-xs overflow-x-auto font-mono">
+                <pre className="rounded-xl border border-border bg-surface-code p-4 pt-12 sm:pt-4 sm:pr-24 text-xs leading-relaxed text-surface-code-foreground overflow-x-auto font-mono">
                   {stdioConfigJSON}
                 </pre>
                 <Button
                   size="sm"
                   variant="secondary"
-                  className="absolute right-3 top-3 h-7 text-xs"
+                  className="absolute right-3 top-3"
                   onClick={() => copyText("stdio", stdioConfigJSON)}
                 >
                   {copiedKey === "stdio" ? (
@@ -693,13 +758,13 @@ export function McpPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">{t("mcp.catalogTitle")}</CardTitle>
+          <CardTitle>{t("mcp.catalogTitle")}</CardTitle>
         </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {mcpTools.map((tool) => (
-            <div key={tool.name} className="rounded-lg border p-3.5 space-y-1">
+            <div key={tool.name} className="rounded-lg border border-border bg-surface-subtle/50 p-4 space-y-1.5">
               <div className="font-mono text-xs font-semibold text-primary">{tool.name}</div>
-              <p className="text-xs text-muted-foreground">{t(tool.descKey)}</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">{t(tool.descKey)}</p>
             </div>
           ))}
         </CardContent>
@@ -846,6 +911,20 @@ export function McpPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={revokeTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !revoking) setRevokeTarget(null)
+        }}
+        title={t("mcp.revokeBtn")}
+        description={t("mcp.revokeConfirm", { name: revokeTarget ?? "" })}
+        confirmLabel={t("mcp.revokeBtn")}
+        cancelLabel={t("common.cancel")}
+        destructive
+        busy={revoking}
+        onConfirm={confirmRevoke}
+      />
     </div>
   )
 }

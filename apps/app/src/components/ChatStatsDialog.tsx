@@ -17,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Skeleton } from "@/components/ui/skeleton"
 
 interface ChatStatsDialogProps {
   open: boolean
@@ -43,27 +44,40 @@ export function ChatStatsDialog({
           <DialogDescription>{t("chats.statsDialogDesc")}</DialogDescription>
         </DialogHeader>
         {loading ? (
-          <div className="py-8 text-center text-sm text-muted-foreground">
-            {t("chats.calculatingStats")}
+          <div className="space-y-5" aria-label={t("chats.calculatingStats")}>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="rounded-lg border border-border bg-surface-subtle/60 p-4 space-y-2">
+                  <Skeleton className="h-3.5 w-24" />
+                  <Skeleton className="h-6 w-20" />
+                </div>
+              ))}
+            </div>
+            <Skeleton className="h-44 w-full rounded-lg" />
+            <div className="space-y-2">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-9 w-full rounded-lg" />
+              <Skeleton className="h-9 w-full rounded-lg" />
+            </div>
           </div>
         ) : stats ? (
           <div className="space-y-5">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
-              <div className="rounded-lg border p-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-lg border border-border bg-surface-subtle/60 p-4">
                 <div className="text-xs text-muted-foreground">{t("chats.totalMessages")}</div>
-                <div className="text-xl font-bold">
+                <div className="mt-1 font-brand text-2xl font-bold tabular-nums">
                   {formatNumber(stats.total_messages, language)}
                 </div>
               </div>
-              <div className="rounded-lg border p-3">
+              <div className="rounded-lg border border-border bg-surface-subtle/60 p-4">
                 <div className="text-xs text-muted-foreground">{t("chats.oldestMessage")}</div>
-                <div className="text-xs font-medium mt-1">
+                <div className="mt-1.5 text-xs font-medium tabular-nums">
                   {formatUnixDate(stats.oldest_ts, language)}
                 </div>
               </div>
-              <div className="rounded-lg border p-3">
+              <div className="rounded-lg border border-border bg-surface-subtle/60 p-4">
                 <div className="text-xs text-muted-foreground">{t("chats.newestMessage")}</div>
-                <div className="text-xs font-medium mt-1">
+                <div className="mt-1.5 text-xs font-medium tabular-nums">
                   {formatUnixDate(stats.newest_ts, language)}
                 </div>
               </div>
@@ -71,7 +85,7 @@ export function ChatStatsDialog({
 
             {stats.daily_counts.length > 0 && (
               <div>
-                <div className="text-xs font-medium mb-2">{t("chats.dailyActivity30d")}</div>
+                <div className="mb-2.5 text-xs font-medium text-foreground">{t("chats.dailyActivity30d")}</div>
                 <div className="h-44">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={stats.daily_counts}>
@@ -93,15 +107,17 @@ export function ChatStatsDialog({
 
             {stats.top_senders.length > 0 && (
               <div>
-                <div className="text-xs font-medium mb-2">{t("chats.topSenders")}</div>
-                <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                <div className="mb-2 text-xs font-medium text-foreground">{t("chats.topSenders")}</div>
+                <div className="max-h-44 divide-y divide-border-subtle overflow-y-auto rounded-lg border border-border">
                   {stats.top_senders.map((s) => (
                     <div
                       key={s.sender}
-                      className="flex items-center justify-between text-xs border-b pb-1"
+                      className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
                     >
-                      <span className="truncate">{s.sender}</span>
-                      <Badge variant="secondary">{formatNumber(s.count, language)}</Badge>
+                      <span className="truncate font-medium">{s.sender}</span>
+                      <Badge variant="secondary" className="tabular-nums shrink-0">
+                        {formatNumber(s.count, language)}
+                      </Badge>
                     </div>
                   ))}
                 </div>

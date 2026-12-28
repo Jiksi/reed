@@ -25,6 +25,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { PageHeader } from "@/components/ui/page-header"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 
 const mediaTypeOptions = ["image", "video", "document", "audio"] as const
@@ -33,9 +35,11 @@ export function ConnectorsPage() {
   const { t } = useLanguage()
   const [data, setData] = useState<ConnectorsResponse | null>(null)
   const [form, setForm] = useState<CrateConnectorConfig | null>(null)
+  const [savedFormJson, setSavedFormJson] = useState("")
   const [tokenInput, setTokenInput] = useState("")
   const [clearToken, setClearToken] = useState(false)
   const [settings, setSettings] = useState<AppSettings | null>(null)
+  const [savedMediaJson, setSavedMediaJson] = useState("")
 
   const [saving, setSaving] = useState(false)
   const [savingMedia, setSavingMedia] = useState(false)
@@ -47,7 +51,14 @@ export function ConnectorsPage() {
       const [connRes, setRes] = await Promise.all([api.getConnectors(), api.getSettings()])
       setData(connRes)
       setForm(connRes.crate)
+      setSavedFormJson(JSON.stringify(connRes.crate))
       setSettings(setRes)
+      setSavedMediaJson(
+        JSON.stringify({
+          download_media_global: setRes.download_media_global,
+          media_max_mb: setRes.media_max_mb,
+        })
+      )
     } catch (err: any) {
       toast.error(err.message)
     }
@@ -73,6 +84,7 @@ export function ConnectorsPage() {
         clear_token: clearToken,
       })
       setForm(res.crate)
+      setSavedFormJson(JSON.stringify(res.crate))
       setData((prev) =>
         prev ? { ...prev, active_backend: res.active_backend, crate: res.crate } : prev
       )
@@ -118,6 +130,12 @@ export function ConnectorsPage() {
     try {
       const saved = await api.updateSettings(settings)
       setSettings(saved)
+      setSavedMediaJson(
+        JSON.stringify({
+          download_media_global: saved.download_media_global,
+          media_max_mb: saved.media_max_mb,
+        })
+      )
       setData((prev) =>
         prev
           ? {
@@ -145,29 +163,89 @@ export function ConnectorsPage() {
 
   if (!data || !form || !settings) {
     return (
-      <div className="py-12 text-center text-sm text-muted-foreground">
-        {t("connectors.loading")}
+      <div className="space-y-6" aria-label={t("connectors.loading")}>
+        <div className="flex flex-col gap-3 border-b border-border-subtle pb-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="space-y-2">
+            <Skeleton className="h-7 w-52" />
+            <Skeleton className="h-4 w-96 max-w-full" />
+          </div>
+          <Skeleton className="h-6 w-36" />
+        </div>
+        <Card>
+          <CardContent className="p-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="space-y-2 flex-1">
+              <Skeleton className="h-4 w-48" />
+              <Skeleton className="h-3.5 w-80 max-w-full" />
+            </div>
+            <div className="flex items-center gap-3">
+              <Skeleton className="h-9 w-36" />
+              <Skeleton className="h-9 w-40" />
+            </div>
+          </CardContent>
+        </Card>
+        <div className="grid gap-4 lg:grid-cols-12">
+          <Card className="lg:col-span-4">
+            <CardHeader className="space-y-2">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-4 w-full" />
+            </CardHeader>
+            <CardContent>
+              <Skeleton className="h-16 w-full rounded-lg" />
+            </CardContent>
+          </Card>
+          <Card className="lg:col-span-8">
+            <CardHeader className="space-y-2">
+              <Skeleton className="h-5 w-48" />
+              <Skeleton className="h-4 w-80 max-w-full" />
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Skeleton className="h-16 w-full rounded-lg" />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Skeleton className="h-9 w-full" />
+                <Skeleton className="h-9 w-full" />
+                <Skeleton className="h-9 w-full" />
+                <Skeleton className="h-9 w-full" />
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       </div>
     )
   }
 
   const mediaDisabledEverywhere = !settings.download_media_global && data.media_enabled_chats === 0
+  const mediaDirty =
+    savedMediaJson !== "" &&
+    JSON.stringify({
+      download_media_global: settings.download_media_global,
+      media_max_mb: settings.media_max_mb,
+    }) !== savedMediaJson
+  const connectorDirty =
+    (savedFormJson !== "" && JSON.stringify(form) !== savedFormJson) ||
+    Boolean(tokenInput.trim()) ||
+    clearToken
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-end gap-2">
-        <span className="text-xs text-muted-foreground">{t("connectors.activeBackend")}:</span>
-        <Badge variant={data.active_backend === "crate" ? "success" : "secondary"}>
-          {data.active_backend === "crate"
-            ? t("connectors.backendCrate")
-            : t("connectors.backendLocal")}
-        </Badge>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title={t("connectors.title")}
+        description={t("connectors.subtitle")}
+        actions={
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">{t("connectors.activeBackend")}:</span>
+            <Badge variant={data.active_backend === "crate" ? "success" : "secondary"}>
+              {data.active_backend === "crate"
+                ? t("connectors.backendCrate")
+                : t("connectors.backendLocal")}
+            </Badge>
+          </div>
+        }
+      />
 
       <Card>
-        <CardContent className="pt-5 space-y-4">
+        <CardContent className="p-5 space-y-4">
           {mediaDisabledEverywhere && (
-            <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
+            <div className="flex items-start gap-2.5 rounded-lg border border-warning-border bg-warning-subtle p-3 text-xs text-warning-foreground">
               <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
               <span>{t("connectors.downloadMediaWarning")}</span>
             </div>
@@ -187,7 +265,7 @@ export function ConnectorsPage() {
             </div>
 
             <div className="flex flex-wrap items-end gap-3">
-              <div className="space-y-1 w-40">
+              <div className="space-y-1.5 w-40">
                 <Label className="text-xs">{t("connectors.maxMbLabel")}</Label>
                 <Input
                   type="number"
@@ -201,7 +279,7 @@ export function ConnectorsPage() {
               </div>
               <Button
                 type="button"
-                variant="outline"
+                variant={mediaDirty ? "default" : "outline"}
                 disabled={savingMedia}
                 onClick={handleSaveMediaSettings}
               >
@@ -213,11 +291,11 @@ export function ConnectorsPage() {
         </CardContent>
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid gap-4 lg:grid-cols-12">
         <Card className="lg:col-span-4 flex flex-col justify-between">
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
-              <CardTitle className="text-base flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2">
                 <HardDrive className="h-4 w-4 text-primary" /> {t("connectors.localCardTitle")}
               </CardTitle>
               <Badge variant={data.active_backend === "local" ? "success" : "outline"}>
@@ -229,7 +307,7 @@ export function ConnectorsPage() {
             <CardDescription>{t("connectors.localCardDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="rounded-md border bg-muted/40 p-3 space-y-1">
+            <div className="rounded-lg border border-border bg-surface-subtle p-4 space-y-1">
               <div className="text-xs text-muted-foreground">{t("connectors.localPathLabel")}</div>
               <div className="font-mono text-xs break-all">{data.media_dir || "data/media"}</div>
             </div>
@@ -239,7 +317,7 @@ export function ConnectorsPage() {
         <Card className="lg:col-span-8">
           <CardHeader>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="text-base flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2">
                 <Database className="h-4 w-4 text-primary" /> {t("connectors.crateCardTitle")}
               </CardTitle>
               <Badge variant={data.active_backend === "crate" ? "success" : "secondary"}>
@@ -254,7 +332,7 @@ export function ConnectorsPage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSaveConnector} className="space-y-4">
-              <div className="flex items-center justify-between gap-4 rounded-lg border p-3.5 bg-muted/20">
+              <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-surface-subtle/60 p-4">
                 <div className="min-w-0">
                   <Label>{t("connectors.enableLabel")}</Label>
                   <p className="text-xs text-muted-foreground">{t("connectors.enableDesc")}</p>
@@ -304,7 +382,7 @@ export function ConnectorsPage() {
                     }}
                   />
                   {form.has_token && !clearToken && (
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       {t("connectors.tokenSetHint", { hint: form.token_hint || "****" })}
                     </p>
                   )}
@@ -329,7 +407,7 @@ export function ConnectorsPage() {
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <Label>{t("connectors.mediaTypesLabel")}</Label>
                 <div className="flex flex-wrap gap-4 pt-1">
                   {mediaTypeOptions.map((mt) => (
@@ -360,13 +438,13 @@ export function ConnectorsPage() {
                 <div
                   className={
                     testResult.ok
-                      ? "rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs space-y-1"
+                      ? "rounded-lg border border-success-border bg-success-subtle p-3 text-xs space-y-1 text-success-foreground"
                       : "rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs space-y-1"
                   }
                 >
                   <div className="flex items-center gap-2 font-medium">
                     {testResult.ok ? (
-                      <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <CheckCircle2 className="h-4 w-4 text-success shrink-0" />
                     ) : (
                       <XCircle className="h-4 w-4 text-destructive shrink-0" />
                     )}
@@ -381,15 +459,20 @@ export function ConnectorsPage() {
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center gap-2 pt-2">
-                <Button type="button" variant="outline" disabled={testing} onClick={handleTest}>
-                  <Wifi className="h-4 w-4" />
-                  {testing ? t("connectors.testing") : t("connectors.testBtn")}
-                </Button>
-                <Button type="submit" disabled={saving}>
-                  <Plug className="h-4 w-4" />
-                  {saving ? t("connectors.saving") : t("connectors.saveBtn")}
-                </Button>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border-subtle">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" variant="outline" disabled={testing} onClick={handleTest}>
+                    <Wifi className="h-4 w-4" />
+                    {testing ? t("connectors.testing") : t("connectors.testBtn")}
+                  </Button>
+                  <Button type="submit" disabled={saving}>
+                    <Plug className="h-4 w-4" />
+                    {saving ? t("connectors.saving") : t("connectors.saveBtn")}
+                  </Button>
+                </div>
+                {connectorDirty && (
+                  <Badge variant="warning">{t("common.unsavedChanges")}</Badge>
+                )}
               </div>
             </form>
           </CardContent>
@@ -398,19 +481,19 @@ export function ConnectorsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2">
+          <CardTitle className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-primary" /> {t("connectors.aiTitle")}
           </CardTitle>
           <CardDescription>{t("connectors.aiDesc")}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-2">
-          <div className="rounded-lg border p-3.5 space-y-1.5">
+          <div className="rounded-lg border border-border bg-surface-subtle/40 p-4 space-y-1.5">
             <div className="text-sm font-medium">{t("connectors.aiReedPointTitle")}</div>
             <p className="text-xs text-muted-foreground leading-relaxed">
               {t("connectors.aiReedPointDesc")}
             </p>
           </div>
-          <div className="rounded-lg border p-3.5 space-y-1.5">
+          <div className="rounded-lg border border-border bg-surface-subtle/40 p-4 space-y-1.5">
             <div className="text-sm font-medium">{t("connectors.aiCratePointTitle")}</div>
             <p className="text-xs text-muted-foreground leading-relaxed">
               {t("connectors.aiCratePointDesc")}

@@ -29,13 +29,41 @@ export function DocsLayout({ page, theme, onToggleTheme, children }: DocsLayoutP
   const { pathname } = useLocation()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [isMac, setIsMac] = useState(false)
+  const [activeTocId, setActiveTocId] = useState<string>(page.toc[0]?.id ?? "")
+
+  useEffect(() => {
+    setIsMac(typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform))
+  }, [])
 
   useEffect(() => {
     setSidebarOpen(false)
+    setActiveTocId(page.toc[0]?.id ?? "")
     if (typeof window !== "undefined") {
       window.scrollTo(0, 0)
     }
-  }, [pathname])
+  }, [pathname, page.toc])
+
+  useEffect(() => {
+    if (typeof window === "undefined" || page.toc.length === 0) return
+    const headings = page.toc
+      .map((item) => document.getElementById(item.id))
+      .filter((el): el is HTMLElement => el !== null)
+    if (headings.length === 0) return
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.filter((e) => e.isIntersecting)
+        if (visible.length > 0) {
+          visible.sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
+          setActiveTocId(visible[0].target.id)
+        }
+      },
+      { rootMargin: "-80px 0px -65% 0px", threshold: 0 }
+    )
+    for (const el of headings) observer.observe(el)
+    return () => observer.disconnect()
+  }, [page.slug, page.toc])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -103,37 +131,37 @@ export function DocsLayout({ page, theme, onToggleTheme, children }: DocsLayoutP
 
             <Link to="/docs" className="flex items-center gap-2.5">
               <ReedLogo className="h-7 w-7 rounded-md" />
-              <span className="font-brand text-lg font-bold tracking-[-0.04em] text-[#103D33] dark:text-[#F5F7F4]">
+              <span className="font-brand text-lg font-bold tracking-[-0.04em] text-foreground">
                 reed
               </span>
               <span className="rounded-md bg-primary/15 px-2 py-0.5 text-[11px] font-semibold text-primary">
                 Docs
               </span>
-              <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+              <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-warning-border bg-warning-subtle px-2 py-0.5 text-[10px] font-medium text-warning-foreground">
                 <FlaskConical className="h-3 w-3" />
                 Experimental
               </span>
             </Link>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="inline-flex h-8 items-center gap-2 rounded-lg border border-border bg-card px-3 text-xs text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              className="inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-border bg-card px-3 text-xs text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             >
-              <Search className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Search docs...</span>
-              <kbd className="hidden rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] sm:inline">
-                Ctrl K
+              <Search className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden md:inline">Search docs…</span>
+              <kbd className="hidden rounded-sm border border-border bg-surface-subtle px-1.5 py-0.5 font-mono text-[10px] md:inline">
+                {isMac ? "⌘K" : "Ctrl K"}
               </kbd>
             </button>
 
             <Link
               to={LINKS.landing}
-              className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary"
+              className="hidden lg:inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             >
-              <Home className="h-3.5 w-3.5" />
+              <Home className="h-3.5 w-3.5 shrink-0" />
               Website
             </Link>
 
@@ -141,9 +169,9 @@ export function DocsLayout({ page, theme, onToggleTheme, children }: DocsLayoutP
               href={LINKS.githubReleases}
               target="_blank"
               rel="noreferrer"
-              className="hidden sm:inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary"
+              className="hidden lg:inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             >
-              <Download className="h-3.5 w-3.5" />
+              <Download className="h-3.5 w-3.5 shrink-0" />
               Releases
             </a>
 
@@ -151,9 +179,9 @@ export function DocsLayout({ page, theme, onToggleTheme, children }: DocsLayoutP
               href={LINKS.github}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             >
-              <GithubIcon className="h-3.5 w-3.5" />
+              <GithubIcon className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden sm:inline">GitHub</span>
             </a>
 
@@ -161,7 +189,7 @@ export function DocsLayout({ page, theme, onToggleTheme, children }: DocsLayoutP
               type="button"
               onClick={onToggleTheme}
               aria-label="Toggle theme"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             >
               {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -298,17 +326,25 @@ export function DocsLayout({ page, theme, onToggleTheme, children }: DocsLayoutP
             <div className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-foreground">
               On this page
             </div>
-            <ul className="space-y-1.5 border-l border-border pl-3 text-xs">
-              {page.toc.map((item) => (
-                <li key={item.id}>
-                  <a
-                    href={`#${item.id}`}
-                    className="block py-0.5 text-muted-foreground transition-colors hover:text-primary"
-                  >
-                    {item.title}
-                  </a>
-                </li>
-              ))}
+            <ul className="space-y-1 border-l border-border text-xs">
+              {page.toc.map((item) => {
+                const isActive = activeTocId === item.id
+                return (
+                  <li key={item.id}>
+                    <a
+                      href={`#${item.id}`}
+                      onClick={() => setActiveTocId(item.id)}
+                      className={
+                        isActive
+                          ? "-ml-px block border-l-2 border-primary py-1 pl-3 font-medium text-primary"
+                          : "block py-1 pl-3 text-muted-foreground transition-colors hover:text-foreground"
+                      }
+                    >
+                      {item.title}
+                    </a>
+                  </li>
+                )
+              })}
             </ul>
           </div>
         </aside>

@@ -29,6 +29,7 @@ import { useReedWorkspace } from "@/components/ReedAppContext"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { ConfirmDialog, PromptDialog } from "@/components/ui/confirm-dialog"
 import {
   Dialog,
   DialogContent,
@@ -37,8 +38,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { EmptyState } from "@/components/ui/empty-state"
 import { Input, Textarea } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { PageHeader } from "@/components/ui/page-header"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 
 export function PrivacyPage() {
@@ -46,11 +51,21 @@ export function PrivacyPage() {
   const { accounts, selectedAccountId, refreshAccounts } = useReedWorkspace()
   const [targetAccountId, setTargetAccountId] = useState<string>("default")
   const [settings, setSettings] = useState<AppSettings | null>(null)
+  const [savedSettingsJson, setSavedSettingsJson] = useState("")
   const [newKeyword, setNewKeyword] = useState("")
   const [saving, setSaving] = useState(false)
   const [resetBusy, setResetBusy] = useState<string | null>(null)
   const [factoryDialogOpen, setFactoryDialogOpen] = useState(false)
   const [confirmText, setConfirmText] = useState("")
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string
+    description: string
+    confirmLabel: string
+    destructive?: boolean
+    onConfirm: () => Promise<void>
+  } | null>(null)
+  const [renamePasskeyTarget, setRenamePasskeyTarget] = useState<PasskeyRecord | null>(null)
+  const [renamingPasskey, setRenamingPasskey] = useState(false)
 
   const [passkeys, setPasskeys] = useState<PasskeyRecord[]>([])
   const [passkeyLabel, setPasskeyLabel] = useState(() => suggestDeviceLabel())
@@ -90,7 +105,10 @@ export function PrivacyPage() {
   useEffect(() => {
     api
       .getSettings()
-      .then(setSettings)
+      .then((s) => {
+        setSettings(s)
+        setSavedSettingsJson(JSON.stringify(s))
+      })
       .catch((err: any) => toast.error(err.message))
     loadPasskeys()
   }, [loadPasskeys])
@@ -128,6 +146,7 @@ export function PrivacyPage() {
     try {
       const updated = await api.updateSettings(settings)
       setSettings(updated)
+      setSavedSettingsJson(JSON.stringify(updated))
       toast.success(t("privacy.savedToast"))
     } catch (err: any) {
       toast.error(err.message)
@@ -158,36 +177,48 @@ export function PrivacyPage() {
 
   const targetAccount = accounts.find((a) => a.id === targetAccountId)
 
-  const handleResetSession = async () => {
-    if (!confirm(t("privacy.resetSessionConfirm"))) {
-      return
-    }
-    setResetBusy("session")
-    try {
-      await api.resetSession(targetAccountId)
-      await refreshAccounts()
-      toast.success(t("privacy.resetSessionSuccess"))
-    } catch (err: any) {
-      toast.error(err.message)
-    } finally {
-      setResetBusy(null)
-    }
+  const handleResetSession = () => {
+    setPendingConfirm({
+      title: t("privacy.resetSessionBtn"),
+      description: t("privacy.resetSessionConfirm"),
+      confirmLabel: t("privacy.resetSessionBtn"),
+      destructive: false,
+      onConfirm: async () => {
+        setResetBusy("session")
+        try {
+          await api.resetSession(targetAccountId)
+          await refreshAccounts()
+          setPendingConfirm(null)
+          toast.success(t("privacy.resetSessionSuccess"))
+        } catch (err: any) {
+          toast.error(err.message)
+        } finally {
+          setResetBusy(null)
+        }
+      },
+    })
   }
 
-  const handleSwitchAccount = async () => {
-    if (!confirm(t("privacy.switchAccountConfirm"))) {
-      return
-    }
-    setResetBusy("account")
-    try {
-      await api.resetAccount(targetAccountId)
-      await refreshAccounts()
-      toast.success(t("privacy.switchAccountSuccess"))
-    } catch (err: any) {
-      toast.error(err.message)
-    } finally {
-      setResetBusy(null)
-    }
+  const handleSwitchAccount = () => {
+    setPendingConfirm({
+      title: t("privacy.switchAccountBtn"),
+      description: t("privacy.switchAccountConfirm"),
+      confirmLabel: t("privacy.switchAccountBtn"),
+      destructive: true,
+      onConfirm: async () => {
+        setResetBusy("account")
+        try {
+          await api.resetAccount(targetAccountId)
+          await refreshAccounts()
+          setPendingConfirm(null)
+          toast.success(t("privacy.switchAccountSuccess"))
+        } catch (err: any) {
+          toast.error(err.message)
+        } finally {
+          setResetBusy(null)
+        }
+      },
+    })
   }
 
   const handleFactoryReset = async (e: React.FormEvent) => {
@@ -201,6 +232,7 @@ export function PrivacyPage() {
       await api.resetAll("RESET")
       const fresh = await api.getSettings()
       setSettings(fresh)
+      setSavedSettingsJson(JSON.stringify(fresh))
       setFactoryDialogOpen(false)
       setConfirmText("")
       toast.success(t("privacy.factoryResetSuccess"))
@@ -258,49 +290,101 @@ export function PrivacyPage() {
     }
   }
 
-  const handleRenamePasskey = async (pk: PasskeyRecord) => {
-    const nextLabel = prompt(t("passkeys.renamePrompt"), pk.label)
-    if (!nextLabel || !nextLabel.trim() || nextLabel.trim() === pk.label) return
+  const handleRenamePasskey = (pk: PasskeyRecord) => {
+    setRenamePasskeyTarget(pk)
+  }
+
+  const submitRenamePasskey = async (nextLabel: string) => {
+    if (!renamePasskeyTarget || nextLabel === renamePasskeyTarget.label) {
+      setRenamePasskeyTarget(null)
+      return
+    }
+    setRenamingPasskey(true)
     try {
-      await api.renamePasskey(pk.id, nextLabel.trim())
+      await api.renamePasskey(renamePasskeyTarget.id, nextLabel)
       toast.success(t("passkeys.renamedToast"))
+      setRenamePasskeyTarget(null)
       loadPasskeys()
     } catch (err: any) {
       toast.error(err?.message)
+    } finally {
+      setRenamingPasskey(false)
     }
   }
 
-  const handleDeletePasskey = async (pk: PasskeyRecord) => {
-    if (!confirm(t("passkeys.deleteConfirm", { name: pk.label }))) return
-    try {
-      await api.deletePasskey(pk.id)
-      toast.success(t("passkeys.deletedToast"))
-      loadPasskeys()
-    } catch (err: any) {
-      toast.error(err?.message)
-    }
+  const handleDeletePasskey = (pk: PasskeyRecord) => {
+    setPendingConfirm({
+      title: t("common.delete"),
+      description: t("passkeys.deleteConfirm", { name: pk.label }),
+      confirmLabel: t("common.delete"),
+      destructive: true,
+      onConfirm: async () => {
+        setResetBusy("passkey")
+        try {
+          await api.deletePasskey(pk.id)
+          toast.success(t("passkeys.deletedToast"))
+          setPendingConfirm(null)
+          loadPasskeys()
+        } catch (err: any) {
+          toast.error(err?.message)
+        } finally {
+          setResetBusy(null)
+        }
+      },
+    })
   }
 
   if (!settings) {
     return (
-      <div className="py-12 text-center text-sm text-muted-foreground">
-        {t("privacy.loadingSettings")}
+      <div className="space-y-6" aria-label={t("privacy.loadingSettings")}>
+        <div className="space-y-2 border-b border-border-subtle pb-4">
+          <Skeleton className="h-7 w-52" />
+          <Skeleton className="h-4 w-96 max-w-full" />
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          {[0, 1].map((col) => (
+            <Card key={col}>
+              <CardHeader className="space-y-2">
+                <Skeleton className="h-5 w-44" />
+                <Skeleton className="h-4 w-72 max-w-full" />
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {[0, 1, 2, 3].map((row) => (
+                  <div key={row} className="space-y-2">
+                    <Skeleton className="h-4 w-40" />
+                    <Skeleton className="h-9 w-full" />
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
       </div>
     )
   }
 
-  return (
-    <div className="space-y-4">
+  const settingsDirty =
+    savedSettingsJson !== "" && JSON.stringify(settings) !== savedSettingsJson
 
-      <form onSubmit={handleSave} className="grid gap-6 lg:grid-cols-2">
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={t("privacy.title")}
+        description={t("privacy.subtitle")}
+        actions={
+          settingsDirty ? <Badge variant="warning">{t("common.unsavedChanges")}</Badge> : undefined
+        }
+      />
+
+      <form onSubmit={handleSave} className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
+            <CardTitle className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-primary" /> {t("privacy.redactionCardTitle")}
             </CardTitle>
             <CardDescription>{t("privacy.redactionCardDesc")}</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-5">
+          <CardContent className="space-y-4">
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0">
                 <Label>{t("privacy.redactCardLabel")}</Label>
@@ -325,7 +409,7 @@ export function PrivacyPage() {
               />
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label>{t("privacy.keywordsLabel")}</Label>
               <div className="flex gap-2">
                 <Input
@@ -339,7 +423,7 @@ export function PrivacyPage() {
                     }
                   }}
                 />
-                <Button type="button" variant="outline" className="shrink-0" onClick={addKeyword}>
+                <Button type="button" variant="outline" size="icon" className="shrink-0" onClick={addKeyword} aria-label="Add keyword">
                   <Plus className="h-4 w-4" />
                 </Button>
               </div>
@@ -379,7 +463,7 @@ export function PrivacyPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">{t("privacy.retentionCardTitle")}</CardTitle>
+            <CardTitle>{t("privacy.retentionCardTitle")}</CardTitle>
             <CardDescription>{t("privacy.retentionCardDesc")}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -394,7 +478,7 @@ export function PrivacyPage() {
               <p className="text-xs text-muted-foreground">{t("privacy.globalRetentionHint")}</p>
             </div>
 
-            <div className="flex items-center justify-between gap-4 pt-2">
+            <div className="flex items-center justify-between gap-4">
               <div className="min-w-0">
                 <Label>{t("privacy.autoWhitelistLabel")}</Label>
                 <p className="text-xs text-muted-foreground">{t("privacy.autoWhitelistDesc")}</p>
@@ -408,7 +492,7 @@ export function PrivacyPage() {
               />
             </div>
 
-            <div className="flex items-center justify-between gap-4 pt-2">
+            <div className="flex items-center justify-between gap-4">
               <div className="min-w-0">
                 <Label>{t("privacy.downloadMediaLabel")}</Label>
                 <p className="text-xs text-muted-foreground">{t("privacy.downloadMediaDesc")}</p>
@@ -431,7 +515,7 @@ export function PrivacyPage() {
               />
             </div>
 
-            <div className="flex items-center justify-between gap-4 pt-2">
+            <div className="flex items-center justify-between gap-4">
               <div className="min-w-0">
                 <Label>{t("privacy.auditEnabledLabel")}</Label>
                 <p className="text-xs text-muted-foreground">{t("privacy.auditEnabledDesc")}</p>
@@ -467,7 +551,7 @@ export function PrivacyPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2">
+          <CardTitle className="flex items-center gap-2">
             <FlaskConical className="h-4 w-4 text-primary" /> {t("privacy.testerTitle")}
           </CardTitle>
           <CardDescription>{t("privacy.testerDesc")}</CardDescription>
@@ -488,7 +572,7 @@ export function PrivacyPage() {
                 <Badge variant="success">{t("privacy.sensitiveMaskedBadge")}</Badge>
               )}
             </div>
-            <div className="min-h-[116px] rounded-md border bg-muted/50 p-3 text-sm whitespace-pre-wrap break-words">
+            <div className="min-h-[120px] rounded-lg border border-border bg-surface-subtle p-3 text-sm leading-relaxed whitespace-pre-wrap break-words">
               {testResult?.redacted ?? "…"}
             </div>
           </div>
@@ -497,7 +581,7 @@ export function PrivacyPage() {
 
       <Card id="passkeys">
         <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2">
+          <CardTitle className="flex items-center gap-2">
             <Fingerprint className="h-4 w-4 text-primary" /> {t("passkeys.cardTitle")}
           </CardTitle>
           <CardDescription>{t("passkeys.cardDesc")}</CardDescription>
@@ -512,7 +596,6 @@ export function PrivacyPage() {
             />
             <Button
               type="button"
-              size="sm"
               disabled={addingPasskey}
               onClick={handleAddPasskey}
             >
@@ -521,7 +604,6 @@ export function PrivacyPage() {
             <Button
               type="button"
               variant="outline"
-              size="sm"
               disabled={creatingInvite}
               onClick={handleCreateInvite}
             >
@@ -530,14 +612,14 @@ export function PrivacyPage() {
           </div>
 
           {inviteUrl && (
-            <div className="rounded-lg border border-primary/30 bg-primary/5 p-3.5 space-y-2">
+            <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 space-y-2">
               <div className="text-xs font-semibold text-foreground">
                 {t("passkeys.inviteCreatedTitle")}
               </div>
               <p className="text-xs text-muted-foreground">{t("passkeys.inviteCreatedDesc")}</p>
               <div className="flex items-center gap-2">
                 <Input readOnly value={inviteUrl} className="font-mono text-xs" />
-                <Button type="button" variant="outline" size="sm" onClick={handleCopyInvite}>
+                <Button type="button" variant="outline" onClick={handleCopyInvite}>
                   {copiedInvite ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                   {t("common.copy")}
                 </Button>
@@ -546,15 +628,15 @@ export function PrivacyPage() {
           )}
 
           {passkeys.length === 0 ? (
-            <div className="rounded-lg border border-dashed p-4 text-xs text-muted-foreground">
-              {t("passkeys.empty")}
+            <div className="rounded-lg border border-dashed border-border">
+              <EmptyState icon={Fingerprint} description={t("passkeys.empty")} compact />
             </div>
           ) : (
-            <div className="divide-y rounded-lg border">
+            <div className="divide-y divide-border-subtle rounded-lg border border-border">
               {passkeys.map((pk) => (
                 <div
                   key={pk.id}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3"
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-4"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -565,7 +647,7 @@ export function PrivacyPage() {
                         </Badge>
                       )}
                     </div>
-                    <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                    <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
                       <span>{t("passkeys.createdLabel", { time: formatUnixDate(pk.created_at, language) })}</span>
                       <span>
                         {pk.last_used_at
@@ -579,7 +661,6 @@ export function PrivacyPage() {
                       type="button"
                       variant="ghost"
                       size="sm"
-                      className="h-8 px-2 text-xs"
                       onClick={() => handleRenamePasskey(pk)}
                     >
                       <Pencil className="h-3.5 w-3.5" /> {t("passkeys.renameBtn")}
@@ -589,7 +670,7 @@ export function PrivacyPage() {
                       variant="ghost"
                       size="sm"
                       disabled={passkeys.length <= 1}
-                      className="h-8 px-2 text-xs text-destructive hover:text-destructive"
+                      className="text-destructive hover:text-destructive"
                       onClick={() => handleDeletePasskey(pk)}
                     >
                       <Trash2 className="h-3.5 w-3.5" /> {t("common.delete")}
@@ -605,7 +686,7 @@ export function PrivacyPage() {
       <Card id="danger-zone" className="border-destructive/40">
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <CardTitle className="text-base flex items-center gap-2 text-destructive">
+            <CardTitle className="flex items-center gap-2 text-destructive">
               <AlertTriangle className="h-4 w-4" /> {t("privacy.dangerZoneTitle")}
             </CardTitle>
             <CardDescription>{t("privacy.dangerZoneDesc")}</CardDescription>
@@ -615,30 +696,30 @@ export function PrivacyPage() {
               <Label htmlFor="danger-account-select" className="text-xs text-muted-foreground">
                 {t("accounts.targetAccountLabel")}
               </Label>
-              <select
-                id="danger-account-select"
-                value={targetAccountId}
-                onChange={(e) => setTargetAccountId(e.target.value)}
-                className="h-8 rounded-md border border-input bg-background px-2 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
-              >
-                {accounts.map((acc) => (
-                  <option key={acc.id} value={acc.id}>
-                    {acc.name}
-                    {acc.phone ? ` (+${acc.phone})` : ""}
-                  </option>
-                ))}
-              </select>
+              <Select value={targetAccountId} onValueChange={setTargetAccountId}>
+                <SelectTrigger id="danger-account-select" size="sm" className="w-[180px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {accounts.map((acc) => (
+                    <SelectItem key={acc.id} value={acc.id}>
+                      {acc.name}
+                      {acc.phone ? ` (+${acc.phone})` : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           )}
         </CardHeader>
         <CardContent className="grid gap-4 md:grid-cols-3">
-          <div className="rounded-lg border p-4 flex flex-col justify-between gap-3">
+          <div className="rounded-lg border border-border p-4 flex flex-col justify-between gap-3">
             <div className="space-y-1">
               <div className="font-medium text-sm">
                 {t("privacy.resetSessionTitle")}
                 {accounts.length > 1 && targetAccount ? ` (${targetAccount.name})` : ""}
               </div>
-              <p className="text-xs text-muted-foreground">{t("privacy.resetSessionDesc")}</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">{t("privacy.resetSessionDesc")}</p>
             </div>
             <Button variant="outline" size="sm" disabled={resetBusy !== null} onClick={handleResetSession}>
               <RotateCcw className="h-3.5 w-3.5" />
@@ -646,18 +727,18 @@ export function PrivacyPage() {
             </Button>
           </div>
 
-          <div className="rounded-lg border border-amber-500/40 p-4 flex flex-col justify-between gap-3">
+          <div className="rounded-lg border border-warning-border bg-warning-subtle/30 p-4 flex flex-col justify-between gap-3">
             <div className="space-y-1">
               <div className="font-medium text-sm">
                 {t("privacy.switchAccountTitle")}
                 {accounts.length > 1 && targetAccount ? ` (${targetAccount.name})` : ""}
               </div>
-              <p className="text-xs text-muted-foreground">{t("privacy.switchAccountDesc")}</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">{t("privacy.switchAccountDesc")}</p>
             </div>
             <Button
               variant="outline"
               size="sm"
-              className="border-amber-500/50 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
+              className="border-warning-border text-warning-foreground hover:bg-warning-subtle"
               disabled={resetBusy !== null}
               onClick={handleSwitchAccount}
             >
@@ -671,7 +752,7 @@ export function PrivacyPage() {
               <div className="font-medium text-sm text-destructive">
                 {t("privacy.factoryResetTitle")}
               </div>
-              <p className="text-xs text-muted-foreground">{t("privacy.factoryResetDesc")}</p>
+              <p className="text-xs leading-relaxed text-muted-foreground">{t("privacy.factoryResetDesc")}</p>
             </div>
             <Button
               variant="destructive"
@@ -695,7 +776,7 @@ export function PrivacyPage() {
             <div className="space-y-1.5">
               <Label>
                 {t("privacy.typeResetBefore")}
-                <code>RESET</code>
+                <code className="rounded-sm bg-surface-subtle px-1 py-0.5 text-xs">RESET</code>
                 {t("privacy.typeResetAfter")}
               </Label>
               <Input
@@ -716,6 +797,34 @@ export function PrivacyPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={pendingConfirm !== null}
+        onOpenChange={(open) => {
+          if (!open && resetBusy === null) setPendingConfirm(null)
+        }}
+        title={pendingConfirm?.title ?? ""}
+        description={pendingConfirm?.description ?? ""}
+        confirmLabel={pendingConfirm?.confirmLabel ?? t("common.confirm")}
+        cancelLabel={t("common.cancel")}
+        destructive={pendingConfirm?.destructive}
+        busy={resetBusy !== null}
+        onConfirm={() => pendingConfirm?.onConfirm()}
+      />
+
+      <PromptDialog
+        open={renamePasskeyTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !renamingPasskey) setRenamePasskeyTarget(null)
+        }}
+        title={t("passkeys.renameTitle")}
+        label={t("passkeys.renamePrompt")}
+        initialValue={renamePasskeyTarget?.label ?? ""}
+        confirmLabel={t("common.save")}
+        cancelLabel={t("common.cancel")}
+        busy={renamingPasskey}
+        onSubmit={submitRenamePasskey}
+      />
     </div>
   )
 }

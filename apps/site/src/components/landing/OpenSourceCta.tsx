@@ -7,10 +7,10 @@ export function OpenSourceCta() {
   return (
     <section className="py-16 sm:py-20">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="rounded-3xl border border-border bg-card p-8 sm:p-12">
+        <div className="rounded-2xl border border-border bg-card p-6 shadow-xs sm:p-10">
           <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
             <div className="lg:col-span-8">
-              <div className="inline-flex items-center gap-2 rounded-full border border-border bg-secondary/70 px-3 py-1 text-xs font-medium text-foreground">
+              <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface-subtle px-3 py-1 text-xs font-medium text-foreground">
                 <Scale className="h-3.5 w-3.5 text-primary" />
                 MIT Licensed · Open Source
               </div>
@@ -22,7 +22,7 @@ export function OpenSourceCta() {
                 storage, or contribute safely while preserving the strictly read-only guarantee.
               </p>
 
-              <div className="mt-6 flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
+              <div className="mt-6 flex items-start gap-2.5 rounded-xl border border-warning-border bg-warning-subtle p-4 text-xs leading-relaxed text-warning-foreground">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
                   <strong>Experimental Software &amp; WhatsApp ToS Notice:</strong> reed is
@@ -38,7 +38,7 @@ export function OpenSourceCta() {
             <div className="flex flex-col gap-3 lg:col-span-4">
               <Link
                 to={LINKS.docs}
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm hover:opacity-90"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-xs transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
               >
                 <BookOpen className="h-4 w-4" />
                 Explore Documentation
@@ -47,7 +47,7 @@ export function OpenSourceCta() {
                 href={LINKS.github}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-secondary/70 px-5 text-sm font-semibold text-foreground hover:bg-secondary"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface-subtle px-5 text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
               >
                 <GithubIcon className="h-4 w-4" />
                 Star on GitHub

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react"
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from "recharts"
-import { Activity, RefreshCw, Search } from "lucide-react"
+import { Activity, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 import { api, type AuditEntry, type AuditSummary } from "@/lib/api"
 import { formatNumber, formatUnixDate } from "@/lib/utils"
@@ -8,7 +8,10 @@ import { useLanguage } from "@/components/LanguageProvider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { EmptyState } from "@/components/ui/empty-state"
 import { Input } from "@/components/ui/input"
+import { PageHeader } from "@/components/ui/page-header"
+import { SearchInput } from "@/components/ui/search-input"
 
 export function AuditPage() {
   const { language, t } = useLanguage()
@@ -52,18 +55,22 @@ export function AuditPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-end">
-        <Button variant="outline" size="sm" onClick={() => load(offset)} disabled={loading}>
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />{" "}
-          {t("common.refresh")}
-        </Button>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title={t("audit.title")}
+        description={t("audit.subtitle")}
+        actions={
+          <Button variant="outline" size="sm" onClick={() => load(offset)} disabled={loading}>
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />{" "}
+            {t("common.refresh")}
+          </Button>
+        }
+      />
 
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid gap-4 lg:grid-cols-12">
         <Card className="lg:col-span-8">
           <CardHeader>
-            <CardTitle className="text-base">{t("audit.dailyVolumeTitle")}</CardTitle>
+            <CardTitle>{t("audit.dailyVolumeTitle")}</CardTitle>
           </CardHeader>
           <CardContent className="h-56">
             {summary && summary.daily.length > 0 ? (
@@ -83,17 +90,15 @@ export function AuditPage() {
                 </BarChart>
               </ResponsiveContainer>
             ) : (
-              <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                {t("audit.noActivityData")}
-              </div>
+              <EmptyState icon={Activity} description={t("audit.noActivityData")} compact className="h-full" />
             )}
           </CardContent>
         </Card>
 
         <Card className="lg:col-span-4">
           <CardHeader>
-            <CardTitle className="text-base">{t("audit.topEndpointsTitle")}</CardTitle>
-            <CardDescription>
+            <CardTitle>{t("audit.topEndpointsTitle")}</CardTitle>
+            <CardDescription className="tabular-nums">
               {t("audit.last24hTotal", {
                 count: formatNumber(summary?.last_24h ?? 0, language),
               })}
@@ -101,56 +106,53 @@ export function AuditPage() {
           </CardHeader>
           <CardContent className="space-y-2">
             {summary?.top_endpoints.length ? (
-              summary.top_endpoints.map((ep) => (
-                <div key={ep.endpoint} className="flex items-center justify-between gap-2 text-xs border-b pb-1.5 min-w-0">
-                  <span className="font-mono truncate">{ep.endpoint}</span>
-                  <Badge variant="secondary" className="shrink-0">{formatNumber(ep.count, language)}</Badge>
-                </div>
-              ))
+              <div className="divide-y divide-border-subtle">
+                {summary.top_endpoints.map((ep) => (
+                  <div key={ep.endpoint} className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0 text-xs min-w-0">
+                    <span className="font-mono truncate">{ep.endpoint}</span>
+                    <Badge variant="secondary" className="tabular-nums shrink-0">{formatNumber(ep.count, language)}</Badge>
+                  </div>
+                ))}
+              </div>
             ) : (
-              <div className="text-xs text-muted-foreground">{t("audit.noRecords")}</div>
+              <EmptyState icon={Activity} description={t("audit.noRecords")} compact />
             )}
           </CardContent>
         </Card>
       </div>
 
-      <Card>
+      <Card className="overflow-hidden">
         <CardHeader>
           <form onSubmit={handleFilter} className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative flex-1">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder={t("audit.endpointFilterPlaceholder")}
-                value={endpointFilter}
-                onChange={(e) => setEndpointFilter(e.target.value)}
-                className="pl-8"
-              />
-            </div>
+            <SearchInput
+              placeholder={t("audit.endpointFilterPlaceholder")}
+              value={endpointFilter}
+              onChange={setEndpointFilter}
+              clearLabel={t("common.clearSearch")}
+              containerClassName="flex-1"
+            />
             <Input
               placeholder={t("audit.tokenFilterPlaceholder")}
               value={tokenFilter}
               onChange={(e) => setTokenFilter(e.target.value)}
               className="sm:w-52"
             />
-            <Button type="submit" size="sm" className="w-full sm:w-auto">
+            <Button type="submit" className="w-full sm:w-auto">
               {t("common.filter")}
             </Button>
           </form>
         </CardHeader>
         <CardContent className="p-0">
-          <div className="md:hidden divide-y border-t">
+          <div className="md:hidden divide-y divide-border-subtle border-t border-border">
             {entries.length === 0 ? (
-              <div className="p-8 text-center text-sm text-muted-foreground">
-                <Activity className="h-6 w-6 mx-auto mb-2 opacity-40" />
-                {t("audit.emptyEntries")}
-              </div>
+              <EmptyState icon={Activity} description={t("audit.emptyEntries")} />
             ) : (
               entries.map((entry) => (
-                <div key={entry.id} className="p-3.5 space-y-2 text-xs">
+                <div key={entry.id} className="p-4 space-y-2 text-xs">
                   <div className="flex items-start justify-between gap-2">
                     <span className="font-mono font-medium break-all">{entry.endpoint}</span>
                     <Badge
-                      className="shrink-0"
+                      className="shrink-0 tabular-nums"
                       variant={
                         entry.status >= 200 && entry.status < 300
                           ? "success"
@@ -162,7 +164,7 @@ export function AuditPage() {
                       {entry.status}
                     </Badge>
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground tabular-nums">
                     <Badge variant="outline">{entry.token}</Badge>
                     <span>{formatUnixDate(entry.ts, language)}</span>
                     <span>
@@ -170,7 +172,7 @@ export function AuditPage() {
                     </span>
                   </div>
                   {entry.params && (
-                    <div className="font-mono text-[11px] text-muted-foreground break-all rounded bg-muted/40 px-2 py-1">
+                    <div className="font-mono text-[11px] text-muted-foreground break-all rounded-md bg-surface-subtle px-2.5 py-1.5">
                       {entry.params}
                     </div>
                   )}
@@ -182,39 +184,39 @@ export function AuditPage() {
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-y bg-muted/40 text-left text-xs font-medium text-muted-foreground">
-                  <th className="p-3">{t("audit.colTime")}</th>
-                  <th className="p-3">{t("audit.colToken")}</th>
-                  <th className="p-3">{t("audit.colEndpoint")}</th>
-                  <th className="p-3">{t("audit.colParams")}</th>
-                  <th className="p-3">{t("audit.colResults")}</th>
-                  <th className="p-3">{t("audit.colStatus")}</th>
+                <tr className="border-y border-border bg-surface-subtle text-left text-xs font-medium text-muted-foreground">
+                  <th className="px-4 py-3 first:pl-5">{t("audit.colTime")}</th>
+                  <th className="px-4 py-3">{t("audit.colToken")}</th>
+                  <th className="px-4 py-3">{t("audit.colEndpoint")}</th>
+                  <th className="px-4 py-3">{t("audit.colParams")}</th>
+                  <th className="px-4 py-3">{t("audit.colResults")}</th>
+                  <th className="px-4 py-3 last:pr-5">{t("audit.colStatus")}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y">
+              <tbody className="divide-y divide-border-subtle">
                 {entries.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="p-8 text-center text-muted-foreground">
-                      <Activity className="h-6 w-6 mx-auto mb-2 opacity-40" />
-                      {t("audit.emptyEntries")}
+                    <td colSpan={6} className="p-4">
+                      <EmptyState icon={Activity} description={t("audit.emptyEntries")} />
                     </td>
                   </tr>
                 ) : (
                   entries.map((entry) => (
-                    <tr key={entry.id} className="text-xs">
-                      <td className="p-3 whitespace-nowrap text-muted-foreground">
+                    <tr key={entry.id} className="text-xs hover:bg-surface-subtle/50 transition-colors">
+                      <td className="px-4 py-3 first:pl-5 whitespace-nowrap text-muted-foreground tabular-nums">
                         {formatUnixDate(entry.ts, language)}
                       </td>
-                      <td className="p-3">
+                      <td className="px-4 py-3">
                         <Badge variant="outline">{entry.token}</Badge>
                       </td>
-                      <td className="p-3 font-mono font-medium">{entry.endpoint}</td>
-                      <td className="p-3 font-mono text-muted-foreground max-w-[280px] truncate">
+                      <td className="px-4 py-3 font-mono font-medium">{entry.endpoint}</td>
+                      <td className="px-4 py-3 font-mono text-muted-foreground max-w-[280px] truncate">
                         {entry.params || "—"}
                       </td>
-                      <td className="p-3">{entry.n_results}</td>
-                      <td className="p-3">
+                      <td className="px-4 py-3 tabular-nums">{entry.n_results}</td>
+                      <td className="px-4 py-3 last:pr-5">
                         <Badge
+                          className="tabular-nums"
                           variant={
                             entry.status >= 200 && entry.status < 300
                               ? "success"
@@ -234,8 +236,8 @@ export function AuditPage() {
           </div>
 
           {total > limit && (
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-t px-4 py-3 text-xs text-muted-foreground">
-              <span>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-t border-border px-5 py-3 text-xs text-muted-foreground">
+              <span className="tabular-nums">
                 {t("audit.showingRange", {
                   start: offset + 1,
                   end: Math.min(offset + limit, total),

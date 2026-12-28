@@ -62,15 +62,15 @@ export function CodeBlock({
   }
 
   return (
-    <div className="my-4 overflow-hidden rounded-xl border border-border bg-[#081512] text-[#E7F4EC] shadow-sm">
-      <div className="flex items-center justify-between border-b border-white/10 bg-white/5 px-3.5 py-2 text-xs">
-        <span className="font-mono text-white/70">{filename || language}</span>
+    <div className="my-4 overflow-hidden rounded-xl border border-border bg-surface-code text-surface-code-foreground shadow-xs">
+      <div className="flex items-center justify-between border-b border-white/10 bg-white/5 px-4 py-2 text-xs">
+        <span className="font-mono text-white/75">{filename || language}</span>
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2 py-0.5 text-[11px] font-medium text-white/90 hover:bg-white/10"
+          className="inline-flex h-7 items-center gap-1.5 rounded-md border border-white/15 bg-white/5 px-2.5 text-[11px] font-medium text-white/90 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-mint/60"
         >
-          {copied ? <Check className="h-3 w-3 text-[#8CF5BE]" /> : <Copy className="h-3 w-3" />}
+          {copied ? <Check className="h-3.5 w-3.5 text-brand-mint" /> : <Copy className="h-3.5 w-3.5" />}
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
@@ -92,17 +92,17 @@ export function Callout({
 }) {
   const styles = {
     note: {
-      box: "border-sky-500/30 bg-sky-500/10 text-sky-950 dark:text-sky-100",
+      box: "border-info-border bg-info-subtle text-info-foreground",
       icon: Info,
       defaultTitle: "Note",
     },
     tip: {
-      box: "border-emerald-500/30 bg-emerald-500/10 text-emerald-950 dark:text-emerald-100",
+      box: "border-success-border bg-success-subtle text-success-foreground",
       icon: Sparkles,
       defaultTitle: "Tip",
     },
     warning: {
-      box: "border-amber-500/35 bg-amber-500/10 text-amber-950 dark:text-amber-100",
+      box: "border-warning-border bg-warning-subtle text-warning-foreground",
       icon: AlertTriangle,
       defaultTitle: "Important",
     },
@@ -137,19 +137,19 @@ export function DocTable({
     <div className="my-4 overflow-x-auto rounded-xl border border-border bg-card">
       <table className="w-full border-collapse text-left text-xs sm:text-sm">
         <thead>
-          <tr className="border-b border-border bg-secondary/60 text-foreground">
+          <tr className="border-b border-border bg-surface-subtle text-foreground">
             {headers.map((h) => (
-              <th key={h} className="px-4 py-2.5 font-semibold">
+              <th key={h} className="px-4 py-3 font-semibold">
                 {h}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-border">
+        <tbody className="divide-y divide-border-subtle">
           {rows.map((row, idx) => (
-            <tr key={idx} className="hover:bg-secondary/25">
+            <tr key={idx} className="hover:bg-surface-subtle/50 transition-colors">
               {row.map((cell, cIdx) => (
-                <td key={cIdx} className="px-4 py-2.5 align-top text-muted-foreground">
+                <td key={cIdx} className="px-4 py-3 align-top text-muted-foreground">
                   {cell}
                 </td>
               ))}

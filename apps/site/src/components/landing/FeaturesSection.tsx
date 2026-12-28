@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/react-router"
 import {
+  ArrowRight,
   Database,
   HardDrive,
   History,
   LayoutDashboard,
-  Lock,
   Network,
   Wrench,
 } from "lucide-react"
@@ -77,16 +77,16 @@ export function FeaturesSection() {
           </p>
         </div>
 
-        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {features.map((feat) => (
             <Link
               key={feat.title}
               to="/docs/$slug"
               params={{ slug: feat.slug }}
-              className="group flex flex-col justify-between rounded-2xl border border-border bg-card p-6 transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
+              className="group flex flex-col justify-between rounded-2xl border border-border bg-card p-6 shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             >
               <div>
-                <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-primary/15 bg-primary/10 text-primary">
                   <feat.icon className="h-5 w-5" />
                 </div>
                 <h3 className="mt-4 font-brand text-lg font-semibold text-foreground">
@@ -96,9 +96,9 @@ export function FeaturesSection() {
                   {feat.description}
                 </p>
               </div>
-              <div className="mt-5 inline-flex items-center gap-1 text-xs font-semibold text-primary group-hover:underline">
-                <Lock className="h-3 w-3 opacity-70" />
-                {feat.cta} →
+              <div className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-primary group-hover:underline">
+                <span>{feat.cta}</span>
+                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
               </div>
             </Link>
           ))}

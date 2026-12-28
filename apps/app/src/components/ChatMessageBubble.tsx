@@ -173,7 +173,7 @@ function renderFormattedText(text: string): React.ReactNode {
       return (
         <span
           key={i}
-          className="mx-0.5 inline-flex items-center rounded bg-amber-500/15 px-1 py-0.5 font-mono text-[11px] font-medium text-amber-800 dark:text-amber-200"
+          className="mx-0.5 inline-flex items-center rounded-sm border border-warning-border bg-warning-subtle px-1 py-0.5 font-mono text-[11px] font-medium text-warning-foreground"
         >
           {part}
         </span>
@@ -241,7 +241,7 @@ export const ChatMessageBubble = memo(function ChatMessageBubble({
   const timestampMeta = (
     <span
       title={formatUnixDate(m.ts, language)}
-      className="inline-flex items-center gap-1 text-[10px] leading-none text-muted-foreground/85 select-none whitespace-nowrap"
+      className="inline-flex items-center gap-1 text-[10px] leading-none text-muted-foreground/85 tabular-nums select-none whitespace-nowrap"
     >
       {m.edited && (
         <span
