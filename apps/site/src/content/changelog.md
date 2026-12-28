@@ -4,6 +4,10 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.6.0 (2026-12-28)
+
 ### Dashboard
 
 - Changed: Standardized margins, padding, borders, focus rings, bundled offline fonts, skeleton loaders, styled confirmation dialogs, Radix selects, and page headers across the dashboard. ([#44](https://github.com/Jiksi/reed/pull/44))
