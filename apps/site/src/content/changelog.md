@@ -4,6 +4,10 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.7.1 (2026-12-30)
+
 ### MCP & API
 
 - Fixed: Issue signed media download URLs under `/mcp/media/dl/{token}` (keeping `/media/dl/{token}` as an alias) so existing `/mcp/*` reverse proxies work without extra rules. ([#51](https://github.com/Jiksi/reed/pull/51))
