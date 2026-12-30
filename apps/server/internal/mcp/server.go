@@ -193,7 +193,7 @@ func NewServer(client *Client) *server.MCPServer {
 	), handleListSharedLinks(client))
 
 	s.AddTool(mcplib.NewTool("get_message_media",
-		mcplib.WithDescription("Retrieve a stored photo, audio, or video/file metadata (with pre-signed URL when stored in Crate) for a WhatsApp message. Read-only."),
+		mcplib.WithDescription("Retrieve a stored photo, audio, or video/file metadata (with a short-lived signed download_url) for a WhatsApp message. Read-only."),
 		mcplib.WithString("chat", mcplib.Required(), mcplib.Description("Chat label or JID")),
 		mcplib.WithString("message_id", mcplib.Required(), mcplib.Description("Target message ID")),
 		mcplib.WithString("account", mcplib.Description("Optional: WhatsApp account name or ID to disambiguate identical chat labels/JIDs across accounts")),

@@ -446,11 +446,35 @@ func TestConnectorsAdminAndMediaMCP(t *testing.T) {
 	}
 
 	req = httptest.NewRequest(http.MethodGet, "/chats/Klien%20A/messages/VID1/media?meta=1", nil)
+	req.RemoteAddr = "127.0.0.1:54321"
 	req.Header.Set("Authorization", "Bearer "+rawTok)
+	req.Header.Set("X-Forwarded-Proto", "https")
+	req.Header.Set("X-Forwarded-Host", "reed.example.ts.net")
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"download_url":"http://127.0.0.1:3900/reed-media/chat_a/VID1.mp4?sig=ok"`) {
+	if rec.Code != http.StatusOK {
 		t.Fatalf("GET media meta = %d: %s", rec.Code, rec.Body.String())
+	}
+	var metaResp struct {
+		DownloadURL string `json:"download_url"`
+		ExpiresSec  int    `json:"download_url_expires_seconds"`
+		StorageKey  string `json:"storage_key"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &metaResp); err != nil {
+		t.Fatalf("decode media meta: %v", err)
+	}
+	if !strings.HasPrefix(metaResp.DownloadURL, "https://reed.example.ts.net/media/dl/") || metaResp.ExpiresSec != 900 || metaResp.StorageKey != "chat_a/VID1.mp4" {
+		t.Fatalf("unexpected media meta payload: %s", rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "127.0.0.1:3900") {
+		t.Fatalf("download_url must not expose internal S3 endpoint: %s", rec.Body.String())
+	}
+
+	dlPath := strings.TrimPrefix(metaResp.DownloadURL, "https://reed.example.ts.net")
+	dlRec := httptest.NewRecorder()
+	h.ServeHTTP(dlRec, httptest.NewRequest(http.MethodGet, dlPath, nil))
+	if dlRec.Code != http.StatusOK || dlRec.Body.String() != "fake-mp4-bytes" {
+		t.Fatalf("GET signed media download = %d %q", dlRec.Code, dlRec.Body.String())
 	}
 
 	req = httptest.NewRequest(http.MethodGet, "/chats/Rahasia/messages/SECRET1/media", nil)
@@ -484,7 +508,10 @@ func TestConnectorsAdminAndMediaMCP(t *testing.T) {
 			},
 		})
 		r := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewReader(payload))
+		r.RemoteAddr = "127.0.0.1:54321"
 		r.Header.Set("Authorization", "Bearer "+rawTok)
+		r.Header.Set("X-Forwarded-Proto", "https")
+		r.Header.Set("X-Forwarded-Host", "reed.example.ts.net")
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Accept", "application/json, text/event-stream")
 		if sessionID != "" {
@@ -526,8 +553,24 @@ func TestConnectorsAdminAndMediaMCP(t *testing.T) {
 	vidRes := callMCP(2, "get_message_media", map[string]any{"chat": "Klien A", "message_id": "VID1"})
 	vidResult := vidRes["result"].(map[string]any)
 	vidText := vidResult["content"].([]any)[0].(map[string]any)["text"].(string)
-	if !strings.Contains(vidText, `"download_url"`) || !strings.Contains(vidText, `"storage_key":"chat_a/VID1.mp4"`) {
-		t.Fatalf("expected presigned URL & crate key for VID1, got %s", vidText)
+	var mcpVidMeta struct {
+		DownloadURL string `json:"download_url"`
+		StorageKey  string `json:"storage_key"`
+	}
+	if err := json.Unmarshal([]byte(vidText), &mcpVidMeta); err != nil {
+		t.Fatalf("decode MCP VID1 metadata: %v (%s)", err, vidText)
+	}
+	if !strings.HasPrefix(mcpVidMeta.DownloadURL, "https://reed.example.ts.net/media/dl/") || mcpVidMeta.StorageKey != "chat_a/VID1.mp4" {
+		t.Fatalf("expected signed reed URL & crate key for VID1, got %s", vidText)
+	}
+	if strings.Contains(vidText, "127.0.0.1:3900") {
+		t.Fatalf("MCP VID1 metadata must not leak loopback S3 URL: %s", vidText)
+	}
+	mcpDLPath := strings.TrimPrefix(mcpVidMeta.DownloadURL, "https://reed.example.ts.net")
+	mcpDLRec := httptest.NewRecorder()
+	h.ServeHTTP(mcpDLRec, httptest.NewRequest(http.MethodGet, mcpDLPath, nil))
+	if mcpDLRec.Code != http.StatusOK || mcpDLRec.Body.String() != "fake-mp4-bytes" {
+		t.Fatalf("GET MCP signed download = %d %q", mcpDLRec.Code, mcpDLRec.Body.String())
 	}
 }
 

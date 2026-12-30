@@ -476,21 +476,98 @@ func (s *Server) handleGetMessageMedia(w http.ResponseWriter, r *http.Request) {
 		if storageKind == "crate" {
 			meta["storage_bucket"] = bucket
 			meta["storage_key"] = key
-			if s.cfg.MediaStore != nil {
-				if presigned, supported, pErr := s.cfg.MediaStore.PresignGet(r.Context(), info.StorageRef, 900); pErr == nil && supported && presigned != "" {
-					meta["download_url"] = presigned
-					meta["download_url_expires_seconds"] = 900
-				}
-			}
+		}
+		if dlURL, expiresSec, ok := s.buildSignedMediaURL(
+			s.requestOrigin(r),
+			info,
+			TokenNameFromContext(r.Context()),
+			ScopeFromContext(r.Context()),
+		); ok {
+			meta["download_url"] = dlURL
+			meta["download_url_expires_seconds"] = expiresSec
 		}
 		setAuditCount(r.Context(), 1)
 		writeJSON(w, http.StatusOK, meta)
 		return
 	}
 
+	s.serveMediaObject(w, r, info, false)
+}
+
+func (s *Server) handleSignedMediaDownload(w http.ResponseWriter, r *http.Request) {
+	if s.mediaSigner == nil || s.cfg.Store == nil {
+		writeError(w, http.StatusNotFound, "not_found", "media downloads unavailable")
+		return
+	}
+
+	rawToken := strings.TrimSpace(chi.URLParam(r, "token"))
+	claims, err := s.mediaSigner.Verify(rawToken)
+	if err != nil {
+		if errors.Is(err, mediastore.ErrExpiredDownloadToken) {
+			writeError(w, http.StatusUnauthorized, "expired_download_token", "download link has expired")
+			return
+		}
+		writeError(w, http.StatusUnauthorized, "invalid_download_token", "invalid download link")
+		return
+	}
+
+	auditTok := claims.TokenName
+	if auditTok == "" {
+		auditTok = "signed-media"
+	}
+	setAuditTokenName(r.Context(), auditTok)
+	setAuditParams(r.Context(), fmt.Sprintf("account=%s&chat=%s&id=%s", claims.AccountID, claims.ChatJID, claims.MessageID))
+
+	claims.Scope.IncludePaused = false
+	info, err := s.cfg.Store.GetMessageMediaWithAccount(r.Context(), claims.AccountID, claims.ChatJID, claims.MessageID, claims.Scope)
+	if errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrAmbiguousChat) {
+		writeError(w, http.StatusNotFound, "not_found", "media not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "failed to lookup media")
+		return
+	}
+
+	if s.cfg.AuthMiddleware == nil && s.cfg.DynamicAuth != nil {
+		liveScope, ok := s.cfg.DynamicAuth.ScopeByName(claims.TokenName)
+		if !ok {
+			writeError(w, http.StatusUnauthorized, "invalid_download_token", "download token is no longer valid")
+			return
+		}
+		liveScope.IncludePaused = false
+		liveInfo, liveErr := s.cfg.Store.GetMessageMediaWithAccount(r.Context(), claims.AccountID, claims.ChatJID, claims.MessageID, liveScope)
+		if errors.Is(liveErr, store.ErrNotFound) || errors.Is(liveErr, store.ErrAmbiguousChat) {
+			writeError(w, http.StatusNotFound, "not_found", "media not found")
+			return
+		}
+		if liveErr != nil {
+			writeError(w, http.StatusInternalServerError, "internal_error", "failed to lookup media")
+			return
+		}
+		info = liveInfo
+	}
+
+	if info.AccountID != claims.AccountID || info.ChatJID != claims.ChatJID || info.MessageID != claims.MessageID {
+		writeError(w, http.StatusNotFound, "not_found", "media not found")
+		return
+	}
+
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	s.serveMediaObject(w, r, info, true)
+}
+
+func (s *Server) serveMediaObject(w http.ResponseWriter, r *http.Request, info store.MessageMediaInfo, asAttachment bool) {
 	if s.cfg.MediaStore == nil {
 		writeError(w, http.StatusNotFound, "not_found", "media storage is disabled")
 		return
+	}
+
+	storageKind := mediastore.StorageKind(info.StorageRef)
+	disposition := "inline"
+	if asAttachment {
+		disposition = "attachment"
 	}
 
 	rc, size, ct, localAbs, err := s.cfg.MediaStore.Open(r.Context(), info.StorageRef)
@@ -510,7 +587,7 @@ func (s *Server) handleGetMessageMedia(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", ct)
 		}
 		if info.Filename != "" {
-			w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", filepath.Base(info.Filename)))
+			w.Header().Set("Content-Disposition", fmt.Sprintf("%s; filename=%q", disposition, filepath.Base(info.Filename)))
 		}
 		w.Header().Set("X-Reed-Media-Storage", storageKind)
 		setAuditCount(r.Context(), 1)
@@ -533,7 +610,7 @@ func (s *Server) handleGetMessageMedia(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Length", strconv.FormatInt(info.Size, 10))
 	}
 	if info.Filename != "" {
-		w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", filepath.Base(info.Filename)))
+		w.Header().Set("Content-Disposition", fmt.Sprintf("%s; filename=%q", disposition, filepath.Base(info.Filename)))
 	}
 	w.Header().Set("X-Reed-Media-Storage", storageKind)
 	w.WriteHeader(http.StatusOK)

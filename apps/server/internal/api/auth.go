@@ -165,6 +165,25 @@ func (da *DynamicAuth) Authenticate(rawToken string) (string, store.Scope, bool)
 	return name, scope, ok
 }
 
+func (da *DynamicAuth) ScopeByName(name string) (store.Scope, bool) {
+	if da == nil {
+		return store.Scope{}, false
+	}
+	target := strings.TrimSpace(name)
+	if target == "" {
+		return store.Scope{}, false
+	}
+	da.mu.RLock()
+	tokens := da.tokens
+	da.mu.RUnlock()
+	for i := range tokens {
+		if tokens[i].name == target {
+			return tokens[i].scope, true
+		}
+	}
+	return store.Scope{}, false
+}
+
 func (da *DynamicAuth) Middleware() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

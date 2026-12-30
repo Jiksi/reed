@@ -300,8 +300,10 @@ export function ConnectorsPage() {
           4 MB are returned inline as base64 MCP image/audio content alongside metadata.
         </li>
         <li>
-          Videos, PDFs, larger files, and Crate-backed objects return rich JSON metadata including a
-          pre-signed download URL when stored in Crate.
+          Videos, PDFs, Office documents, archives, and larger files return rich JSON metadata with
+          a short-lived HMAC-signed <code className="rounded bg-secondary px-1 py-0.5 text-xs">download_url</code>{" "}
+          proxied directly by reed (<code className="rounded bg-secondary px-1 py-0.5 text-xs">GET /media/dl/&#123;token&#125;</code>)
+          for both local disk and Crate backends, keeping Crate and S3 isolated on loopback.
         </li>
       </ul>
     </>

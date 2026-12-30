@@ -248,7 +248,7 @@ docker compose exec reed reed owner invite
 | `get_message_context` | `chat`, `message_id` | `before`, `after` | Read surrounding messages before/after a specific message ID |
 | `get_chat_stats` | `chat` | — | Message counts, type breakdown, top senders, and daily summary |
 | `list_shared_links` | — | `chat`, `query`, `since`, `until`, `limit` | List HTTP/HTTPS URLs shared in allowed chats |
-| `get_message_media` | `chat`, `message_id` | — | Retrieve inline photos/audio (≤ 4 MB) or metadata + pre-signed URLs for videos/files |
+| `get_message_media` | `chat`, `message_id` | `account` | Retrieve inline photos/audio (≤ 4 MB) or metadata + short-lived signed `reed` download URLs for videos/files |
 
 *(All MCP message responses include prompt-injection boundary instructions marking WhatsApp content as untrusted third-party data.)*
 

@@ -30,7 +30,8 @@ const (
 )
 
 type ServerOptions struct {
-	MediaStore *mediastore.Manager
+	MediaStore         *mediastore.Manager
+	DownloadURLBuilder mediastore.DownloadURLBuilder
 }
 
 type ServerOption func(*ServerOptions)
@@ -38,6 +39,37 @@ type ServerOption func(*ServerOptions)
 func WithMediaStore(ms *mediastore.Manager) ServerOption {
 	return func(o *ServerOptions) {
 		o.MediaStore = ms
+	}
+}
+
+func WithDownloadURLBuilder(fn mediastore.DownloadURLBuilder) ServerOption {
+	return func(o *ServerOptions) {
+		o.DownloadURLBuilder = fn
+	}
+}
+
+func WithMediaSigner(signer *mediastore.DownloadSigner, origin string) ServerOption {
+	return func(o *ServerOptions) {
+		if signer == nil || strings.TrimSpace(origin) == "" {
+			return
+		}
+		o.DownloadURLBuilder = func(info store.MessageMediaInfo, tokenName string, scope store.Scope) (string, int, bool) {
+			tok, expSec, err := signer.Sign(mediastore.DownloadClaims{
+				AccountID: info.AccountID,
+				ChatJID:   info.ChatJID,
+				MessageID: info.MessageID,
+				TokenName: tokenName,
+				Scope:     scope,
+			})
+			if err != nil {
+				return "", 0, false
+			}
+			dlURL := mediastore.BuildDownloadURL(origin, tok)
+			if dlURL == "" {
+				return "", 0, false
+			}
+			return dlURL, expSec, true
+		}
 	}
 }
 
@@ -447,12 +479,12 @@ func NewEmbeddedMCPServer(st *store.Store, redactor *privacy.Redactor, auditEnab
 	})
 
 	s.AddTool(mcplib.NewTool("get_message_media",
-		mcplib.WithDescription("Retrieve a stored photo, audio, text document, or video/file metadata (with pre-signed URL when stored in Crate) for a WhatsApp message. Read-only."),
+		mcplib.WithDescription("Retrieve a stored photo, audio, text document, or video/file metadata (with a short-lived signed download_url) for a WhatsApp message. Read-only."),
 		mcplib.WithString("chat", mcplib.Required(), mcplib.Description("Chat label or JID")),
 		mcplib.WithString("message_id", mcplib.Required(), mcplib.Description("Target message ID")),
 		mcplib.WithString("account", mcplib.Description("Optional: WhatsApp account name or ID to disambiguate identical chat labels/JIDs across accounts")),
 	), func(ctx context.Context, req mcplib.CallToolRequest) (*mcplib.CallToolResult, error) {
-		_, scope := extract(ctx)
+		tokenName, scope := extract(ctx)
 		chat, err := req.RequireString("chat")
 		if err != nil {
 			return mcplib.NewToolResultError("chat parameter is required"), nil
@@ -554,16 +586,20 @@ func NewEmbeddedMCPServer(st *store.Store, redactor *privacy.Redactor, auditEnab
 			}
 		}
 
-		if mediaStore != nil {
-			if presigned, supported, pErr := mediaStore.PresignGet(ctx, info.StorageRef, 900); pErr == nil && supported && presigned != "" {
-				meta["download_url"] = presigned
-				meta["download_url_expires_seconds"] = 900
+		dlBuilder := cfg.DownloadURLBuilder
+		if dlBuilder == nil {
+			dlBuilder = mediastore.DownloadURLBuilderFromContext(ctx)
+		}
+		if dlBuilder != nil {
+			if dlURL, expiresSec, ok := dlBuilder(info, tokenName, scope); ok && dlURL != "" {
+				meta["download_url"] = dlURL
+				meta["download_url_expires_seconds"] = expiresSec
 			}
 		}
 		if strings.HasPrefix(ct, "video/") || info.MsgType == "video" {
-			meta["note"] = "Video files are not returned inline over MCP. Use download_url (if stored in Crate), GET rest_media_path with Bearer auth, or Crate MCP get_object_info/presign_url with storage_bucket and storage_key."
+			meta["note"] = "Video files are not returned inline over MCP. Use download_url (short-lived signed reed URL) or GET rest_media_path with Bearer auth."
 		} else {
-			meta["note"] = "Media exceeds inline MCP size limit or is a binary file. Use download_url (if stored in Crate) or GET rest_media_path with Bearer auth."
+			meta["note"] = "Media exceeds inline MCP size limit or is a binary file. Use download_url (short-lived signed reed URL) or GET rest_media_path with Bearer auth."
 		}
 		record(ctx, "get_message_media", "chat="+chat+"&id="+msgID, 1, http.StatusOK)
 		return marshalToolJSON(meta)
@@ -573,11 +609,20 @@ func NewEmbeddedMCPServer(st *store.Store, redactor *privacy.Redactor, auditEnab
 }
 
 func isTextDocumentMime(ct string) bool {
-	return strings.HasPrefix(ct, "text/") ||
-		strings.Contains(ct, "json") ||
-		strings.Contains(ct, "xml") ||
-		strings.Contains(ct, "yaml") ||
-		strings.Contains(ct, "csv")
+	if strings.HasPrefix(ct, "text/") {
+		return true
+	}
+	switch ct {
+	case "application/json",
+		"application/ld+json",
+		"application/xml",
+		"application/yaml",
+		"application/x-yaml",
+		"application/csv",
+		"application/x-ndjson":
+		return true
+	}
+	return strings.HasSuffix(ct, "+json") || strings.HasSuffix(ct, "+xml")
 }
 
 func parseOptionalStoreTime(raw string) (*int64, error) {
