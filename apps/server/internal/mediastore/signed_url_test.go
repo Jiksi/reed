@@ -98,7 +98,7 @@ func TestDownloadSignerRoundTripAndValidation(t *testing.T) {
 	if _, _, err := signer.Sign(DownloadClaims{ChatJID: "", MessageID: "m1"}); err == nil {
 		t.Fatal("expected error for empty ChatJID")
 	}
-	if gotURL := BuildDownloadURL("https://reed.example.ts.net/", tok); gotURL != "https://reed.example.ts.net/media/dl/"+tok {
+	if gotURL := BuildDownloadURL("https://reed.example.ts.net/", tok); gotURL != "https://reed.example.ts.net/mcp/media/dl/"+tok {
 		t.Fatalf("BuildDownloadURL = %q", gotURL)
 	}
 }

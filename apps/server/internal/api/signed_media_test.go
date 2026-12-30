@@ -177,7 +177,7 @@ func TestSignedMediaDownloadsLocalAndCrate(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &pdfMeta); err != nil {
 		t.Fatal(err)
 	}
-	if pdfMeta.Storage != "local" || pdfMeta.ExpiresSec != 900 || !strings.HasPrefix(pdfMeta.DownloadURL, "https://reed.tailnet.ts.net/media/dl/") {
+	if pdfMeta.Storage != "local" || pdfMeta.ExpiresSec != 900 || !strings.HasPrefix(pdfMeta.DownloadURL, "https://reed.tailnet.ts.net/mcp/media/dl/") {
 		t.Fatalf("unexpected local PDF meta: %+v", pdfMeta)
 	}
 
@@ -185,9 +185,9 @@ func TestSignedMediaDownloadsLocalAndCrate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pdfToken := strings.TrimPrefix(parsedPDFURL.Path, "/media/dl/")
+	pdfToken := strings.TrimPrefix(parsedPDFURL.Path, "/mcp/media/dl/")
 
-	// 2. GET /media/dl/{token} streams local PDF without Bearer auth, bypasses gzip, sets security headers.
+	// 2. GET /mcp/media/dl/{token} (and legacy alias /media/dl/{token}) stream local PDF without Bearer auth, bypass gzip, set security headers.
 	dlReq := httptest.NewRequest(http.MethodGet, parsedPDFURL.Path, nil)
 	dlReq.Header.Set("Accept-Encoding", "gzip")
 	dlRec := httptest.NewRecorder()
@@ -199,13 +199,19 @@ func TestSignedMediaDownloadsLocalAndCrate(t *testing.T) {
 		t.Fatalf("downloaded PDF bytes mismatch: got %q", dlRec.Body.String())
 	}
 	if dlRec.Header().Get("Content-Encoding") != "" {
-		t.Fatalf("expected no gzip Content-Encoding on /media/dl/, got %q", dlRec.Header().Get("Content-Encoding"))
+		t.Fatalf("expected no gzip Content-Encoding on /mcp/media/dl/, got %q", dlRec.Header().Get("Content-Encoding"))
 	}
 	if dlRec.Header().Get("X-Reed-Media-Storage") != "local" ||
 		dlRec.Header().Get("Cache-Control") != "private, no-store" ||
 		dlRec.Header().Get("X-Content-Type-Options") != "nosniff" ||
 		!strings.Contains(dlRec.Header().Get("Content-Disposition"), "attachment") {
 		t.Fatalf("unexpected headers: %+v", dlRec.Header())
+	}
+
+	aliasRec := httptest.NewRecorder()
+	h.ServeHTTP(aliasRec, httptest.NewRequest(http.MethodGet, "/media/dl/"+pdfToken, nil))
+	if aliasRec.Code != http.StatusOK || !bytes.Equal(aliasRec.Body.Bytes(), pdfBytes) {
+		t.Fatalf("GET legacy /media/dl/{token} alias = %d %q", aliasRec.Code, aliasRec.Body.String())
 	}
 
 	// 3. Audit log recorded the download under issuing token name without leaking the raw signed token.
@@ -215,7 +221,7 @@ func TestSignedMediaDownloadsLocalAndCrate(t *testing.T) {
 	}
 	foundAudit := false
 	for _, entry := range audits {
-		if entry.Endpoint == "/media/dl/[redacted]" && entry.Token == "ai-client-a" && entry.Status == http.StatusOK && entry.NResults == 1 {
+		if entry.Endpoint == "/mcp/media/dl/[redacted]" && entry.Token == "ai-client-a" && entry.Status == http.StatusOK && entry.NResults == 1 {
 			foundAudit = true
 		}
 		if strings.Contains(entry.Endpoint, pdfToken) || strings.Contains(entry.Params, pdfToken) {
@@ -281,7 +287,7 @@ func TestSignedMediaDownloadsLocalAndCrate(t *testing.T) {
 	if err := json.Unmarshal([]byte(rpcResp.Result.Content[0].Text), &xlsxMeta); err != nil {
 		t.Fatalf("unmarshal XLSX meta: %v", err)
 	}
-	if xlsxMeta.Storage != "crate" || xlsxMeta.ExpiresSec != 900 || !strings.HasPrefix(xlsxMeta.DownloadURL, "https://mcp.tailnet.ts.net/media/dl/") {
+	if xlsxMeta.Storage != "crate" || xlsxMeta.ExpiresSec != 900 || !strings.HasPrefix(xlsxMeta.DownloadURL, "https://mcp.tailnet.ts.net/mcp/media/dl/") {
 		t.Fatalf("unexpected MCP XLSX meta: %+v", xlsxMeta)
 	}
 	if presignCalls.Load() != 0 {
@@ -298,13 +304,22 @@ func TestSignedMediaDownloadsLocalAndCrate(t *testing.T) {
 		t.Fatalf("expected crate storage header, got %q", xlsxRec.Header().Get("X-Reed-Media-Storage"))
 	}
 
-	// 5. Non-GET methods on /media/dl/{token} must return 405.
-	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodHead} {
-		mRec := httptest.NewRecorder()
-		h.ServeHTTP(mRec, httptest.NewRequest(method, parsedPDFURL.Path, nil))
-		if mRec.Code != http.StatusMethodNotAllowed {
-			t.Fatalf("%s /media/dl/{token} = %d, want 405", method, mRec.Code)
+	// 5. Non-GET methods on /mcp/media/dl/{token} and /media/dl/{token} must return 405 (never hitting MCPHandler or authMW).
+	for _, targetPath := range []string{parsedPDFURL.Path, "/media/dl/" + pdfToken} {
+		for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodHead} {
+			mRec := httptest.NewRecorder()
+			h.ServeHTTP(mRec, httptest.NewRequest(method, targetPath, nil))
+			if mRec.Code != http.StatusMethodNotAllowed {
+				t.Fatalf("%s %s = %d, want 405", method, targetPath, mRec.Code)
+			}
 		}
+	}
+
+	// Unauthenticated POST /mcp must still require Bearer auth (401).
+	unauthMCP := httptest.NewRecorder()
+	h.ServeHTTP(unauthMCP, httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(initPayload)))
+	if unauthMCP.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated POST /mcp = %d, want 401", unauthMCP.Code)
 	}
 
 	// 6. Tampered token rejected with 401.
@@ -338,7 +353,7 @@ func TestSignedMediaDownloadsLocalAndCrate(t *testing.T) {
 		t.Fatal(err)
 	}
 	oosRec := httptest.NewRecorder()
-	h.ServeHTTP(oosRec, httptest.NewRequest(http.MethodGet, "/media/dl/"+outOfScopeTok, nil))
+	h.ServeHTTP(oosRec, httptest.NewRequest(http.MethodGet, "/mcp/media/dl/"+outOfScopeTok, nil))
 	if oosRec.Code != http.StatusNotFound {
 		t.Fatalf("out-of-scope signed download = %d, want 404", oosRec.Code)
 	}
@@ -450,7 +465,7 @@ func TestSignedMediaOriginResolutionAndSecretPersistence(t *testing.T) {
 	r1.RemoteAddr = "127.0.0.1:12345"
 	w1 := httptest.NewRecorder()
 	srv1.Handler().ServeHTTP(w1, r1)
-	if w1.Code != http.StatusOK || !strings.Contains(w1.Body.String(), `"download_url":"https://public.reed.example/media/dl/`) {
+	if w1.Code != http.StatusOK || !strings.Contains(w1.Body.String(), `"download_url":"https://public.reed.example/mcp/media/dl/`) {
 		t.Fatalf("expected PublicURL fallback, got %d: %s", w1.Code, w1.Body.String())
 	}
 
@@ -461,7 +476,7 @@ func TestSignedMediaOriginResolutionAndSecretPersistence(t *testing.T) {
 	r2.Header.Set("X-Forwarded-Host", "evil.example")
 	w2 := httptest.NewRecorder()
 	srv1.Handler().ServeHTTP(w2, r2)
-	if w2.Code != http.StatusOK || !strings.Contains(w2.Body.String(), `"download_url":"http://legit.example/media/dl/`) {
+	if w2.Code != http.StatusOK || !strings.Contains(w2.Body.String(), `"download_url":"http://legit.example/mcp/media/dl/`) {
 		t.Fatalf("expected untrusted X-Forwarded-Host to be ignored, got %d: %s", w2.Code, w2.Body.String())
 	}
 

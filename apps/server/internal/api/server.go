@@ -235,6 +235,7 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 			if req.URL.Path == "/api/admin/events" ||
 				strings.HasPrefix(req.URL.Path, "/api/admin/media/") ||
 				strings.HasPrefix(req.URL.Path, "/media/dl/") ||
+				strings.HasPrefix(req.URL.Path, "/mcp/media/dl/") ||
 				strings.HasSuffix(req.URL.Path, "/media") {
 				next.ServeHTTP(w, req)
 				return
@@ -275,7 +276,7 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	}
 	r.Group(aiGroup)
 
-	for _, p := range []string{"/health", "/chats", "/chats/{chat}/messages", "/chats/{chat}/messages/{id}/media", "/chats/{chat}/stats", "/search", "/messages/{id}/context", "/links", "/media/dl/{token}"} {
+	for _, p := range []string{"/health", "/chats", "/chats/{chat}/messages", "/chats/{chat}/messages/{id}/media", "/chats/{chat}/stats", "/search", "/messages/{id}/context", "/links", "/media/dl/{token}", "/mcp/media/dl/{token}"} {
 		path := p
 		r.MethodNotAllowed(func(w http.ResponseWriter, req *http.Request) {
 			_ = path
@@ -283,18 +284,29 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 		})
 	}
 
-	if cfg.MCPHandler != nil {
-		r.Route("/mcp", func(mr chi.Router) {
-			mr.Use(s.rateLimitByIP(s.mcpLimiter))
-			if authMW != nil {
-				mr.Use(authMW)
+	r.Route("/mcp", func(mr chi.Router) {
+		mr.Group(func(dlr chi.Router) {
+			dlr.Use(s.methodGuard)
+			dlr.Use(s.rateLimitMiddleware)
+			if cfg.Store != nil && (cfg.AuditEnabled || cfg.AuditChecker != nil) {
+				dlr.Use(s.auditMiddleware)
 			}
-			mr.Use(s.pauseGuard)
-			mr.Use(s.mediaDownloadContextMiddleware)
-			mr.Handle("/", cfg.MCPHandler)
-			mr.Handle("/*", cfg.MCPHandler)
+			dlr.Use(s.pauseGuard)
+			dlr.Handle("/media/dl/{token}", http.HandlerFunc(s.handleSignedMediaDownload))
 		})
-	}
+		if cfg.MCPHandler != nil {
+			mr.Group(func(mcpr chi.Router) {
+				mcpr.Use(s.rateLimitByIP(s.mcpLimiter))
+				if authMW != nil {
+					mcpr.Use(authMW)
+				}
+				mcpr.Use(s.pauseGuard)
+				mcpr.Use(s.mediaDownloadContextMiddleware)
+				mcpr.Handle("/", cfg.MCPHandler)
+				mcpr.Handle("/*", cfg.MCPHandler)
+			})
+		}
+	})
 
 	r.Route("/api/admin", func(ar chi.Router) {
 		ar.Use(s.adminOriginGuard)
@@ -526,6 +538,9 @@ func (s *Server) isAuditEnabled() bool {
 }
 
 func sanitizeRequestPath(p string) string {
+	if strings.HasPrefix(p, "/mcp/media/dl/") {
+		return "/mcp/media/dl/[redacted]"
+	}
 	if strings.HasPrefix(p, "/media/dl/") {
 		return "/media/dl/[redacted]"
 	}

@@ -302,8 +302,9 @@ export function ConnectorsPage() {
         <li>
           Videos, PDFs, Office documents, archives, and larger files return rich JSON metadata with
           a short-lived HMAC-signed <code className="rounded bg-secondary px-1 py-0.5 text-xs">download_url</code>{" "}
-          proxied directly by reed (<code className="rounded bg-secondary px-1 py-0.5 text-xs">GET /media/dl/&#123;token&#125;</code>)
-          for both local disk and Crate backends, keeping Crate and S3 isolated on loopback.
+          proxied directly by reed (<code className="rounded bg-secondary px-1 py-0.5 text-xs">GET /mcp/media/dl/&#123;token&#125;</code>)
+          for both local disk and Crate backends, keeping Crate and S3 isolated on loopback and
+          working automatically behind existing <code className="rounded bg-secondary px-1 py-0.5 text-xs">/mcp/*</code> reverse proxies.
         </li>
       </ul>
     </>

@@ -68,7 +68,7 @@ func TestMCPToolHandlers(t *testing.T) {
 				_, _ = w.Write([]byte("imgdata"))
 			}
 		case "/chats/Klien A/messages/vid1/media":
-			_, _ = w.Write([]byte(`{"chat":"Klien A","message_id":"vid1","type":"video","media_mimetype":"video/mp4","media_size":1024,"storage":"crate","download_url":"https://reed.example.ts.net/media/dl/signed.token","download_url_expires_seconds":900}`))
+			_, _ = w.Write([]byte(`{"chat":"Klien A","message_id":"vid1","type":"video","media_mimetype":"video/mp4","media_size":1024,"storage":"crate","download_url":"https://reed.example.ts.net/mcp/media/dl/signed.token","download_url_expires_seconds":900}`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -496,10 +496,10 @@ func TestEmbeddedMCPGetMessageMediaSignedURLs(t *testing.T) {
 		if err := json.Unmarshal([]byte(txt), &meta); err != nil {
 			t.Fatalf("decode %s metadata: %v (%s)", tc.msgID, err, txt)
 		}
-		if meta.Storage != tc.storage || meta.ExpiresSec != 900 || !strings.HasPrefix(meta.DownloadURL, "https://reed.example.ts.net/media/dl/") {
+		if meta.Storage != tc.storage || meta.ExpiresSec != 900 || !strings.HasPrefix(meta.DownloadURL, "https://reed.example.ts.net/mcp/media/dl/") {
 			t.Fatalf("unexpected %s metadata: %s", tc.msgID, txt)
 		}
-		signedTok := strings.TrimPrefix(meta.DownloadURL, "https://reed.example.ts.net/media/dl/")
+		signedTok := strings.TrimPrefix(meta.DownloadURL, "https://reed.example.ts.net/mcp/media/dl/")
 		claims, err := signer.Verify(signedTok)
 		if err != nil {
 			t.Fatalf("Verify(%s) failed: %v", tc.msgID, err)

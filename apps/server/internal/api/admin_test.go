@@ -463,7 +463,7 @@ func TestConnectorsAdminAndMediaMCP(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &metaResp); err != nil {
 		t.Fatalf("decode media meta: %v", err)
 	}
-	if !strings.HasPrefix(metaResp.DownloadURL, "https://reed.example.ts.net/media/dl/") || metaResp.ExpiresSec != 900 || metaResp.StorageKey != "chat_a/VID1.mp4" {
+	if !strings.HasPrefix(metaResp.DownloadURL, "https://reed.example.ts.net/mcp/media/dl/") || metaResp.ExpiresSec != 900 || metaResp.StorageKey != "chat_a/VID1.mp4" {
 		t.Fatalf("unexpected media meta payload: %s", rec.Body.String())
 	}
 	if strings.Contains(rec.Body.String(), "127.0.0.1:3900") {
@@ -560,7 +560,7 @@ func TestConnectorsAdminAndMediaMCP(t *testing.T) {
 	if err := json.Unmarshal([]byte(vidText), &mcpVidMeta); err != nil {
 		t.Fatalf("decode MCP VID1 metadata: %v (%s)", err, vidText)
 	}
-	if !strings.HasPrefix(mcpVidMeta.DownloadURL, "https://reed.example.ts.net/media/dl/") || mcpVidMeta.StorageKey != "chat_a/VID1.mp4" {
+	if !strings.HasPrefix(mcpVidMeta.DownloadURL, "https://reed.example.ts.net/mcp/media/dl/") || mcpVidMeta.StorageKey != "chat_a/VID1.mp4" {
 		t.Fatalf("expected signed reed URL & crate key for VID1, got %s", vidText)
 	}
 	if strings.Contains(vidText, "127.0.0.1:3900") {

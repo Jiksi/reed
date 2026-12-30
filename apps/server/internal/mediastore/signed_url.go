@@ -223,7 +223,7 @@ func BuildDownloadURL(origin, token string) string {
 	if base == "" || strings.TrimSpace(token) == "" {
 		return ""
 	}
-	return base + "/media/dl/" + token
+	return base + "/mcp/media/dl/" + token
 }
 
 type DownloadURLBuilder func(info store.MessageMediaInfo, tokenName string, scope store.Scope) (downloadURL string, expiresSeconds int, ok bool)
