@@ -6,7 +6,7 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ### MCP & API
 
-- Added: Serve non-inline MCP and REST media downloads through short-lived HMAC-signed reed URLs (`GET /media/dl/{token}`) for both local disk and Crate storage.
+- Added: Serve non-inline MCP and REST media downloads through short-lived HMAC-signed reed URLs (`GET /media/dl/{token}`) for both local disk and Crate storage. ([#49](https://github.com/Jiksi/reed/pull/49))
 
 ### Dashboard
 
