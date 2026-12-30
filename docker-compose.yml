@@ -1,7 +1,7 @@
 version: "3.8"
 
 # Uses network_mode: host because reed strictly enforces loopback-only listen
-# (127.0.0.1:8787) and reed-app proxies /api/*, /mcp, and /health to it.
+# (127.0.0.1:8787) and reed-app proxies /api/*, /mcp, /media/dl/*, and /health to it.
 # Override TZ or REED_APP_PORT in a local .env file (e.g., REED_APP_PORT=8081,
 # TZ=Asia/Makassar when port 3000 is already used by another service).
 services:

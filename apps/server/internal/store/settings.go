@@ -2,7 +2,11 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -161,4 +165,53 @@ func (s *Store) SaveAppSettings(ctx context.Context, cfg AppSettings) error {
 		}
 	}
 	return tx.Commit()
+}
+
+const mediaDownloadSecretKey = "media_download_secret"
+
+func (s *Store) GetOrCreateMediaSigningSecret(ctx context.Context) ([]byte, error) {
+	if s == nil || s.db == nil {
+		return nil, errors.New("store is not initialized")
+	}
+
+	readExisting := func() ([]byte, bool, error) {
+		var rawHex string
+		err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, mediaDownloadSecretKey).Scan(&rawHex)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, false, nil
+		}
+		if err != nil {
+			return nil, false, fmt.Errorf("read media signing secret: %w", err)
+		}
+		decoded, decErr := hex.DecodeString(strings.TrimSpace(rawHex))
+		if decErr != nil || len(decoded) < 16 {
+			return nil, false, nil
+		}
+		return decoded, true, nil
+	}
+
+	if existing, ok, err := readExisting(); err != nil {
+		return nil, err
+	} else if ok {
+		return existing, nil
+	}
+
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return nil, fmt.Errorf("generate media signing secret: %w", err)
+	}
+	encoded := hex.EncodeToString(buf)
+
+	if _, err := s.db.ExecContext(ctx, `
+		INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)
+	`, mediaDownloadSecretKey, encoded); err != nil {
+		return nil, fmt.Errorf("persist media signing secret: %w", err)
+	}
+
+	if persisted, ok, err := readExisting(); err != nil {
+		return nil, err
+	} else if ok {
+		return persisted, nil
+	}
+	return buf, nil
 }

@@ -91,7 +91,7 @@ export function McpPage() {
             <code key="t7" className="text-foreground">get_message_media</code>,
             <code>chat, message_id</code>,
             <code>account</code>,
-            "Retrieve inline images/audio (<= 4 MB) or metadata + pre-signed URLs for videos/files (Local Disk or Crate).",
+            "Retrieve inline images/audio (<= 4 MB), text documents (<= 256 KB), or metadata + short-lived signed reed download URLs for videos/files (Local Disk or Crate).",
           ],
         ]}
       />
@@ -118,7 +118,9 @@ export function RestApiPage() {
         </li>
         <li>
           <strong className="text-foreground">Bearer Authentication:</strong> Every endpoint except{" "}
-          <code className="rounded bg-secondary px-1 py-0.5 text-xs">/health</code> requires{" "}
+          <code className="rounded bg-secondary px-1 py-0.5 text-xs">/health</code> and{" "}
+          <code className="rounded bg-secondary px-1 py-0.5 text-xs">/media/dl/&#123;token&#125;</code>{" "}
+          (which verifies a short-lived HMAC-signed download token) requires{" "}
           <code className="rounded bg-secondary px-1 py-0.5 text-xs">Authorization: Bearer &lt;token&gt;</code>.
         </li>
         <li>
@@ -154,7 +156,12 @@ export function RestApiPage() {
           [
             <code key="e4" className="text-foreground">GET /chats/&#123;chat&#125;/messages/&#123;id&#125;/media</code>,
             <code>account, meta=1</code>,
-            "Stream stored attachment or return JSON metadata & Crate pre-signed URL.",
+            "Stream stored attachment or return JSON metadata with a short-lived signed reed download URL.",
+          ],
+          [
+            <code key="e4b" className="text-foreground">GET /media/dl/&#123;token&#125;</code>,
+            "—",
+            "Stream a non-inline attachment via a short-lived HMAC-signed reed URL (GET-only, enforces pause, scope, and audit logging).",
           ],
           [
             <code key="e5" className="text-foreground">GET /chats/&#123;chat&#125;/stats</code>,

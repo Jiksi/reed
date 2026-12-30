@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Jiksi/reed/apps/server/internal/mediastore"
 	"github.com/Jiksi/reed/apps/server/internal/privacy"
 	"github.com/Jiksi/reed/apps/server/internal/store"
 	mcplib "github.com/mark3labs/mcp-go/mcp"
@@ -65,7 +68,7 @@ func TestMCPToolHandlers(t *testing.T) {
 				_, _ = w.Write([]byte("imgdata"))
 			}
 		case "/chats/Klien A/messages/vid1/media":
-			_, _ = w.Write([]byte(`{"chat":"Klien A","message_id":"vid1","type":"video","media_mimetype":"video/mp4","media_size":1024,"storage":"crate","download_url":"http://127.0.0.1:3900/reed-media/vid1.mp4"}`))
+			_, _ = w.Write([]byte(`{"chat":"Klien A","message_id":"vid1","type":"video","media_mimetype":"video/mp4","media_size":1024,"storage":"crate","download_url":"https://reed.example.ts.net/media/dl/signed.token","download_url_expires_seconds":900}`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -395,5 +398,114 @@ func TestEmbeddedMCPMultiAccountFilteringAndDisambiguation(t *testing.T) {
 	listTxt := listRes.Content[0].(mcplib.TextContent).Text
 	if strings.Contains(listTxt, "Default") || !strings.Contains(listTxt, `"accounts":["Work"]`) {
 		t.Fatalf("unexpected workSrv list_chats payload: %s", listTxt)
+	}
+}
+
+func TestEmbeddedMCPGetMessageMediaSignedURLs(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer st.Close()
+
+	jid := "628111111111@s.whatsapp.net"
+	if err := st.UpsertAllowedChat(ctx, store.AllowedChatEntry{JID: jid, Label: "Docs Chat"}); err != nil {
+		t.Fatal(err)
+	}
+
+	localDir := t.TempDir()
+	pdfRel := "default/docs/report.pdf"
+	pdfAbs := filepath.Join(localDir, filepath.FromSlash(pdfRel))
+	if err := os.MkdirAll(filepath.Dir(pdfAbs), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pdfAbs, []byte("%PDF-1.4 sample"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Now().Unix()
+	if err := st.SaveMessage(ctx, store.MessageRecord{
+		ID:             "PDF1",
+		ChatJID:        jid,
+		SenderName:     "Alice",
+		Timestamp:      now - 20,
+		MsgType:        "document",
+		MediaFilename:  "report.pdf",
+		MediaMimetype:  "application/pdf",
+		MediaSize:      15,
+		MediaLocalPath: pdfRel,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveMessage(ctx, store.MessageRecord{
+		ID:             "VID1",
+		ChatJID:        jid,
+		SenderName:     "Alice",
+		Timestamp:      now - 10,
+		MsgType:        "video",
+		MediaFilename:  "demo.mp4",
+		MediaMimetype:  "video/mp4",
+		MediaSize:      1024,
+		MediaLocalPath: "crate://reed-media/default/docs/demo.mp4",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	mediaStore := mediastore.NewManager(localDir, store.DefaultCrateConnectorConfig())
+	signer, err := mediastore.NewDownloadSigner([]byte("0123456789abcdef0123456789abcdef"), 15*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokScope := store.Scope{AllowedChats: []string{"Docs Chat"}, MaxAgeDays: 30, EnforceScope: true}
+	srv := NewEmbeddedMCPServer(
+		st,
+		nil,
+		false,
+		func(context.Context) (string, store.Scope) { return "mcp-docs", tokScope },
+		WithMediaStore(mediaStore),
+		WithMediaSigner(signer, "https://reed.example.ts.net"),
+	)
+	tool := srv.GetTool("get_message_media")
+	if tool == nil {
+		t.Fatal("get_message_media tool missing")
+	}
+
+	for _, tc := range []struct {
+		msgID   string
+		storage string
+	}{
+		{msgID: "PDF1", storage: "local"},
+		{msgID: "VID1", storage: "crate"},
+	} {
+		res, err := tool.Handler(ctx, mcplib.CallToolRequest{
+			Params: mcplib.CallToolParams{
+				Name:      "get_message_media",
+				Arguments: map[string]any{"chat": "Docs Chat", "message_id": tc.msgID},
+			},
+		})
+		if err != nil || res.IsError {
+			t.Fatalf("get_message_media(%s) failed: err=%v res=%+v", tc.msgID, err, res)
+		}
+		txt := res.Content[0].(mcplib.TextContent).Text
+		var meta struct {
+			Storage     string `json:"storage"`
+			DownloadURL string `json:"download_url"`
+			ExpiresSec  int    `json:"download_url_expires_seconds"`
+		}
+		if err := json.Unmarshal([]byte(txt), &meta); err != nil {
+			t.Fatalf("decode %s metadata: %v (%s)", tc.msgID, err, txt)
+		}
+		if meta.Storage != tc.storage || meta.ExpiresSec != 900 || !strings.HasPrefix(meta.DownloadURL, "https://reed.example.ts.net/media/dl/") {
+			t.Fatalf("unexpected %s metadata: %s", tc.msgID, txt)
+		}
+		signedTok := strings.TrimPrefix(meta.DownloadURL, "https://reed.example.ts.net/media/dl/")
+		claims, err := signer.Verify(signedTok)
+		if err != nil {
+			t.Fatalf("Verify(%s) failed: %v", tc.msgID, err)
+		}
+		if claims.ChatJID != jid || claims.MessageID != tc.msgID || claims.TokenName != "mcp-docs" || !claims.Scope.EnforceScope {
+			t.Fatalf("unexpected verified claims for %s: %+v", tc.msgID, claims)
+		}
 	}
 }

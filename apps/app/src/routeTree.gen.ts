@@ -20,6 +20,7 @@ import { Route as McpSplatRouteImport } from './routes/mcp/$'
 import { Route as AppAuthedIndexRouteImport } from './routes/app/_authed/index'
 import { Route as AppAuthedSplatRouteImport } from './routes/app/_authed/$'
 import { Route as AppInviteTokenRouteImport } from './routes/app/invite.$token'
+import { Route as MediaDlSplatRouteImport } from './routes/media/dl/$'
 import { Route as AppAuthedUiAuditRouteImport } from './routes/app/_authed/ui/audit'
 import { Route as AppAuthedUiChatsRouteImport } from './routes/app/_authed/ui/chats'
 import { Route as AppAuthedUiConnectorsRouteImport } from './routes/app/_authed/ui/connectors'
@@ -81,6 +82,11 @@ const AppInviteTokenRoute = AppInviteTokenRouteImport.update({
   path: '/invite/$token',
   getParentRoute: () => AppRoute,
 } as any)
+const MediaDlSplatRoute = MediaDlSplatRouteImport.update({
+  id: '/media/dl/$',
+  path: '/media/dl/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppAuthedUiAuditRoute = AppAuthedUiAuditRouteImport.update({
   id: '/ui/audit',
   path: '/ui/audit',
@@ -122,6 +128,7 @@ export interface FileRoutesByFullPath {
   '/mcp/$': typeof McpSplatRoute
   '/app/$': typeof AppAuthedSplatRoute
   '/app/invite/$token': typeof AppInviteTokenRoute
+  '/media/dl/$': typeof MediaDlSplatRoute
   '/app/': typeof AppAuthedIndexRoute
   '/app/ui/audit': typeof AppAuthedUiAuditRoute
   '/app/ui/chats': typeof AppAuthedUiChatsRoute
@@ -140,6 +147,7 @@ export interface FileRoutesByTo {
   '/mcp/$': typeof McpSplatRoute
   '/app/$': typeof AppAuthedSplatRoute
   '/app/invite/$token': typeof AppInviteTokenRoute
+  '/media/dl/$': typeof MediaDlSplatRoute
   '/app/ui/audit': typeof AppAuthedUiAuditRoute
   '/app/ui/chats': typeof AppAuthedUiChatsRoute
   '/app/ui/connectors': typeof AppAuthedUiConnectorsRoute
@@ -159,6 +167,7 @@ export interface FileRoutesById {
   '/mcp/$': typeof McpSplatRoute
   '/app/_authed/$': typeof AppAuthedSplatRoute
   '/app/invite/$token': typeof AppInviteTokenRoute
+  '/media/dl/$': typeof MediaDlSplatRoute
   '/app/_authed/': typeof AppAuthedIndexRoute
   '/app/_authed/ui/audit': typeof AppAuthedUiAuditRoute
   '/app/_authed/ui/chats': typeof AppAuthedUiChatsRoute
@@ -179,6 +188,7 @@ export interface FileRouteTypes {
     | '/mcp/$'
     | '/app/$'
     | '/app/invite/$token'
+    | '/media/dl/$'
     | '/app/'
     | '/app/ui/audit'
     | '/app/ui/chats'
@@ -197,6 +207,7 @@ export interface FileRouteTypes {
     | '/mcp/$'
     | '/app/$'
     | '/app/invite/$token'
+    | '/media/dl/$'
     | '/app/ui/audit'
     | '/app/ui/chats'
     | '/app/ui/connectors'
@@ -215,6 +226,7 @@ export interface FileRouteTypes {
     | '/mcp/$'
     | '/app/_authed/$'
     | '/app/invite/$token'
+    | '/media/dl/$'
     | '/app/_authed/'
     | '/app/_authed/ui/audit'
     | '/app/_authed/ui/chats'
@@ -230,6 +242,7 @@ export interface RootRouteChildren {
   HealthRoute: typeof HealthRoute
   McpRoute: typeof McpRouteWithChildren
   ApiSplatRoute: typeof ApiSplatRoute
+  MediaDlSplatRoute: typeof MediaDlSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -310,6 +323,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/app/invite/$token'
       preLoaderRoute: typeof AppInviteTokenRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/media/dl/$': {
+      id: '/media/dl/$'
+      path: '/media/dl/$'
+      fullPath: '/media/dl/$'
+      preLoaderRoute: typeof MediaDlSplatRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/app/_authed/ui/audit': {
       id: '/app/_authed/ui/audit'
@@ -412,6 +432,7 @@ const rootRouteChildren: RootRouteChildren = {
   HealthRoute: HealthRoute,
   McpRoute: McpRouteWithChildren,
   ApiSplatRoute: ApiSplatRoute,
+  MediaDlSplatRoute: MediaDlSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -4,6 +4,10 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ## Unreleased
 
+### MCP & API
+
+- Added: Serve non-inline MCP and REST media downloads through short-lived HMAC-signed reed URLs (`GET /media/dl/{token}`) for both local disk and Crate storage.
+
 ### Dashboard
 
 - Fixed: Stabilized Whitelist & Sync table column widths across tabs and improved right-edge spacing for the Actions & Sync column. ([#47](https://github.com/Jiksi/reed/pull/47))

@@ -101,20 +101,41 @@ type ServerConfig struct {
 	MCPHandler       http.Handler
 	MediaDir         string
 	MediaStore       *mediastore.Manager
+	MediaSigner      *mediastore.DownloadSigner
 	PauseChecker     func() bool
 	AuditEnabled     bool
 	AuditChecker     func() bool
 }
 
-type auditCountKey struct{}
+type auditMeta struct {
+	count     int
+	tokenName string
+	params    string
+	hasParams bool
+}
 
-func withAuditCounter(ctx context.Context, n *int) context.Context {
-	return context.WithValue(ctx, auditCountKey{}, n)
+type auditMetaKey struct{}
+
+func withAuditMeta(ctx context.Context, meta *auditMeta) context.Context {
+	return context.WithValue(ctx, auditMetaKey{}, meta)
 }
 
 func setAuditCount(ctx context.Context, n int) {
-	if ptr, ok := ctx.Value(auditCountKey{}).(*int); ok && ptr != nil {
-		*ptr = n
+	if meta, ok := ctx.Value(auditMetaKey{}).(*auditMeta); ok && meta != nil {
+		meta.count = n
+	}
+}
+
+func setAuditTokenName(ctx context.Context, name string) {
+	if meta, ok := ctx.Value(auditMetaKey{}).(*auditMeta); ok && meta != nil && strings.TrimSpace(name) != "" {
+		meta.tokenName = strings.TrimSpace(name)
+	}
+}
+
+func setAuditParams(ctx context.Context, params string) {
+	if meta, ok := ctx.Value(auditMetaKey{}).(*auditMeta); ok && meta != nil {
+		meta.params = params
+		meta.hasParams = true
 	}
 }
 
@@ -125,6 +146,7 @@ type Server struct {
 	authLimiter *rateLimiter
 	mcpLimiter  *rateLimiter
 	challenges  *challengeStore
+	mediaSigner *mediastore.DownloadSigner
 }
 
 func ValidateListenAddr(addr string) error {
@@ -172,12 +194,30 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 		cfg.MediaStore = mediastore.NewManager(cfg.MediaDir, store.CrateConnectorConfig{})
 	}
 
+	mediaSigner := cfg.MediaSigner
+	if mediaSigner == nil {
+		var secret []byte
+		if cfg.Store != nil {
+			if sBytes, err := cfg.Store.GetOrCreateMediaSigningSecret(context.Background()); err == nil {
+				secret = sBytes
+			} else {
+				cfg.Logger.Warn("failed to load persisted media signing secret; using ephemeral key", "err", err)
+			}
+		}
+		var err error
+		mediaSigner, err = mediastore.NewDownloadSigner(secret, mediastore.DefaultDownloadTTL)
+		if err != nil {
+			return nil, fmt.Errorf("init media download signer: %w", err)
+		}
+	}
+
 	s := &Server{
 		cfg:         cfg,
 		limiter:     newRateLimiter(cfg.RateLimitPerMn, time.Minute),
 		authLimiter: newRateLimiter(20, time.Minute),
 		mcpLimiter:  newRateLimiter(cfg.RateLimitPerMn, time.Minute),
 		challenges:  newChallengeStore(),
+		mediaSigner: mediaSigner,
 	}
 
 	authMW := cfg.AuthMiddleware
@@ -194,6 +234,7 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			if req.URL.Path == "/api/admin/events" ||
 				strings.HasPrefix(req.URL.Path, "/api/admin/media/") ||
+				strings.HasPrefix(req.URL.Path, "/media/dl/") ||
 				strings.HasSuffix(req.URL.Path, "/media") {
 				next.ServeHTTP(w, req)
 				return
@@ -223,10 +264,18 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 			pr.Get("/messages/{id}/context", s.handleGetContext)
 			pr.Get("/links", s.handleListLinks)
 		})
+
+		gr.Group(func(mr chi.Router) {
+			if cfg.Store != nil && (cfg.AuditEnabled || cfg.AuditChecker != nil) {
+				mr.Use(s.auditMiddleware)
+			}
+			mr.Use(s.pauseGuard)
+			mr.Get("/media/dl/{token}", s.handleSignedMediaDownload)
+		})
 	}
 	r.Group(aiGroup)
 
-	for _, p := range []string{"/health", "/chats", "/chats/{chat}/messages", "/chats/{chat}/messages/{id}/media", "/chats/{chat}/stats", "/search", "/messages/{id}/context", "/links"} {
+	for _, p := range []string{"/health", "/chats", "/chats/{chat}/messages", "/chats/{chat}/messages/{id}/media", "/chats/{chat}/stats", "/search", "/messages/{id}/context", "/links", "/media/dl/{token}"} {
 		path := p
 		r.MethodNotAllowed(func(w http.ResponseWriter, req *http.Request) {
 			_ = path
@@ -241,6 +290,7 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 				mr.Use(authMW)
 			}
 			mr.Use(s.pauseGuard)
+			mr.Use(s.mediaDownloadContextMiddleware)
 			mr.Handle("/", cfg.MCPHandler)
 			mr.Handle("/*", cfg.MCPHandler)
 		})
@@ -475,23 +525,151 @@ func (s *Server) isAuditEnabled() bool {
 	return s.cfg.AuditEnabled
 }
 
+func sanitizeRequestPath(p string) string {
+	if strings.HasPrefix(p, "/media/dl/") {
+		return "/media/dl/[redacted]"
+	}
+	return p
+}
+
+func isValidRequestHost(host string) bool {
+	if host == "" || strings.ContainsAny(host, " \t\r\n/\\@?#") {
+		return false
+	}
+	u, err := url.Parse("http://" + host)
+	return err == nil && u.Host == host && u.Hostname() != ""
+}
+
+func (s *Server) requestOrigin(r *http.Request) string {
+	pubOrigin := ""
+	pubHost := ""
+	pubScheme := ""
+	if rawPub := strings.TrimRight(strings.TrimSpace(s.cfg.PublicURL), "/"); rawPub != "" {
+		if u, err := url.Parse(rawPub); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
+			pubOrigin = rawPub
+			pubHost = strings.ToLower(u.Hostname())
+			pubScheme = u.Scheme
+		}
+	}
+
+	if r != nil {
+		remoteHost, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
+		if err != nil {
+			remoteHost = strings.TrimSpace(r.RemoteAddr)
+		}
+		fromLoopback := isLoopbackHost(remoteHost)
+
+		proto := ""
+		if fromLoopback {
+			if xfp := strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")); xfp != "" {
+				first := strings.ToLower(strings.TrimSpace(strings.Split(xfp, ",")[0]))
+				if first == "http" || first == "https" {
+					proto = first
+				}
+			}
+		}
+		if proto == "" && r.TLS != nil {
+			proto = "https"
+		}
+
+		resolveScheme := func(host string) string {
+			if proto != "" {
+				return proto
+			}
+			if pubScheme == "https" && pubHost != "" {
+				h, _ := splitHostPortDefault(host, "https")
+				if strings.EqualFold(h, pubHost) {
+					return "https"
+				}
+			}
+			return "http"
+		}
+
+		if fromLoopback {
+			if xfh := strings.TrimSpace(r.Header.Get("X-Forwarded-Host")); xfh != "" {
+				first := strings.TrimSpace(strings.Split(xfh, ",")[0])
+				if isValidRequestHost(first) {
+					return resolveScheme(first) + "://" + first
+				}
+			}
+		}
+
+		reqHost := strings.TrimSpace(r.Host)
+		if isValidRequestHost(reqHost) {
+			h, _ := splitHostPortDefault(reqHost, "http")
+			if !isLoopbackHost(h) {
+				return resolveScheme(reqHost) + "://" + reqHost
+			}
+			if pubOrigin != "" {
+				return pubOrigin
+			}
+			return resolveScheme(reqHost) + "://" + reqHost
+		}
+	}
+
+	if pubOrigin != "" {
+		return pubOrigin
+	}
+	if listen := strings.TrimSpace(s.cfg.Listen); listen != "" {
+		return "http://" + listen
+	}
+	return ""
+}
+
+func (s *Server) buildSignedMediaURL(origin string, info store.MessageMediaInfo, tokenName string, scope store.Scope) (string, int, bool) {
+	if s.mediaSigner == nil || strings.TrimSpace(origin) == "" {
+		return "", 0, false
+	}
+	token, expiresSec, err := s.mediaSigner.Sign(mediastore.DownloadClaims{
+		AccountID: info.AccountID,
+		ChatJID:   info.ChatJID,
+		MessageID: info.MessageID,
+		TokenName: tokenName,
+		Scope:     scope,
+	})
+	if err != nil {
+		return "", 0, false
+	}
+	dlURL := mediastore.BuildDownloadURL(origin, token)
+	if dlURL == "" {
+		return "", 0, false
+	}
+	return dlURL, expiresSec, true
+}
+
+func (s *Server) mediaDownloadContextMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := s.requestOrigin(r)
+		ctx := mediastore.WithDownloadURLBuilder(r.Context(), func(info store.MessageMediaInfo, tokenName string, scope store.Scope) (string, int, bool) {
+			return s.buildSignedMediaURL(origin, info, tokenName, scope)
+		})
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
 func (s *Server) auditMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.isAuditEnabled() {
 			next.ServeHTTP(w, r)
 			return
 		}
-		var nResults int
-		ctx := withAuditCounter(r.Context(), &nResults)
+		meta := &auditMeta{
+			tokenName: TokenNameFromContext(r.Context()),
+		}
+		ctx := withAuditMeta(r.Context(), meta)
 		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 		next.ServeHTTP(ww, r.WithContext(ctx))
 
+		params := r.URL.RawQuery
+		if meta.hasParams {
+			params = meta.params
+		}
 		if err := s.cfg.Store.RecordAudit(
 			r.Context(),
-			TokenNameFromContext(ctx),
-			r.URL.Path,
-			r.URL.RawQuery,
-			nResults,
+			meta.tokenName,
+			sanitizeRequestPath(r.URL.Path),
+			params,
+			meta.count,
 			ww.Status(),
 		); err != nil {
 			s.cfg.Logger.Warn("failed to record audit log", "err", err)
@@ -522,7 +700,7 @@ func (s *Server) safeLogger(next http.Handler) http.Handler {
 		next.ServeHTTP(ww, r)
 		s.cfg.Logger.Info("http_request",
 			"method", r.Method,
-			"path", r.URL.Path,
+			"path", sanitizeRequestPath(r.URL.Path),
 			"status", ww.Status(),
 			"duration_ms", time.Since(start).Milliseconds(),
 		)
