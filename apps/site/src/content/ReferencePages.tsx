@@ -119,8 +119,10 @@ export function RestApiPage() {
         <li>
           <strong className="text-foreground">Bearer Authentication:</strong> Every endpoint except{" "}
           <code className="rounded bg-secondary px-1 py-0.5 text-xs">/health</code> and{" "}
-          <code className="rounded bg-secondary px-1 py-0.5 text-xs">/media/dl/&#123;token&#125;</code>{" "}
-          (which verifies a short-lived HMAC-signed download token) requires{" "}
+          <code className="rounded bg-secondary px-1 py-0.5 text-xs">/mcp/media/dl/&#123;token&#125;</code>{" "}
+          (plus alias{" "}
+          <code className="rounded bg-secondary px-1 py-0.5 text-xs">/media/dl/&#123;token&#125;</code>,
+          which verify a short-lived HMAC-signed download token) requires{" "}
           <code className="rounded bg-secondary px-1 py-0.5 text-xs">Authorization: Bearer &lt;token&gt;</code>.
         </li>
         <li>
@@ -159,9 +161,9 @@ export function RestApiPage() {
             "Stream stored attachment or return JSON metadata with a short-lived signed reed download URL.",
           ],
           [
-            <code key="e4b" className="text-foreground">GET /media/dl/&#123;token&#125;</code>,
+            <code key="e4b" className="text-foreground">GET /mcp/media/dl/&#123;token&#125;</code>,
             "—",
-            "Stream a non-inline attachment via a short-lived HMAC-signed reed URL (GET-only, enforces pause, scope, and audit logging).",
+            "Stream a non-inline attachment via a short-lived HMAC-signed reed URL (GET-only, enforces pause, scope, and audit logging; also aliased at /media/dl/{token}).",
           ],
           [
             <code key="e5" className="text-foreground">GET /chats/&#123;chat&#125;/stats</code>,
