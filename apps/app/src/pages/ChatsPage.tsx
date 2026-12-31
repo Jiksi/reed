@@ -231,10 +231,13 @@ export function ChatsPage({
   const chatListRef = useRef<HTMLDivElement>(null)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const searchListRef = useRef<HTMLDivElement>(null)
-  const scrollIntentRef = useRef<ScrollIntent>({ type: "bottom" })
+  const scrollIntentRef = useRef<ScrollIntent>(
+    urlChat && urlMsg ? { type: "message", messageId: urlMsg } : { type: "bottom" }
+  )
   const initialScrollDoneRef = useRef(false)
   const loadingOlderRef = useRef(false)
   const loadingNewerRef = useRef(false)
+  const loadingContextRef = useRef(false)
   const msgReqSeqRef = useRef(0)
   const messagesRef = useRef<AdminMessage[]>(messages)
   messagesRef.current = messages
@@ -573,7 +576,7 @@ export function ChatsPage({
           before: beforeTS,
         })
         if (reqSeq !== msgReqSeqRef.current) return
-        if (silent && !beforeTS && hasMoreNewerRef.current) return
+        if (silent && !beforeTS && (hasMoreNewerRef.current || loadingContextRef.current)) return
 
         const chronological = [...res.messages].reverse()
         if (beforeTS) {
@@ -609,7 +612,7 @@ export function ChatsPage({
             loadingOlderRef.current = false
             setLoadingOlder(false)
           }
-        } else if (!silent && reqSeq === msgReqSeqRef.current) {
+        } else if (reqSeq === msgReqSeqRef.current) {
           setLoadingMsgs(false)
         }
       }
@@ -621,6 +624,7 @@ export function ChatsPage({
     async (chatRef: string, accountRef: string | undefined, targetMsgId: string) => {
       if (!chatRef || !targetMsgId) return
       const reqSeq = ++msgReqSeqRef.current
+      loadingContextRef.current = true
       loadingOlderRef.current = false
       setLoadingOlder(false)
       loadingNewerRef.current = false
@@ -636,6 +640,7 @@ export function ChatsPage({
           after: 25,
         })
         if (reqSeq !== msgReqSeqRef.current) return
+        hasMoreNewerRef.current = res.has_newer
         scrollIntentRef.current = { type: "message", messageId: targetMsgId }
         setMessages(res.messages)
         setHasMoreOlder(res.has_older)
@@ -648,19 +653,20 @@ export function ChatsPage({
             ? t("chats.jumpTargetNotFound")
             : err.message || t("chats.loadMsgsError")
         )
-        setPendingJump(null)
+        hasMoreNewerRef.current = false
         setHasMoreNewer(false)
         const nextAcc = accountRef || ""
         lastHandledUrlRef.current = `${chatRef}|${nextAcc}|`
         onUrlChatChange?.(chatRef, nextAcc || undefined, undefined)
-        await loadMessages(chatRef, accountRef, "all", undefined, false)
+        setPendingJump(null)
       } finally {
         if (reqSeq === msgReqSeqRef.current) {
+          loadingContextRef.current = false
           setLoadingMsgs(false)
         }
       }
     },
-    [loadMessages, onUrlChatChange, t, triggerHighlight]
+    [onUrlChatChange, t, triggerHighlight]
   )
 
   const loadOlderMessages = useCallback(async () => {
@@ -748,6 +754,7 @@ export function ChatsPage({
         const newer = res.messages.filter((m) => !seen.has(m.id))
         return newer.length > 0 ? [...prev, ...newer] : prev
       })
+      hasMoreNewerRef.current = res.has_newer
       setHasMoreNewer(res.has_newer)
     } catch (err: any) {
       if (reqSeq !== msgReqSeqRef.current) return
@@ -790,13 +797,17 @@ export function ChatsPage({
     }
 
     const lastIdx = timelineItems.length - 1
+    if (scrollRafRef.current !== null) {
+      cancelAnimationFrame(scrollRafRef.current)
+    }
     messageVirtualizer.scrollToIndex(lastIdx, { align: "end" })
     scrollIntentRef.current = { type: "none" }
-    requestAnimationFrame(() => {
+    scrollRafRef.current = requestAnimationFrame(() => {
       messageVirtualizer.scrollToIndex(lastIdx, { align: "end" })
       if (scrollContainerRef.current) {
         scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight
       }
+      scrollRafRef.current = null
       initialScrollDoneRef.current = true
     })
   }, [
@@ -825,6 +836,8 @@ export function ChatsPage({
           nonce: jumpNonceRef.current,
         })
       } else {
+        loadingContextRef.current = false
+        hasMoreNewerRef.current = false
         setPendingJump(null)
         setHasMoreNewer(false)
         setHighlightedMsgId(null)
@@ -880,6 +893,8 @@ export function ChatsPage({
       return
     }
 
+    loadingContextRef.current = false
+    hasMoreNewerRef.current = false
     setHasMoreNewer(false)
     initialScrollDoneRef.current = false
     const cached = getMessagesCache(selectedChat, msgType, effectiveChatAccount || "all")
@@ -901,7 +916,7 @@ export function ChatsPage({
     if (eventTick === prevEventTickRef.current) return
     prevEventTickRef.current = eventTick
     refreshChatList()
-    if (selectedChat && !hasMoreNewerRef.current) {
+    if (selectedChat && !hasMoreNewerRef.current && !loadingContextRef.current) {
       loadMessages(selectedChat, effectiveChatAccount, msgType, undefined, true)
     }
   }, [eventTick, refreshChatList, selectedChat, effectiveChatAccount, msgType, loadMessages])
@@ -945,6 +960,8 @@ export function ChatsPage({
   }
 
   const handleMsgTypeChange = (nextType: string) => {
+    loadingContextRef.current = false
+    hasMoreNewerRef.current = false
     setPendingJump(null)
     setHasMoreNewer(false)
     setHighlightedMsgId(null)
@@ -958,15 +975,21 @@ export function ChatsPage({
 
   const handleJumpToLatest = useCallback(() => {
     if (!selectedChat) return
-    setPendingJump(null)
+    const hadPendingJump = pendingJump !== null
+    loadingContextRef.current = false
+    hasMoreNewerRef.current = false
     setHasMoreNewer(false)
     setHighlightedMsgId(null)
     const nextAcc = effectiveChatAccount || ""
     lastHandledUrlRef.current = `${selectedChat}|${nextAcc}|`
     onUrlChatChange?.(selectedChat, nextAcc || undefined, undefined)
-    initialScrollDoneRef.current = false
-    void loadMessages(selectedChat, effectiveChatAccount, msgType, undefined, false)
-  }, [effectiveChatAccount, loadMessages, msgType, onUrlChatChange, selectedChat])
+    if (hadPendingJump) {
+      setPendingJump(null)
+    } else {
+      initialScrollDoneRef.current = false
+      void loadMessages(selectedChat, effectiveChatAccount, msgType, undefined, false)
+    }
+  }, [effectiveChatAccount, loadMessages, msgType, onUrlChatChange, pendingJump, selectedChat])
 
   const handleMobileBack = () => {
     setMobileShowChat(false)
