@@ -6,7 +6,7 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ### Dashboard
 
-- Fixed: Prevent mobile Chat Explorer viewport overscroll from shifting the top header off-screen or exposing a bottom gap.
+- Fixed: Prevent mobile Chat Explorer viewport overscroll from shifting the top header off-screen or exposing a bottom gap. ([#60](https://github.com/Jiksi/reed/pull/60))
 
 ## 0.7.1 (2026-12-30)
 
