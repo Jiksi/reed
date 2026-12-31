@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -214,22 +215,26 @@ func TestSignedMediaDownloadsLocalAndCrate(t *testing.T) {
 		t.Fatalf("GET legacy /media/dl/{token} alias = %d %q", aliasRec.Code, aliasRec.Body.String())
 	}
 
-	// 3. Audit log recorded the download under issuing token name without leaking the raw signed token.
+	// 3. Audit log recorded both /mcp/media/dl/{token} and /media/dl/{token} downloads under mcp:download_media with chat label params and without leaking the raw signed token.
 	audits, _, err := st.ListAuditLogs(ctx, "", "", 10, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	foundAudit := false
+	downloadAudits := 0
 	for _, entry := range audits {
-		if entry.Endpoint == "/mcp/media/dl/[redacted]" && entry.Token == "ai-client-a" && entry.Status == http.StatusOK && entry.NResults == 1 {
-			foundAudit = true
+		if entry.Endpoint == "mcp:download_media" &&
+			entry.Token == "ai-client-a" &&
+			entry.Params == "chat=Client A&id=PDF1" &&
+			entry.Status == http.StatusOK &&
+			entry.NResults == 1 {
+			downloadAudits++
 		}
 		if strings.Contains(entry.Endpoint, pdfToken) || strings.Contains(entry.Params, pdfToken) {
 			t.Fatalf("raw signed token leaked into audit log entry: %+v", entry)
 		}
 	}
-	if !foundAudit {
-		t.Fatalf("expected sanitized audit log entry for signed download, got %+v", audits)
+	if downloadAudits != 2 {
+		t.Fatalf("expected 2 normalized mcp:download_media audit log entries for /mcp/media/dl/ and /media/dl/, got %d (%+v)", downloadAudits, audits)
 	}
 
 	// 4. Crate XLSX via Streamable HTTP MCP returns signed reed URL (never calling Crate /api/v1/presign).
@@ -302,6 +307,24 @@ func TestSignedMediaDownloadsLocalAndCrate(t *testing.T) {
 	}
 	if xlsxRec.Header().Get("X-Reed-Media-Storage") != "crate" {
 		t.Fatalf("expected crate storage header, got %q", xlsxRec.Header().Get("X-Reed-Media-Storage"))
+	}
+
+	// Verify mcp:get_message_media and mcp:download_media share identical chat-label params for XLSX1.
+	xlsxAudits, _, err := st.ListAuditLogs(ctx, "ai-client-a", "", 20, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gotMCPMetaParams, gotDownloadParams string
+	for _, entry := range xlsxAudits {
+		if entry.Endpoint == "mcp:get_message_media" && strings.Contains(entry.Params, "id=XLSX1") {
+			gotMCPMetaParams = entry.Params
+		}
+		if entry.Endpoint == "mcp:download_media" && strings.Contains(entry.Params, "id=XLSX1") {
+			gotDownloadParams = entry.Params
+		}
+	}
+	if gotMCPMetaParams != "chat=Client A&id=XLSX1" || gotDownloadParams != gotMCPMetaParams {
+		t.Fatalf("expected matching mcp:get_message_media and mcp:download_media params, got meta=%q download=%q", gotMCPMetaParams, gotDownloadParams)
 	}
 
 	// 5. Non-GET methods on /mcp/media/dl/{token} and /media/dl/{token} must return 405 (never hitting MCPHandler or authMW).
@@ -504,5 +527,250 @@ func TestSignedMediaOriginResolutionAndSecretPersistence(t *testing.T) {
 	srv2.Handler().ServeHTTP(w3, httptest.NewRequest(http.MethodGet, parsed.Path, nil))
 	if w3.Code != http.StatusOK || w3.Body.String() != "origin-pdf" {
 		t.Fatalf("expected persisted signing secret across restarts, got %d %q", w3.Code, w3.Body.String())
+	}
+}
+
+func TestSignedMediaAuditNormalizationAndSafeLogger(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer st.Close()
+
+	workAcc, err := st.CreateAccount(ctx, "Work", "blue")
+	if err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+
+	localDir := t.TempDir()
+	for _, rel := range []string{"default/a/def.pdf", "work/b/work.pdf", "default/sec/sec.pdf"} {
+		abs := filepath.Join(localDir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(abs, []byte("synthetic-pdf-"+rel), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	jidDefault := "628111111111@s.whatsapp.net"
+	jidWork := "628222222222@s.whatsapp.net"
+	jidSecret := "628999999999@s.whatsapp.net"
+	if err := st.UpsertAllowedChat(ctx, store.AllowedChatEntry{AccountID: store.DefaultAccountID, JID: jidDefault, Label: "Client A"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertAllowedChat(ctx, store.AllowedChatEntry{AccountID: workAcc.ID, JID: jidWork, Label: "Client B"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertAllowedChat(ctx, store.AllowedChatEntry{AccountID: store.DefaultAccountID, JID: jidSecret, Label: "Private Chat"}); err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Now().Unix()
+	for _, msg := range []store.MessageRecord{
+		{
+			AccountID:      store.DefaultAccountID,
+			ID:             "DEF1",
+			ChatJID:        jidDefault,
+			SenderName:     "Client A",
+			Timestamp:      now - 30,
+			MsgType:        "document",
+			MediaFilename:  "def.pdf",
+			MediaMimetype:  "application/pdf",
+			MediaLocalPath: "default/a/def.pdf",
+		},
+		{
+			AccountID:      workAcc.ID,
+			ID:             "WORK1",
+			ChatJID:        jidWork,
+			SenderName:     "Client B",
+			Timestamp:      now - 20,
+			MsgType:        "document",
+			MediaFilename:  "work.pdf",
+			MediaMimetype:  "application/pdf",
+			MediaLocalPath: "work/b/work.pdf",
+		},
+		{
+			AccountID:      store.DefaultAccountID,
+			ID:             "SEC1",
+			ChatJID:        jidSecret,
+			SenderName:     "Private",
+			Timestamp:      now - 10,
+			MsgType:        "document",
+			MediaFilename:  "sec.pdf",
+			MediaMimetype:  "application/pdf",
+			MediaLocalPath: "default/sec/sec.pdf",
+		},
+	} {
+		if err := st.SaveMessage(ctx, msg); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	fakeNow := time.Unix(1_800_000_000, 0)
+	signer, err := mediastore.NewDownloadSigner([]byte("abcdef0123456789abcdef0123456789"), 15*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer.WithNowFunc(func() time.Time { return fakeNow })
+
+	var logBuf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+
+	var paused atomic.Bool
+	srv, err := NewServer(ServerConfig{
+		Listen:       "127.0.0.1:8787",
+		Store:        st,
+		MediaDir:     localDir,
+		MediaSigner:  signer,
+		Logger:       logger,
+		AuditEnabled: true,
+		PauseChecker: func() bool { return paused.Load() },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := srv.Handler()
+
+	defTok, _, err := signer.Sign(mediastore.DownloadClaims{
+		AccountID: store.DefaultAccountID,
+		ChatJID:   jidDefault,
+		MessageID: "DEF1",
+		TokenName: "ai-audit",
+		Scope:     store.Scope{AllowedChats: []string{"Client A"}, EnforceScope: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	workTok, _, err := signer.Sign(mediastore.DownloadClaims{
+		AccountID: workAcc.ID,
+		ChatJID:   jidWork,
+		MessageID: "WORK1",
+		TokenName: "ai-audit",
+		Scope:     store.Scope{AllowedChats: []string{"Client B"}, AllowedAccounts: []string{workAcc.ID}, EnforceScope: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	oosTok, _, err := signer.Sign(mediastore.DownloadClaims{
+		AccountID: store.DefaultAccountID,
+		ChatJID:   jidSecret,
+		MessageID: "SEC1",
+		TokenName: "ai-audit",
+		Scope:     store.Scope{AllowedChats: []string{"Client A"}, EnforceScope: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	badTok := "bad-signed-token-secret-12345"
+
+	latestAudit := func() store.AuditEntry {
+		t.Helper()
+		entries, _, err := st.ListAuditLogs(ctx, "", "", 1, 0)
+		if err != nil || len(entries) == 0 {
+			t.Fatalf("ListAuditLogs err=%v len=%d", err, len(entries))
+		}
+		return entries[0]
+	}
+
+	// 1. Default account via /mcp/media/dl/{token} omits &account=.
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/mcp/media/dl/"+defTok, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /mcp/media/dl/ default = %d: %s", rec.Code, rec.Body.String())
+	}
+	if e := latestAudit(); e.Endpoint != "mcp:download_media" || e.Params != "chat=Client A&id=DEF1" || e.Token != "ai-audit" || e.Status != http.StatusOK || e.NResults != 1 {
+		t.Fatalf("unexpected default /mcp/media/dl/ audit entry: %+v", e)
+	}
+
+	// 2. Default account via legacy alias /media/dl/{token} records identical normalized audit entry.
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/media/dl/"+defTok, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /media/dl/ default = %d: %s", rec.Code, rec.Body.String())
+	}
+	if e := latestAudit(); e.Endpoint != "mcp:download_media" || e.Params != "chat=Client A&id=DEF1" || e.Token != "ai-audit" || e.Status != http.StatusOK || e.NResults != 1 {
+		t.Fatalf("unexpected default /media/dl/ audit entry: %+v", e)
+	}
+
+	// 3. Non-default account appends &account=<Account> on both /mcp/media/dl/{token} and /media/dl/{token}.
+	for _, path := range []string{"/mcp/media/dl/" + workTok, "/media/dl/" + workTok} {
+		rec = httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d: %s", path, rec.Code, rec.Body.String())
+		}
+		if e := latestAudit(); e.Endpoint != "mcp:download_media" || e.Params != "chat=Client B&id=WORK1&account=Work" || e.Token != "ai-audit" || e.Status != http.StatusOK || e.NResults != 1 {
+			t.Fatalf("unexpected non-default audit entry for %s: %+v", path, e)
+		}
+	}
+
+	// 4. Invalid token fails before resolution: records mcp:download_media with empty params and no raw token.
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/mcp/media/dl/"+badTok+"?probe=1", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("invalid token = %d, want 401", rec.Code)
+	}
+	if e := latestAudit(); e.Endpoint != "mcp:download_media" || e.Params != "" || e.Status != http.StatusUnauthorized || e.NResults != 0 {
+		t.Fatalf("unexpected invalid token audit entry: %+v", e)
+	}
+
+	// 5. Out-of-scope chat fails before resolution: safe fallback without raw token or unauthorized chat label.
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/mcp/media/dl/"+oosTok, nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("out-of-scope token = %d, want 404", rec.Code)
+	}
+	if e := latestAudit(); e.Endpoint != "mcp:download_media" || e.Token != "ai-audit" || e.Params != "chat="+jidSecret+"&id=SEC1" || e.Status != http.StatusNotFound || strings.Contains(e.Params, "Private Chat") {
+		t.Fatalf("unexpected out-of-scope audit entry: %+v", e)
+	}
+
+	// 6. Expired token fails before resolution on legacy alias too.
+	fakeNow = fakeNow.Add(16 * time.Minute)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/media/dl/"+defTok, nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expired token = %d, want 401", rec.Code)
+	}
+	if e := latestAudit(); e.Endpoint != "mcp:download_media" || e.Params != "" || e.Status != http.StatusUnauthorized {
+		t.Fatalf("unexpected expired token audit entry: %+v", e)
+	}
+	fakeNow = time.Unix(1_800_000_000, 0)
+
+	// 7. Paused service still normalizes audit endpoint to mcp:download_media.
+	paused.Store(true)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/mcp/media/dl/"+defTok, nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("paused download = %d, want 503", rec.Code)
+	}
+	if e := latestAudit(); e.Endpoint != "mcp:download_media" || e.Status != http.StatusServiceUnavailable {
+		t.Fatalf("unexpected paused audit entry: %+v", e)
+	}
+	paused.Store(false)
+
+	// 8. Verify no audit log entry or HTTP safeLogger output ever leaks any raw signed token.
+	allAudits, _, err := st.ListAuditLogs(ctx, "", "", 50, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	allTokens := []string{defTok, workTok, oosTok, badTok}
+	for _, entry := range allAudits {
+		for _, tok := range allTokens {
+			if strings.Contains(entry.Endpoint, tok) || strings.Contains(entry.Params, tok) {
+				t.Fatalf("raw signed token %q leaked into audit log entry: %+v", tok, entry)
+			}
+		}
+	}
+
+	httpLogs := logBuf.String()
+	if !strings.Contains(httpLogs, "path=/mcp/media/dl/[redacted]") || !strings.Contains(httpLogs, "path=/media/dl/[redacted]") {
+		t.Fatalf("expected safeLogger to redact signed media paths, got logs:\n%s", httpLogs)
+	}
+	for _, tok := range allTokens {
+		if strings.Contains(httpLogs, tok) {
+			t.Fatalf("raw signed token %q leaked into safeLogger output:\n%s", tok, httpLogs)
+		}
 	}
 }
