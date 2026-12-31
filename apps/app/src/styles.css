@@ -211,6 +211,16 @@
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
+  html[data-viewport-lock="true"],
+  html[data-viewport-lock="true"] body,
+  html:has([data-viewport-lock="true"]),
+  html:has([data-viewport-lock="true"]) body {
+    height: 100dvh;
+    min-height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior-y: none;
+  }
+
   * {
     border-color: hsl(var(--border));
   }

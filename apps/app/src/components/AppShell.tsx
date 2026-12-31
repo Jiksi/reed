@@ -527,8 +527,21 @@ export function AppShell({
   const pageTitle = currentNav ? t(currentNav.labelKey) : "reed"
   const isChatsRoute = pathname.startsWith("/app/ui/chats")
 
+  useEffect(() => {
+    if (!isChatsRoute) return
+    const root = document.documentElement
+    root.setAttribute("data-viewport-lock", "true")
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" })
+    return () => {
+      root.removeAttribute("data-viewport-lock")
+    }
+  }, [isChatsRoute])
+
   return (
-    <SidebarProvider>
+    <SidebarProvider
+      data-viewport-lock={isChatsRoute ? "true" : undefined}
+      className={cn(isChatsRoute && "h-dvh overflow-hidden")}
+    >
       <ReedSidebar
         activeJobsCount={activeJobs.length}
         waStatus={waStatus}
@@ -543,7 +556,7 @@ export function AppShell({
         onSignedOut={onSignedOut}
       />
 
-      <SidebarInset className={cn(isChatsRoute && "h-svh overflow-hidden")}>
+      <SidebarInset className={cn(isChatsRoute && "h-dvh overflow-hidden")}>
         <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-background/95 px-4 backdrop-blur sm:gap-3 sm:px-6">
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <SidebarTrigger className="-ml-1.5 h-8 w-8 shrink-0" />
@@ -669,12 +682,12 @@ export function AppShell({
         </header>
 
         {paused && (
-          <div className="border-b border-warning-border bg-warning-subtle px-4 py-2.5 text-xs font-medium text-warning-foreground sm:px-6">
+          <div className="shrink-0 border-b border-warning-border bg-warning-subtle px-4 py-2.5 text-xs font-medium text-warning-foreground sm:px-6">
             {t("header.pausedBanner")}
           </div>
         )}
         {!paused && selectedAccount?.paused && (
-          <div className="flex items-center gap-2 border-b border-warning-border bg-warning-subtle px-4 py-2.5 text-xs font-medium text-warning-foreground sm:px-6">
+          <div className="flex shrink-0 items-center gap-2 border-b border-warning-border bg-warning-subtle px-4 py-2.5 text-xs font-medium text-warning-foreground sm:px-6">
             <Smartphone className="h-3.5 w-3.5 shrink-0" />
             <span>{t("accounts.accountPausedBanner", { name: selectedAccount.name })}</span>
           </div>
