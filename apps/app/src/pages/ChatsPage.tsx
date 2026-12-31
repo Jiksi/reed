@@ -11,6 +11,7 @@ import React, {
 } from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import {
+  ArrowDown,
   ArrowLeft,
   BarChart3,
   ChevronLeft,
@@ -82,7 +83,8 @@ interface ChatsPageProps {
   eventTick?: number
   urlChat?: string
   urlAccount?: string
-  onUrlChatChange?: (chat?: string, account?: string) => void
+  urlMsg?: string
+  onUrlChatChange?: (chat?: string, account?: string, msg?: string) => void
 }
 
 function getInitials(label: string) {
@@ -100,6 +102,7 @@ function formatDayKey(ts: number) {
 
 type TimelineItem =
   | { kind: "load-older"; key: string }
+  | { kind: "load-newer"; key: string }
   | { kind: "day"; key: string; label: string }
   | {
       kind: "message"
@@ -137,6 +140,7 @@ function formatLastMessagePreview(
 type ScrollIntent =
   | { type: "bottom" }
   | { type: "preserve"; anchorKey: string; anchorOffset: number }
+  | { type: "message"; messageId: string }
   | { type: "none" }
 
 function mergeChronologicalMessages(existing: AdminMessage[], latestBatch: AdminMessage[]): AdminMessage[] {
@@ -162,6 +166,7 @@ export function ChatsPage({
   eventTick = 0,
   urlChat = "",
   urlAccount = "",
+  urlMsg = "",
   onUrlChatChange,
 }: ChatsPageProps) {
   const { language, t } = useLanguage()
@@ -195,19 +200,50 @@ export function ChatsPage({
   const [msgType, setMsgType] = useState("all")
   const [aiView, setAiView] = useState(true)
 
-  const [messages, setMessages] = useState<AdminMessage[]>(() =>
-    urlChat ? getMessagesCache(urlChat, "all", urlAccount || "all") ?? [] : []
-  )
+  const [messages, setMessages] = useState<AdminMessage[]>(() => {
+    if (!urlChat) return []
+    const cached = getMessagesCache(urlChat, "all", urlAccount || "all")
+    if (!cached) return []
+    if (urlMsg && !cached.some((m) => m.id === urlMsg)) return []
+    return cached
+  })
   const [loadingMsgs, setLoadingMsgs] = useState(false)
   const [loadingOlder, setLoadingOlder] = useState(false)
+  const [loadingNewer, setLoadingNewer] = useState(false)
   const [hasMoreOlder, setHasMoreOlder] = useState(false)
+  const [hasMoreNewer, setHasMoreNewer] = useState(false)
+  const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null)
+  const [pendingJump, setPendingJump] = useState<{
+    chat: string
+    account: string
+    msgId: string
+    nonce: number
+  } | null>(() =>
+    urlChat && urlMsg
+      ? {
+          chat: urlChat,
+          account: urlAccount || (selectedAccountId !== "all" ? selectedAccountId : ""),
+          msgId: urlMsg,
+          nonce: 1,
+        }
+      : null
+  )
   const chatListRef = useRef<HTMLDivElement>(null)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const searchListRef = useRef<HTMLDivElement>(null)
   const scrollIntentRef = useRef<ScrollIntent>({ type: "bottom" })
   const initialScrollDoneRef = useRef(false)
   const loadingOlderRef = useRef(false)
+  const loadingNewerRef = useRef(false)
   const msgReqSeqRef = useRef(0)
+  const messagesRef = useRef<AdminMessage[]>(messages)
+  messagesRef.current = messages
+  const hasMoreNewerRef = useRef(hasMoreNewer)
+  hasMoreNewerRef.current = hasMoreNewer
+  const highlightTimerRef = useRef<number | null>(null)
+  const scrollRafRef = useRef<number | null>(null)
+  const jumpNonceRef = useRef(urlChat && urlMsg ? 1 : 0)
+  const lastHandledUrlRef = useRef<string>(`${urlChat}|${urlAccount}|${urlMsg}`)
 
   const [statsOpen, setStatsOpen] = useState(false)
   const [chatStats, setChatStats] = useState<ChatStats | null>(null)
@@ -370,8 +406,14 @@ export function ChatsPage({
         isFirstInGroup: !sameAsPrev,
       })
     }
+    if (hasMoreNewer && messages.length > 0) {
+      items.push({ kind: "load-newer", key: "load-newer" })
+    }
     return items
-  }, [formatDayDivider, hasMoreOlder, messages])
+  }, [formatDayDivider, hasMoreNewer, hasMoreOlder, messages])
+
+  const timelineItemsRef = useRef<TimelineItem[]>(timelineItems)
+  timelineItemsRef.current = timelineItems
 
   const visibleChats = useMemo(() => {
     const q = deferredChatFilter.trim().toLowerCase()
@@ -404,7 +446,7 @@ export function ChatsPage({
     estimateSize: (idx) => {
       const item = timelineItems[idx]
       if (!item) return 64
-      if (item.kind === "load-older") return 44
+      if (item.kind === "load-older" || item.kind === "load-newer") return 44
       if (item.kind === "day") return 38
       if (item.kind === "image-album") {
         let h = 280
@@ -436,6 +478,60 @@ export function ChatsPage({
       return hit ? `${hit.account_id || "default"}-${hit.chat_jid}-${hit.id}` : idx
     },
   })
+
+  const triggerHighlight = useCallback((msgId: string) => {
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current)
+    }
+    setHighlightedMsgId(msgId)
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedMsgId((cur) => (cur === msgId ? null : cur))
+      highlightTimerRef.current = null
+    }, 2600)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current)
+      }
+      if (scrollRafRef.current !== null) {
+        cancelAnimationFrame(scrollRafRef.current)
+      }
+    }
+  }, [])
+
+  const findTimelineIndexForMessage = useCallback(
+    (items: TimelineItem[], targetId: string) =>
+      items.findIndex(
+        (item) =>
+          (item.kind === "message" && item.msg.id === targetId) ||
+          (item.kind === "image-album" && item.msgs.some((m) => m.id === targetId))
+      ),
+    []
+  )
+
+  const scrollToTimelineIndexCentered = useCallback(
+    (targetIdx: number) => {
+      if (targetIdx < 0) {
+        initialScrollDoneRef.current = true
+        return
+      }
+      if (scrollRafRef.current !== null) {
+        cancelAnimationFrame(scrollRafRef.current)
+      }
+      messageVirtualizer.scrollToIndex(targetIdx, { align: "center" })
+      scrollRafRef.current = requestAnimationFrame(() => {
+        messageVirtualizer.scrollToIndex(targetIdx, { align: "center" })
+        scrollRafRef.current = requestAnimationFrame(() => {
+          messageVirtualizer.scrollToIndex(targetIdx, { align: "center" })
+          scrollRafRef.current = null
+          initialScrollDoneRef.current = true
+        })
+      })
+    },
+    [messageVirtualizer]
+  )
 
   const loadMessages = useCallback(
     async (
@@ -476,7 +572,8 @@ export function ChatsPage({
           limit: 50,
           before: beforeTS,
         })
-        if (!beforeTS && reqSeq !== msgReqSeqRef.current) return
+        if (reqSeq !== msgReqSeqRef.current) return
+        if (silent && !beforeTS && hasMoreNewerRef.current) return
 
         const chronological = [...res.messages].reverse()
         if (beforeTS) {
@@ -508,15 +605,160 @@ export function ChatsPage({
         if (!silent) toast.error(err.message || t("chats.loadMsgsError"))
       } finally {
         if (beforeTS) {
-          loadingOlderRef.current = false
-          setLoadingOlder(false)
-        } else if (!silent) {
+          if (reqSeq === msgReqSeqRef.current) {
+            loadingOlderRef.current = false
+            setLoadingOlder(false)
+          }
+        } else if (!silent && reqSeq === msgReqSeqRef.current) {
           setLoadingMsgs(false)
         }
       }
     },
     [messageVirtualizer, t, timelineItems]
   )
+
+  const loadMessageContext = useCallback(
+    async (chatRef: string, accountRef: string | undefined, targetMsgId: string) => {
+      if (!chatRef || !targetMsgId) return
+      const reqSeq = ++msgReqSeqRef.current
+      loadingOlderRef.current = false
+      setLoadingOlder(false)
+      loadingNewerRef.current = false
+      setLoadingNewer(false)
+      initialScrollDoneRef.current = false
+      setLoadingMsgs(true)
+      try {
+        const res = await api.messageContext({
+          account: accountRef,
+          chat: chatRef,
+          message_id: targetMsgId,
+          before: 25,
+          after: 25,
+        })
+        if (reqSeq !== msgReqSeqRef.current) return
+        scrollIntentRef.current = { type: "message", messageId: targetMsgId }
+        setMessages(res.messages)
+        setHasMoreOlder(res.has_older)
+        setHasMoreNewer(res.has_newer)
+        triggerHighlight(targetMsgId)
+      } catch (err: any) {
+        if (reqSeq !== msgReqSeqRef.current) return
+        toast.error(
+          err?.status === 404
+            ? t("chats.jumpTargetNotFound")
+            : err.message || t("chats.loadMsgsError")
+        )
+        setPendingJump(null)
+        setHasMoreNewer(false)
+        const nextAcc = accountRef || ""
+        lastHandledUrlRef.current = `${chatRef}|${nextAcc}|`
+        onUrlChatChange?.(chatRef, nextAcc || undefined, undefined)
+        await loadMessages(chatRef, accountRef, "all", undefined, false)
+      } finally {
+        if (reqSeq === msgReqSeqRef.current) {
+          setLoadingMsgs(false)
+        }
+      }
+    },
+    [loadMessages, onUrlChatChange, t, triggerHighlight]
+  )
+
+  const loadOlderMessages = useCallback(async () => {
+    const currentMsgs = messagesRef.current
+    if (!selectedChat || currentMsgs.length === 0 || loadingOlderRef.current) return
+    if (msgType !== "all") {
+      await loadMessages(selectedChat, effectiveChatAccount, msgType, currentMsgs[0].ts)
+      return
+    }
+    const reqSeq = msgReqSeqRef.current
+    loadingOlderRef.current = true
+    setLoadingOlder(true)
+
+    let anchorKey = ""
+    let anchorOffset = 0
+    const viewport = scrollContainerRef.current
+    const items = timelineItemsRef.current
+    if (viewport) {
+      const vItems = messageVirtualizer.getVirtualItems()
+      const anchorItem =
+        vItems.find((vi) => items[vi.index]?.kind === "message" || items[vi.index]?.kind === "image-album") ??
+        vItems[0]
+      if (anchorItem && items[anchorItem.index]) {
+        anchorKey = items[anchorItem.index].key
+        anchorOffset = anchorItem.start - viewport.scrollTop
+      }
+    }
+
+    try {
+      const res = await api.messageContext({
+        account: effectiveChatAccount,
+        chat: selectedChat,
+        message_id: currentMsgs[0].id,
+        before: 50,
+        after: 0,
+      })
+      if (reqSeq !== msgReqSeqRef.current) return
+      if (anchorKey) {
+        scrollIntentRef.current = { type: "preserve", anchorKey, anchorOffset }
+      } else {
+        scrollIntentRef.current = { type: "none" }
+      }
+      setMessages((prev) => {
+        const seen = new Set(prev.map((m) => m.id))
+        const older = res.messages.filter((m) => !seen.has(m.id))
+        return older.length > 0 ? [...older, ...prev] : prev
+      })
+      setHasMoreOlder(res.has_older)
+    } catch (err: any) {
+      if (reqSeq !== msgReqSeqRef.current) return
+      if (err?.status === 404 && currentMsgs[0]) {
+        loadingOlderRef.current = false
+        setLoadingOlder(false)
+        await loadMessages(selectedChat, effectiveChatAccount, msgType, currentMsgs[0].ts)
+        return
+      }
+      toast.error(err.message || t("chats.loadMsgsError"))
+    } finally {
+      if (reqSeq === msgReqSeqRef.current) {
+        loadingOlderRef.current = false
+        setLoadingOlder(false)
+      }
+    }
+  }, [effectiveChatAccount, loadMessages, messageVirtualizer, msgType, selectedChat, t])
+
+  const loadNewerMessages = useCallback(async () => {
+    const currentMsgs = messagesRef.current
+    if (!selectedChat || currentMsgs.length === 0 || loadingNewerRef.current) return
+    const lastMsg = currentMsgs[currentMsgs.length - 1]
+    const reqSeq = msgReqSeqRef.current
+    loadingNewerRef.current = true
+    setLoadingNewer(true)
+    try {
+      const res = await api.messageContext({
+        account: effectiveChatAccount,
+        chat: selectedChat,
+        message_id: lastMsg.id,
+        before: 0,
+        after: 50,
+      })
+      if (reqSeq !== msgReqSeqRef.current) return
+      scrollIntentRef.current = { type: "none" }
+      setMessages((prev) => {
+        const seen = new Set(prev.map((m) => m.id))
+        const newer = res.messages.filter((m) => !seen.has(m.id))
+        return newer.length > 0 ? [...prev, ...newer] : prev
+      })
+      setHasMoreNewer(res.has_newer)
+    } catch (err: any) {
+      if (reqSeq !== msgReqSeqRef.current) return
+      toast.error(err.message || t("chats.loadMsgsError"))
+    } finally {
+      if (reqSeq === msgReqSeqRef.current) {
+        loadingNewerRef.current = false
+        setLoadingNewer(false)
+      }
+    }
+  }, [effectiveChatAccount, selectedChat, t])
 
   useLayoutEffect(() => {
     if (timelineItems.length === 0) return
@@ -540,6 +782,13 @@ export function ChatsPage({
       return
     }
 
+    if (intent.type === "message") {
+      const targetIdx = findTimelineIndexForMessage(timelineItems, intent.messageId)
+      scrollIntentRef.current = { type: "none" }
+      scrollToTimelineIndexCentered(targetIdx)
+      return
+    }
+
     const lastIdx = timelineItems.length - 1
     messageVirtualizer.scrollToIndex(lastIdx, { align: "end" })
     scrollIntentRef.current = { type: "none" }
@@ -550,10 +799,88 @@ export function ChatsPage({
       }
       initialScrollDoneRef.current = true
     })
-  }, [messageVirtualizer, selectedChat, timelineItems])
+  }, [
+    findTimelineIndexForMessage,
+    messageVirtualizer,
+    scrollToTimelineIndexCentered,
+    selectedChat,
+    timelineItems,
+  ])
+
+  const applyChatSelection = useCallback(
+    (chatRef: string, accountRef?: string, msgId?: string, updateUrl = false) => {
+      const nextAcc = accountRef || ""
+      const nextMsg = msgId || ""
+      setSelectedChat(chatRef)
+      setSelectedChatAccount(nextAcc)
+      setMobileShowChat(Boolean(chatRef))
+      setMode("viewer")
+      if (nextMsg) {
+        setMsgType("all")
+        jumpNonceRef.current += 1
+        setPendingJump({
+          chat: chatRef,
+          account: nextAcc,
+          msgId: nextMsg,
+          nonce: jumpNonceRef.current,
+        })
+      } else {
+        setPendingJump(null)
+        setHasMoreNewer(false)
+        setHighlightedMsgId(null)
+      }
+      if (updateUrl) {
+        lastHandledUrlRef.current = `${chatRef}|${nextAcc}|${nextMsg}`
+        onUrlChatChange?.(chatRef || undefined, nextAcc || undefined, nextMsg || undefined)
+      }
+    },
+    [onUrlChatChange]
+  )
+
+  useEffect(() => {
+    const onChatJump = (e: Event) => {
+      const detail = (e as CustomEvent<{ chat?: string; account?: string; msg?: string }>).detail
+      if (!detail?.chat) return
+      const nextChat = detail.chat
+      const nextAcc = detail.account || ""
+      const nextMsg = detail.msg || ""
+      lastHandledUrlRef.current = `${nextChat}|${nextAcc}|${nextMsg}`
+      applyChatSelection(nextChat, nextAcc, nextMsg, false)
+    }
+    window.addEventListener("reed:chat-jump", onChatJump)
+    return () => window.removeEventListener("reed:chat-jump", onChatJump)
+  }, [applyChatSelection])
+
+  useEffect(() => {
+    const urlKey = `${urlChat}|${urlAccount}|${urlMsg}`
+    if (urlKey === lastHandledUrlRef.current) return
+    lastHandledUrlRef.current = urlKey
+    if (!urlChat) return
+    applyChatSelection(urlChat, urlAccount, urlMsg, false)
+  }, [urlChat, urlAccount, urlMsg, applyChatSelection])
 
   useEffect(() => {
     if (!selectedChat) return
+    if (pendingJump && pendingJump.chat === selectedChat) {
+      const alreadyLoaded =
+        msgType === "all" &&
+        messagesRef.current.some(
+          (m) =>
+            m.id === pendingJump.msgId &&
+            (m.chat_jid === selectedChat || m.chat === selectedChat) &&
+            (!effectiveChatAccount || (m.account_id || "default") === effectiveChatAccount)
+        )
+      if (alreadyLoaded) {
+        const targetIdx = findTimelineIndexForMessage(timelineItemsRef.current, pendingJump.msgId)
+        scrollToTimelineIndexCentered(targetIdx)
+        triggerHighlight(pendingJump.msgId)
+        return
+      }
+      void loadMessageContext(selectedChat, effectiveChatAccount, pendingJump.msgId)
+      return
+    }
+
+    setHasMoreNewer(false)
     initialScrollDoneRef.current = false
     const cached = getMessagesCache(selectedChat, msgType, effectiveChatAccount || "all")
     if (cached) {
@@ -567,14 +894,14 @@ export function ChatsPage({
       loadMessages(selectedChat, effectiveChatAccount, msgType, undefined, false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedChat, effectiveChatAccount, msgType])
+  }, [selectedChat, effectiveChatAccount, msgType, pendingJump])
 
   const prevEventTickRef = useRef(eventTick)
   useEffect(() => {
     if (eventTick === prevEventTickRef.current) return
     prevEventTickRef.current = eventTick
     refreshChatList()
-    if (selectedChat) {
+    if (selectedChat && !hasMoreNewerRef.current) {
       loadMessages(selectedChat, effectiveChatAccount, msgType, undefined, true)
     }
   }, [eventTick, refreshChatList, selectedChat, effectiveChatAccount, msgType, loadMessages])
@@ -591,22 +918,61 @@ export function ChatsPage({
       viewport.scrollHeight > viewport.clientHeight + 80 &&
       viewport.scrollTop < 100
     ) {
-      loadMessages(selectedChat, effectiveChatAccount, msgType, messages[0].ts)
+      void loadOlderMessages()
     }
-  }, [hasMoreOlder, loadMessages, loadingMsgs, messages, msgType, selectedChat, effectiveChatAccount])
+    if (
+      initialScrollDoneRef.current &&
+      hasMoreNewer &&
+      !loadingMsgs &&
+      !loadingNewerRef.current &&
+      messages.length > 0 &&
+      viewport.scrollHeight > viewport.clientHeight + 80 &&
+      viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 100
+    ) {
+      void loadNewerMessages()
+    }
+  }, [
+    hasMoreNewer,
+    hasMoreOlder,
+    loadNewerMessages,
+    loadOlderMessages,
+    loadingMsgs,
+    messages.length,
+  ])
 
-  const handleSelectChat = (labelOrJID: string, accountId?: string) => {
-    setSelectedChat(labelOrJID)
-    setSelectedChatAccount(accountId || "")
-    onUrlChatChange?.(labelOrJID, accountId)
-    setMobileShowChat(true)
-    setMode("viewer")
+  const handleSelectChat = (labelOrJID: string, accountId?: string, targetMsgId?: string) => {
+    applyChatSelection(labelOrJID, accountId, targetMsgId, true)
   }
+
+  const handleMsgTypeChange = (nextType: string) => {
+    setPendingJump(null)
+    setHasMoreNewer(false)
+    setHighlightedMsgId(null)
+    setMsgType(nextType)
+    if (urlMsg && selectedChat) {
+      const nextAcc = effectiveChatAccount || ""
+      lastHandledUrlRef.current = `${selectedChat}|${nextAcc}|`
+      onUrlChatChange?.(selectedChat, nextAcc || undefined, undefined)
+    }
+  }
+
+  const handleJumpToLatest = useCallback(() => {
+    if (!selectedChat) return
+    setPendingJump(null)
+    setHasMoreNewer(false)
+    setHighlightedMsgId(null)
+    const nextAcc = effectiveChatAccount || ""
+    lastHandledUrlRef.current = `${selectedChat}|${nextAcc}|`
+    onUrlChatChange?.(selectedChat, nextAcc || undefined, undefined)
+    initialScrollDoneRef.current = false
+    void loadMessages(selectedChat, effectiveChatAccount, msgType, undefined, false)
+  }, [effectiveChatAccount, loadMessages, msgType, onUrlChatChange, selectedChat])
 
   const handleMobileBack = () => {
     setMobileShowChat(false)
-    if (urlChat) {
-      onUrlChatChange?.(undefined, undefined)
+    if (urlChat || urlMsg) {
+      lastHandledUrlRef.current = "||"
+      onUrlChatChange?.(undefined, undefined, undefined)
     }
   }
 
@@ -886,7 +1252,7 @@ export function ChatsPage({
                               variant="link"
                               size="sm"
                               className="h-auto p-0 text-xs"
-                              onClick={() => handleSelectChat(hit.chat, hit.account_id)}
+                              onClick={() => handleSelectChat(hit.chat || hit.chat_jid, hit.account_id, hit.id)}
                             >
                               {t("chats.openChatBtn")}
                             </Button>
@@ -1195,14 +1561,14 @@ export function ChatsPage({
                   {currentChatEntry?.is_group ? (
                     <Users className="h-3.5 w-3.5" />
                   ) : (
-                    getInitials(selectedChat)
+                    getInitials(currentChatEntry?.label || currentChatEntry?.name || selectedChat)
                   )}
                 </div>
 
                 <div className="min-w-0 flex-1" title={currentChatEntry?.jid}>
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="font-semibold text-sm truncate leading-tight">
-                      {selectedChat}
+                      {currentChatEntry?.label || currentChatEntry?.name || selectedChat}
                     </span>
                     {accounts.length > 1 &&
                       (currentChatEntry?.account_name || currentChatEntry?.account_id) && (
@@ -1276,7 +1642,7 @@ export function ChatsPage({
                 </button>
 
                 <div className="hidden sm:block">
-                  <Select value={msgType} onValueChange={setMsgType}>
+                  <Select value={msgType} onValueChange={handleMsgTypeChange}>
                     <SelectTrigger size="sm" className="w-[126px]">
                       <SelectValue />
                     </SelectTrigger>
@@ -1301,7 +1667,7 @@ export function ChatsPage({
                       <div className="text-[11px] font-medium text-muted-foreground mb-1">
                         {t("chats.filterType")}
                       </div>
-                      <Select value={msgType} onValueChange={setMsgType}>
+                      <Select value={msgType} onValueChange={handleMsgTypeChange}>
                         <SelectTrigger size="sm" className="w-full">
                           <SelectValue />
                         </SelectTrigger>
@@ -1357,7 +1723,7 @@ export function ChatsPage({
                 </span>
                 <button
                   type="button"
-                  onClick={() => setMsgType("all")}
+                  onClick={() => handleMsgTypeChange("all")}
                   className="inline-flex items-center gap-1 text-primary hover:underline"
                 >
                   <X className="h-3 w-3" /> {t("common.all")}
@@ -1385,6 +1751,23 @@ export function ChatsPage({
                   onClick={handleSyncOlder}
                 >
                   <History className="h-3.5 w-3.5" /> {t("chats.syncRecent")}
+                </Button>
+              </div>
+            )}
+
+            {hasMoreNewer && (
+              <div className="flex items-center justify-between gap-2 border-b border-info-border bg-info-subtle px-3.5 py-2 text-xs shrink-0">
+                <span className="text-info-foreground truncate">
+                  {t("chats.viewingOlderMessages")}
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 shrink-0 rounded-full bg-card text-xs"
+                  disabled={loadingMsgs}
+                  onClick={handleJumpToLatest}
+                >
+                  <ArrowDown className="h-3.5 w-3.5" /> {t("chats.jumpToLatest")}
                 </Button>
               </div>
             )}
@@ -1442,14 +1825,25 @@ export function ChatsPage({
                               size="sm"
                               className="h-7 text-xs rounded-full bg-card"
                               disabled={loadingOlder || loadingMsgs}
-                              onClick={() =>
-                                messages[0] &&
-                                loadMessages(selectedChat, effectiveChatAccount, msgType, messages[0].ts)
-                              }
+                              onClick={() => void loadOlderMessages()}
                             >
                               {loadingOlder
                                 ? t("chats.loadingOlder")
                                 : t("chats.loadOlderMessages")}
+                            </Button>
+                          </div>
+                        ) : item.kind === "load-newer" ? (
+                          <div className="text-center pt-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-7 text-xs rounded-full bg-card"
+                              disabled={loadingNewer || loadingMsgs}
+                              onClick={() => void loadNewerMessages()}
+                            >
+                              {loadingNewer
+                                ? t("chats.loadingNewer")
+                                : t("chats.loadNewerMessages")}
                             </Button>
                           </div>
                         ) : item.kind === "day" ? (
@@ -1464,6 +1858,9 @@ export function ChatsPage({
                             aiView={aiView}
                             isGroup={Boolean(currentChatEntry?.is_group)}
                             isFirstInGroup={item.isFirstInGroup}
+                            highlighted={Boolean(
+                              highlightedMsgId && item.msgs.some((m) => m.id === highlightedMsgId)
+                            )}
                             language={language}
                             t={t}
                             onOpenGallery={(msgs, index) => setGallery({ messages: msgs, index })}
@@ -1479,6 +1876,7 @@ export function ChatsPage({
                             aiView={aiView}
                             isGroup={Boolean(currentChatEntry?.is_group)}
                             isFirstInGroup={item.isFirstInGroup}
+                            highlighted={highlightedMsgId === item.msg.id}
                             language={language}
                             t={t}
                             onOpenImage={(msg) => setGallery({ messages: [msg], index: 0 })}
@@ -1505,7 +1903,7 @@ export function ChatsPage({
           <ChatStatsDialog
             open={statsOpen}
             onOpenChange={setStatsOpen}
-            selectedChat={selectedChat}
+            selectedChat={currentChatEntry?.label || currentChatEntry?.name || selectedChat}
             loading={loadingStats}
             stats={chatStats}
           />

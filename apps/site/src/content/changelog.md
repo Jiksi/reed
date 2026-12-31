@@ -4,7 +4,9 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ## Unreleased
 
-Nothing yet.
+### Dashboard
+
+- Fixed: Clicking a message search result in global search or Chat Explorer now jumps directly to and highlights that message, with older/newer navigation.
 
 ## 0.7.1 (2026-12-30)
 
