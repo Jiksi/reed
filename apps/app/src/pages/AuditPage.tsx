@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from "react"
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from "recharts"
-import { Activity, RefreshCw } from "lucide-react"
+import { Activity, Eye, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 import { api, type AuditEntry, type AuditSummary } from "@/lib/api"
+import { formatAuditTooltipParams, getAuditStatusVariant } from "@/lib/audit-params"
 import { formatNumber, formatUnixDate } from "@/lib/utils"
+import { AuditDetailDialog } from "@/components/AuditDetailDialog"
 import { useLanguage } from "@/components/LanguageProvider"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -12,6 +14,7 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { Input } from "@/components/ui/input"
 import { PageHeader } from "@/components/ui/page-header"
 import { SearchInput } from "@/components/ui/search-input"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 
 export function AuditPage() {
   const { language, t } = useLanguage()
@@ -22,6 +25,7 @@ export function AuditPage() {
   const [endpointFilter, setEndpointFilter] = useState("")
   const [offset, setOffset] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [selectedEntry, setSelectedEntry] = useState<AuditEntry | null>(null)
 
   const limit = 40
 
@@ -153,13 +157,7 @@ export function AuditPage() {
                     <span className="font-mono font-medium break-all">{entry.endpoint}</span>
                     <Badge
                       className="shrink-0 tabular-nums"
-                      variant={
-                        entry.status >= 200 && entry.status < 300
-                          ? "success"
-                          : entry.status >= 400
-                          ? "destructive"
-                          : "secondary"
-                      }
+                      variant={getAuditStatusVariant(entry.status)}
                     >
                       {entry.status}
                     </Badge>
@@ -168,72 +166,124 @@ export function AuditPage() {
                     <Badge variant="outline">{entry.token}</Badge>
                     <span>{formatUnixDate(entry.ts, language)}</span>
                     <span>
-                      · {entry.n_results} {t("audit.colResults").toLowerCase()}
+                      · {formatNumber(entry.n_results, language)} {t("audit.colResults").toLowerCase()}
                     </span>
                   </div>
                   {entry.params && (
-                    <div className="font-mono text-[11px] text-muted-foreground break-all rounded-md bg-surface-subtle px-2.5 py-1.5">
+                    <div className="font-mono text-[11px] text-muted-foreground break-all line-clamp-2 rounded-md bg-surface-subtle px-2.5 py-1.5">
                       {entry.params}
                     </div>
                   )}
+                  <div className="pt-0.5 flex justify-end">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="w-full sm:w-auto"
+                      onClick={() => setSelectedEntry(entry)}
+                      aria-label={t("audit.inspectEntryAria", { endpoint: entry.endpoint })}
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      <span>{t("audit.viewDetailsBtn")}</span>
+                    </Button>
+                  </div>
                 </div>
               ))
             )}
           </div>
 
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-y border-border bg-surface-subtle text-left text-xs font-medium text-muted-foreground">
-                  <th className="px-4 py-3 first:pl-5">{t("audit.colTime")}</th>
-                  <th className="px-4 py-3">{t("audit.colToken")}</th>
-                  <th className="px-4 py-3">{t("audit.colEndpoint")}</th>
-                  <th className="px-4 py-3">{t("audit.colParams")}</th>
-                  <th className="px-4 py-3">{t("audit.colResults")}</th>
-                  <th className="px-4 py-3 last:pr-5">{t("audit.colStatus")}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border-subtle">
-                {entries.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="p-4">
-                      <EmptyState icon={Activity} description={t("audit.emptyEntries")} />
-                    </td>
+          <TooltipProvider delayDuration={200}>
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-y border-border bg-surface-subtle text-left text-xs font-medium text-muted-foreground">
+                    <th className="px-4 py-3 first:pl-5">{t("audit.colTime")}</th>
+                    <th className="px-4 py-3">{t("audit.colToken")}</th>
+                    <th className="px-4 py-3">{t("audit.colEndpoint")}</th>
+                    <th className="px-4 py-3">{t("audit.colParams")}</th>
+                    <th className="px-4 py-3">{t("audit.colResults")}</th>
+                    <th className="px-4 py-3">{t("audit.colStatus")}</th>
+                    <th className="px-4 py-3 last:pr-5 text-right">
+                      <span className="sr-only">{t("audit.colDetails")}</span>
+                    </th>
                   </tr>
-                ) : (
-                  entries.map((entry) => (
-                    <tr key={entry.id} className="text-xs hover:bg-surface-subtle/50 transition-colors">
-                      <td className="px-4 py-3 first:pl-5 whitespace-nowrap text-muted-foreground tabular-nums">
-                        {formatUnixDate(entry.ts, language)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge variant="outline">{entry.token}</Badge>
-                      </td>
-                      <td className="px-4 py-3 font-mono font-medium">{entry.endpoint}</td>
-                      <td className="px-4 py-3 font-mono text-muted-foreground max-w-[280px] truncate">
-                        {entry.params || "—"}
-                      </td>
-                      <td className="px-4 py-3 tabular-nums">{entry.n_results}</td>
-                      <td className="px-4 py-3 last:pr-5">
-                        <Badge
-                          className="tabular-nums"
-                          variant={
-                            entry.status >= 200 && entry.status < 300
-                              ? "success"
-                              : entry.status >= 400
-                              ? "destructive"
-                              : "secondary"
-                          }
-                        >
-                          {entry.status}
-                        </Badge>
+                </thead>
+                <tbody className="divide-y divide-border-subtle">
+                  {entries.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="p-4">
+                        <EmptyState icon={Activity} description={t("audit.emptyEntries")} />
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                  ) : (
+                    entries.map((entry) => (
+                      <tr key={entry.id} className="text-xs hover:bg-surface-subtle/50 transition-colors">
+                        <td className="px-4 py-3 first:pl-5 whitespace-nowrap text-muted-foreground tabular-nums">
+                          {formatUnixDate(entry.ts, language)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge variant="outline">{entry.token}</Badge>
+                        </td>
+                        <td className="px-4 py-3 font-mono font-medium">{entry.endpoint}</td>
+                        <td className="px-4 py-3 max-w-[280px]">
+                          {entry.params ? (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedEntry(entry)}
+                                  className="block w-full cursor-pointer truncate rounded-xs text-left font-mono text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 focus-visible:ring-offset-background"
+                                  aria-label={t("audit.inspectParamsAria", { endpoint: entry.endpoint })}
+                                >
+                                  {entry.params}
+                                </button>
+                              </TooltipTrigger>
+                              <TooltipContent
+                                side="top"
+                                align="start"
+                                collisionPadding={12}
+                                className="max-w-md max-h-60 overflow-y-auto border border-border bg-popover px-3 py-2 text-popover-foreground shadow-lg"
+                              >
+                                <pre className="whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed">
+                                  {formatAuditTooltipParams(entry.params, entry.endpoint)}
+                                </pre>
+                              </TooltipContent>
+                            </Tooltip>
+                          ) : (
+                            <span className="font-mono text-muted-foreground">—</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 tabular-nums">
+                          {formatNumber(entry.n_results, language)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <Badge
+                            className="tabular-nums"
+                            variant={getAuditStatusVariant(entry.status)}
+                          >
+                            {entry.status}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3 last:pr-5 text-right whitespace-nowrap">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+                            onClick={() => setSelectedEntry(entry)}
+                            aria-label={t("audit.inspectEntryAria", { endpoint: entry.endpoint })}
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            <span>{t("audit.detailsBtn")}</span>
+                          </Button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </TooltipProvider>
 
           {total > limit && (
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-t border-border px-5 py-3 text-xs text-muted-foreground">
@@ -274,6 +324,14 @@ export function AuditPage() {
           )}
         </CardContent>
       </Card>
+
+      <AuditDetailDialog
+        entry={selectedEntry}
+        open={selectedEntry !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedEntry(null)
+        }}
+      />
     </div>
   )
 }
