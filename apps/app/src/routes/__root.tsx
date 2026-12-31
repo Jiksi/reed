@@ -47,7 +47,7 @@ function RootComponent() {
 
 function RootNotFound() {
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center px-4 text-center">
+    <div className="min-h-dvh bg-background text-foreground flex flex-col items-center justify-center px-4 text-center">
       <h1 className="font-brand text-3xl font-bold tracking-tight">404 — Page Not Found</h1>
       <p className="mt-2 text-sm text-muted-foreground">
         The requested route does not exist in reed.
@@ -79,7 +79,7 @@ function RootDocument({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <HeadContent />
       </head>
-      <body className="min-h-screen bg-background text-foreground antialiased selection:bg-[#8CF5BE]/30 selection:text-foreground">
+      <body className="min-h-dvh bg-background text-foreground antialiased selection:bg-[#8CF5BE]/30 selection:text-foreground">
         {children}
         <TanStackDevtools
           config={{

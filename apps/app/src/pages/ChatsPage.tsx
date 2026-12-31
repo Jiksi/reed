@@ -721,7 +721,7 @@ export function ChatsPage({
 
   if (mode === "search") {
     return (
-      <div className="flex-1 min-h-0 flex flex-col w-full bg-card lg:rounded-xl lg:border lg:border-border lg:overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col w-full bg-card overflow-hidden lg:rounded-xl lg:border lg:border-border">
         <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2.5 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <Button
@@ -819,7 +819,7 @@ export function ChatsPage({
         <div
           ref={searchListRef}
           data-thin-scroll
-          className="flex-1 min-h-0 overflow-y-auto p-3 bg-[hsl(var(--chat-canvas))]"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-3 bg-[hsl(var(--chat-canvas))]"
         >
           {searchResults.length > 0 && (
             <div
@@ -908,7 +908,7 @@ export function ChatsPage({
   }
 
   return (
-    <div className="flex-1 min-h-0 flex w-full bg-card lg:rounded-xl lg:border lg:overflow-hidden">
+    <div className="flex-1 min-h-0 flex w-full bg-card overflow-hidden lg:rounded-xl lg:border">
       {/* Left Pane: WhatsApp-style Chat List */}
       <div
         className={cn(
@@ -1059,7 +1059,7 @@ export function ChatsPage({
           </div>
         )}
 
-        <div ref={chatListRef} data-thin-scroll className="flex-1 min-h-0 overflow-y-auto">
+        <div ref={chatListRef} data-thin-scroll className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
           {visibleChats.length === 0 ? (
             <div className="p-8 text-center text-xs text-muted-foreground">
               {selectedGroup !== "all" ? t("chats.noChatsInGroup") : t("chats.noWhitelistedChats")}
@@ -1393,7 +1393,7 @@ export function ChatsPage({
               ref={scrollContainerRef}
               data-thin-scroll
               onScroll={handleMessageScroll}
-              className="flex-1 min-h-0 overflow-y-auto px-2.5 sm:px-4 py-3"
+              className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-2.5 sm:px-4 py-3"
             >
               {loadingMsgs && messages.length === 0 ? (
                 <div className="max-w-4xl mx-auto space-y-3 py-4" aria-label={t("chats.loadingMessages")}>

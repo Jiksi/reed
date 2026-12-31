@@ -4,7 +4,9 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ## Unreleased
 
-Nothing yet.
+### Dashboard
+
+- Fixed: Prevent mobile Chat Explorer viewport overscroll from shifting the top header off-screen or exposing a bottom gap.
 
 ## 0.7.1 (2026-12-30)
 
