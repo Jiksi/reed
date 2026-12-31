@@ -6,7 +6,7 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ### MCP & API
 
-- Changed: Record signed media downloads in the audit log under `mcp:download_media` with chat-label parameters matching `mcp:get_message_media`, while keeping HTTP logs redacted.
+- Changed: Record signed media downloads in the audit log under `mcp:download_media` with chat-label parameters matching `mcp:get_message_media`, while keeping HTTP logs redacted. ([#61](https://github.com/Jiksi/reed/pull/61))
 
 ## 0.7.1 (2026-12-30)
 
