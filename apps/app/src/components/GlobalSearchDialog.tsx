@@ -199,21 +199,30 @@ export function GlobalSearchDialog({
       return
     }
     if (item.kind === "chat") {
+      const search = {
+        chat: item.entry.jid,
+        ...(item.entry.account_id ? { account: item.entry.account_id } : {}),
+      }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("reed:chat-jump", { detail: search }))
+      }
       void navigate({
         to: "/app/ui/chats",
-        search: {
-          chat: item.entry.jid,
-          ...(item.entry.account_id ? { account: item.entry.account_id } : {}),
-        },
+        search,
       })
       return
     }
+    const search = {
+      chat: item.msg.chat_jid,
+      ...(item.msg.account_id ? { account: item.msg.account_id } : {}),
+      ...(item.msg.id ? { msg: item.msg.id } : {}),
+    }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("reed:chat-jump", { detail: search }))
+    }
     void navigate({
       to: "/app/ui/chats",
-      search: {
-        chat: item.msg.chat_jid,
-        ...(item.msg.account_id ? { account: item.msg.account_id } : {}),
-      },
+      search,
     })
   }
 

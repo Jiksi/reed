@@ -381,6 +381,7 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 			pr.Post("/import", s.handleAdminImport)
 
 			pr.Get("/messages", s.handleAdminGetMessages)
+			pr.Get("/messages/context", s.handleAdminGetMessageContext)
 			pr.Get("/search", s.handleAdminSearch)
 			pr.Get("/chats/{chat}/stats", s.handleAdminChatStats)
 			pr.Get("/media/{chat}/{id}", s.handleAdminMedia)

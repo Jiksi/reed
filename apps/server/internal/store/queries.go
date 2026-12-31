@@ -105,6 +105,12 @@ type GetContextOptions struct {
 	Scope     Scope
 }
 
+type ContextWindow struct {
+	Messages []MessageView
+	HasOlder bool
+	HasNewer bool
+}
+
 type ListLinksOptions struct {
 	Account string
 	Chat    string
@@ -726,10 +732,6 @@ func (s *Store) Search(ctx context.Context, opts SearchOptions) ([]SearchResult,
 }
 
 func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]MessageView, error) {
-	accountID, accountName, chatJID, chatLabel, err := s.ResolveChatAccount(ctx, opts.Account, opts.Chat, opts.Scope)
-	if err != nil {
-		return nil, err
-	}
 	beforeN := clampLimit(opts.Before, 5, 50)
 	afterN := clampLimit(opts.After, 5, 50)
 	if opts.Before == 0 {
@@ -737,6 +739,34 @@ func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]Messa
 	}
 	if opts.After == 0 {
 		afterN = 0
+	}
+	opts.Before = beforeN
+	opts.After = afterN
+	win, err := s.GetContextWindow(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	return win.Messages, nil
+}
+
+func (s *Store) GetContextWindow(ctx context.Context, opts GetContextOptions) (ContextWindow, error) {
+	accountID, accountName, chatJID, chatLabel, err := s.ResolveChatAccount(ctx, opts.Account, opts.Chat, opts.Scope)
+	if err != nil {
+		return ContextWindow{}, err
+	}
+	beforeN := opts.Before
+	if beforeN < 0 {
+		beforeN = 0
+	}
+	if beforeN > 50 {
+		beforeN = 50
+	}
+	afterN := opts.After
+	if afterN < 0 {
+		afterN = 0
+	}
+	if afterN > 50 {
+		afterN = 50
 	}
 
 	var targetRID int64
@@ -769,10 +799,10 @@ func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]Messa
 		&isForwarded, &target.ForwardingScore,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
+		return ContextWindow{}, ErrNotFound
 	}
 	if err != nil {
-		return nil, fmt.Errorf("find target message: %w", err)
+		return ContextWindow{}, fmt.Errorf("find target message: %w", err)
 	}
 	target.AccountID = accountID
 	target.Account = accountName
@@ -785,13 +815,32 @@ func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]Messa
 	target.Reactions = parseReactionsJSON(reactionsJSON)
 	target.IsForwarded = isForwarded != 0 || target.ForwardingScore > 0
 
-	beforeMsgs, err := s.fetchAdjacent(ctx, accountID, accountName, chatJID, chatLabel, target.Timestamp, targetRID, beforeN, true, opts.Scope)
+	beforeRaw, err := s.fetchAdjacent(ctx, accountID, accountName, chatJID, chatLabel, target.Timestamp, targetRID, beforeN+1, true, opts.Scope)
 	if err != nil {
-		return nil, err
+		return ContextWindow{}, err
 	}
-	afterMsgs, err := s.fetchAdjacent(ctx, accountID, accountName, chatJID, chatLabel, target.Timestamp, targetRID, afterN, false, opts.Scope)
+	hasOlder := len(beforeRaw) > beforeN
+	var beforeMsgs []MessageView
+	if beforeN > 0 {
+		if hasOlder {
+			beforeMsgs = beforeRaw[len(beforeRaw)-beforeN:]
+		} else {
+			beforeMsgs = beforeRaw
+		}
+	}
+
+	afterRaw, err := s.fetchAdjacent(ctx, accountID, accountName, chatJID, chatLabel, target.Timestamp, targetRID, afterN+1, false, opts.Scope)
 	if err != nil {
-		return nil, err
+		return ContextWindow{}, err
+	}
+	hasNewer := len(afterRaw) > afterN
+	var afterMsgs []MessageView
+	if afterN > 0 {
+		if hasNewer {
+			afterMsgs = afterRaw[:afterN]
+		} else {
+			afterMsgs = afterRaw
+		}
 	}
 
 	out := make([]MessageView, 0, len(beforeMsgs)+1+len(afterMsgs))
@@ -806,7 +855,11 @@ func (s *Store) GetContext(ctx context.Context, opts GetContextOptions) ([]Messa
 			}
 		}
 	}
-	return out, nil
+	return ContextWindow{
+		Messages: out,
+		HasOlder: hasOlder,
+		HasNewer: hasNewer,
+	}, nil
 }
 
 func (s *Store) fetchAdjacent(ctx context.Context, accountID, accountName, chatJID, chatLabel string, ts, rid int64, limit int, before bool, scope Scope) ([]MessageView, error) {

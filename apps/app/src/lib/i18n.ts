@@ -421,6 +421,11 @@ export const translations = {
     "chats.gapBannerAfter": " untuk mengisi jeda tersebut.",
     "chats.loadOlderMessages": "Muat pesan lebih lama",
     "chats.loadingOlder": "Memuat pesan lebih lama…",
+    "chats.loadNewerMessages": "Muat pesan lebih baru",
+    "chats.loadingNewer": "Memuat pesan lebih baru…",
+    "chats.viewingOlderMessages": "Menampilkan riwayat pesan lama",
+    "chats.jumpToLatest": "Ke pesan terbaru",
+    "chats.jumpTargetNotFound": "Pesan tidak ditemukan dalam jendela retensi aktif.",
     "chats.loadingMessages": "Memuat pesan…",
     "chats.replyToEarlier": "Membalas pesan sebelumnya",
     "chats.noMatchingMessages":
@@ -1142,6 +1147,11 @@ export const translations = {
     "chats.gapBannerAfter": " to fill the gap.",
     "chats.loadOlderMessages": "Load older messages",
     "chats.loadingOlder": "Loading older messages…",
+    "chats.loadNewerMessages": "Load newer messages",
+    "chats.loadingNewer": "Loading newer messages…",
+    "chats.viewingOlderMessages": "Viewing older messages",
+    "chats.jumpToLatest": "Jump to latest",
+    "chats.jumpTargetNotFound": "Message not found in the active retention window.",
     "chats.loadingMessages": "Loading messages…",
     "chats.replyToEarlier": "Replying to an earlier message",
     "chats.noMatchingMessages":

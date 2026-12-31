@@ -842,3 +842,130 @@ func TestAdminDirectoryExcludesUnchattedGroupMembers(t *testing.T) {
 		t.Fatalf("after unwhitelist: expected only %s, got %+v", chattedMember, afterUnWL)
 	}
 }
+
+func TestAdminMessageContextEndpoint(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	acc2, err := st.CreateAccount(ctx, "Work", "blue")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jid := "628111222333@s.whatsapp.net"
+	if err := st.UpsertAllowedChat(ctx, store.AllowedChatEntry{AccountID: store.DefaultAccountID, JID: jid, Label: "Project Chat", MaxAgeDays: 90}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpsertAllowedChat(ctx, store.AllowedChatEntry{AccountID: acc2.ID, JID: jid, Label: "Project Chat", MaxAgeDays: 90}); err != nil {
+		t.Fatal(err)
+	}
+
+	base := time.Now().Add(-5 * time.Minute).Unix()
+	for i := 1; i <= 7; i++ {
+		text := "regular message"
+		if i == 4 {
+			text = "OTP code 123456 for invoice"
+		}
+		if err := st.SaveMessage(ctx, store.MessageRecord{
+			AccountID:  store.DefaultAccountID,
+			ID:         "m" + string(rune('0'+i)),
+			ChatJID:    jid,
+			SenderName: "Alice",
+			Timestamp:  base + int64(i),
+			Text:       text,
+			MsgType:    "text",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	redactor := privacy.NewRedactor(true, true, nil, 1000)
+	srv, err := NewServer(ServerConfig{
+		Listen:   "127.0.0.1:8787",
+		Store:    st,
+		Redactor: redactor,
+		WAStatus: stubWAStatus{connected: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := srv.Handler()
+
+	// Missing required params -> 400
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/admin/messages/context?chat=Project+Chat", nil))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("missing message_id = %d, want 400", rec.Code)
+	}
+
+	// Negative before -> 400
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/admin/messages/context?chat=Project+Chat&account=default&message_id=m4&before=-1", nil))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("negative before = %d, want 400", rec.Code)
+	}
+
+	// Ambiguous chat across two accounts without account param -> 409
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/admin/messages/context?chat=Project+Chat&message_id=m4", nil))
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("ambiguous chat = %d, want 409: %s", rec.Code, rec.Body.String())
+	}
+
+	// Missing message -> 404
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/admin/messages/context?chat=Project+Chat&account=default&message_id=nope", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("missing message = %d, want 404", rec.Code)
+	}
+
+	// Valid context window -> 200 with has_older, has_newer, chronological messages, and redaction
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/admin/messages/context?chat=Project+Chat&account=default&message_id=m4&before=2&after=2", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("valid context = %d: %s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		Chat      string         `json:"chat"`
+		MessageID string         `json:"message_id"`
+		Count     int            `json:"count"`
+		HasOlder  bool           `json:"has_older"`
+		HasNewer  bool           `json:"has_newer"`
+		Messages  []adminMessage `json:"messages"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.MessageID != "m4" || resp.Count != 5 || !resp.HasOlder || !resp.HasNewer {
+		t.Fatalf("unexpected metadata: %+v", resp)
+	}
+	wantIDs := []string{"m2", "m3", "m4", "m5", "m6"}
+	for i, id := range wantIDs {
+		if resp.Messages[i].ID != id {
+			t.Fatalf("messages[%d].ID = %q, want %q", i, resp.Messages[i].ID, id)
+		}
+	}
+	if !resp.Messages[2].IsRedacted || !strings.Contains(resp.Messages[2].RedactedText, "[REDACTED-OTP]") {
+		t.Fatalf("expected target message to include redacted_text, got %+v", resp.Messages[2])
+	}
+
+	// Admin auth required -> 401 when unauthenticated
+	authSrv, err := NewServer(ServerConfig{
+		Listen:           "127.0.0.1:8787",
+		RequireAdminAuth: true,
+		Store:            st,
+		Redactor:         redactor,
+		WAStatus:         stubWAStatus{connected: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec = httptest.NewRecorder()
+	authSrv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/admin/messages/context?chat=Project+Chat&account=default&message_id=m4", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated context = %d, want 401", rec.Code)
+	}
+}

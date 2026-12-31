@@ -31,6 +31,7 @@ export interface ChatMessageBubbleProps {
   aiView: boolean
   isGroup: boolean
   isFirstInGroup: boolean
+  highlighted?: boolean
   language: Language
   t: TranslateFn
   onOpenImage?: (message: AdminMessage) => void
@@ -217,6 +218,7 @@ export const ChatMessageBubble = memo(function ChatMessageBubble({
   aiView,
   isGroup,
   isFirstInGroup,
+  highlighted = false,
   language,
   t,
   onOpenImage,
@@ -262,11 +264,13 @@ export const ChatMessageBubble = memo(function ChatMessageBubble({
 
   return (
     <div
+      data-message-id={m.id}
       className={cn(
-        "flex w-full",
+        "flex w-full rounded-2xl transition-colors duration-500",
         m.from_me ? "justify-end" : "justify-start",
         isFirstInGroup ? "pt-2.5" : "pt-0.5",
-        groupedReactions.length > 0 && "pb-2.5"
+        groupedReactions.length > 0 && "pb-2.5",
+        highlighted && "bg-primary/10 dark:bg-primary/15 px-1.5 -mx-1.5 pb-1.5"
       )}
     >
       <div
@@ -277,10 +281,12 @@ export const ChatMessageBubble = memo(function ChatMessageBubble({
       >
         <div
           className={cn(
-            "relative w-fit min-w-[88px] max-w-full rounded-2xl px-3 py-1.5 text-[13.5px] shadow-[0_1px_2px_rgba(0,0,0,0.06)]",
+            "relative w-fit min-w-[88px] max-w-full rounded-2xl px-3 py-1.5 text-[13.5px] shadow-[0_1px_2px_rgba(0,0,0,0.06)] transition-[box-shadow,border-color] duration-500",
             m.from_me
               ? "rounded-tr-[4px] bg-[hsl(var(--chat-outgoing))] border border-[hsl(var(--chat-outgoing-border))] text-foreground"
-              : "rounded-tl-[4px] bg-card border border-border/70 text-card-foreground"
+              : "rounded-tl-[4px] bg-card border border-border/70 text-card-foreground",
+            highlighted &&
+              "ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--chat-canvas))] shadow-md"
           )}
         >
           {(showSenderHeader || showTopBadges || isForwarded) && (
@@ -526,6 +532,7 @@ export interface ChatImageAlbumBubbleProps {
   aiView: boolean
   isGroup: boolean
   isFirstInGroup: boolean
+  highlighted?: boolean
   language: Language
   t: TranslateFn
   onOpenGallery: (messages: AdminMessage[], initialIndex: number) => void
@@ -536,6 +543,7 @@ export const ChatImageAlbumBubble = memo(function ChatImageAlbumBubble({
   aiView,
   isGroup,
   isFirstInGroup,
+  highlighted = false,
   language,
   t,
   onOpenGallery,
@@ -556,10 +564,12 @@ export const ChatImageAlbumBubble = memo(function ChatImageAlbumBubble({
 
   return (
     <div
+      data-message-id={first.id}
       className={cn(
-        "flex w-full",
+        "flex w-full rounded-2xl transition-colors duration-500",
         first.from_me ? "justify-end" : "justify-start",
-        isFirstInGroup ? "pt-2.5" : "pt-0.5"
+        isFirstInGroup ? "pt-2.5" : "pt-0.5",
+        highlighted && "bg-primary/10 dark:bg-primary/15 px-1.5 -mx-1.5 pb-1.5"
       )}
     >
       <div
@@ -570,10 +580,12 @@ export const ChatImageAlbumBubble = memo(function ChatImageAlbumBubble({
       >
         <div
           className={cn(
-            "relative w-fit min-w-[220px] max-w-[320px] sm:max-w-[360px] rounded-2xl px-2.5 py-2 text-[13.5px] shadow-[0_1px_2px_rgba(0,0,0,0.06)]",
+            "relative w-fit min-w-[220px] max-w-[320px] sm:max-w-[360px] rounded-2xl px-2.5 py-2 text-[13.5px] shadow-[0_1px_2px_rgba(0,0,0,0.06)] transition-[box-shadow,border-color] duration-500",
             first.from_me
               ? "rounded-tr-[4px] bg-[hsl(var(--chat-outgoing))] border border-[hsl(var(--chat-outgoing-border))] text-foreground"
-              : "rounded-tl-[4px] bg-card border border-border/70 text-card-foreground"
+              : "rounded-tl-[4px] bg-card border border-border/70 text-card-foreground",
+            highlighted &&
+              "ring-2 ring-primary ring-offset-2 ring-offset-[hsl(var(--chat-canvas))] shadow-md"
           )}
         >
           {(showSenderHeader || showTopBadges || anyForwarded) && (

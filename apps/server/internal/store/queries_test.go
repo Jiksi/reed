@@ -248,6 +248,109 @@ func TestMessageForwardedRoundTrip(t *testing.T) {
 	}
 }
 
+func TestGetContextWindow(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatalf("Open(:memory:) failed: %v", err)
+	}
+	defer st.Close()
+
+	jid := "628111111111@s.whatsapp.net"
+	if err := st.SyncConfig(ctx, []privacy.ChatEntry{{JID: jid, Label: "Chat Window"}}, 90); err != nil {
+		t.Fatal(err)
+	}
+
+	base := time.Now().Add(-10 * time.Minute).Unix()
+	// Include identical timestamps on m4 and m5 to verify rid tie-breaking.
+	records := []MessageRecord{
+		{ID: "m1", ChatJID: jid, SenderName: "Alice", Timestamp: base + 1, Text: "msg 1", MsgType: "text"},
+		{ID: "m2", ChatJID: jid, SenderName: "Alice", Timestamp: base + 2, Text: "msg 2", MsgType: "text"},
+		{ID: "m3", ChatJID: jid, SenderName: "Alice", Timestamp: base + 3, Text: "msg 3", MsgType: "text"},
+		{ID: "m4", ChatJID: jid, SenderName: "Alice", Timestamp: base + 4, Text: "msg 4", MsgType: "text"},
+		{ID: "m5", ChatJID: jid, SenderName: "Alice", Timestamp: base + 4, Text: "msg 5", MsgType: "text"},
+		{ID: "m6", ChatJID: jid, SenderName: "Alice", Timestamp: base + 6, Text: "msg 6", MsgType: "text"},
+		{ID: "m7", ChatJID: jid, SenderName: "Alice", Timestamp: base + 7, Text: "msg 7", MsgType: "text"},
+	}
+	for _, r := range records {
+		if err := st.SaveMessage(ctx, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	win, err := st.GetContextWindow(ctx, GetContextOptions{
+		Chat:      "Chat Window",
+		MessageID: "m4",
+		Before:    2,
+		After:     2,
+	})
+	if err != nil {
+		t.Fatalf("GetContextWindow middle failed: %v", err)
+	}
+	if !win.HasOlder || !win.HasNewer {
+		t.Fatalf("middle window flags = (older=%v, newer=%v), want (true, true)", win.HasOlder, win.HasNewer)
+	}
+	wantIDs := []string{"m2", "m3", "m4", "m5", "m6"}
+	if len(win.Messages) != len(wantIDs) {
+		t.Fatalf("middle window len = %d, want %d", len(win.Messages), len(wantIDs))
+	}
+	for i, want := range wantIDs {
+		if win.Messages[i].ID != want {
+			t.Fatalf("middle window[%d] = %q, want %q", i, win.Messages[i].ID, want)
+		}
+	}
+
+	// Forward pagination anchored on m4 with Before: 0, After: 3 -> [m4, m5, m6, m7], HasOlder=true, HasNewer=false
+	fwd, err := st.GetContextWindow(ctx, GetContextOptions{
+		Chat:      jid,
+		MessageID: "m4",
+		Before:    0,
+		After:     3,
+	})
+	if err != nil {
+		t.Fatalf("GetContextWindow forward failed: %v", err)
+	}
+	if !fwd.HasOlder || fwd.HasNewer {
+		t.Fatalf("forward flags = (older=%v, newer=%v), want (true, false)", fwd.HasOlder, fwd.HasNewer)
+	}
+	wantFwd := []string{"m4", "m5", "m6", "m7"}
+	if len(fwd.Messages) != len(wantFwd) {
+		t.Fatalf("forward len = %d, want %d", len(fwd.Messages), len(wantFwd))
+	}
+	for i, want := range wantFwd {
+		if fwd.Messages[i].ID != want {
+			t.Fatalf("forward[%d] = %q, want %q", i, fwd.Messages[i].ID, want)
+		}
+	}
+
+	// Backward pagination anchored on m3 with Before: 5, After: 0 -> [m1, m2, m3], HasOlder=false, HasNewer=true
+	bwd, err := st.GetContextWindow(ctx, GetContextOptions{
+		Chat:      "Chat Window",
+		MessageID: "m3",
+		Before:    5,
+		After:     0,
+	})
+	if err != nil {
+		t.Fatalf("GetContextWindow backward failed: %v", err)
+	}
+	if bwd.HasOlder || !bwd.HasNewer {
+		t.Fatalf("backward flags = (older=%v, newer=%v), want (false, true)", bwd.HasOlder, bwd.HasNewer)
+	}
+	wantBwd := []string{"m1", "m2", "m3"}
+	if len(bwd.Messages) != len(wantBwd) {
+		t.Fatalf("backward len = %d, want %d", len(bwd.Messages), len(wantBwd))
+	}
+	for i, want := range wantBwd {
+		if bwd.Messages[i].ID != want {
+			t.Fatalf("backward[%d] = %q, want %q", i, bwd.Messages[i].ID, want)
+		}
+	}
+
+	if _, err := st.GetContextWindow(ctx, GetContextOptions{Chat: "Chat Window", MessageID: "missing", Before: 2, After: 2}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound for missing message, got %v", err)
+	}
+}
+
 func BenchmarkSearch500k(b *testing.B) {
 	ctx := context.Background()
 	dbPath := filepath.Join(b.TempDir(), "bench.db")
