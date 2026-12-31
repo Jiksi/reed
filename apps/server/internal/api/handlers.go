@@ -494,7 +494,22 @@ func (s *Server) handleGetMessageMedia(w http.ResponseWriter, r *http.Request) {
 	s.serveMediaObject(w, r, info, false)
 }
 
+func formatDownloadMediaAuditParams(chat, messageID, accountID, account string) string {
+	params := fmt.Sprintf("chat=%s&id=%s", chat, messageID)
+	if accountID != "" && accountID != store.DefaultAccountID {
+		acc := strings.TrimSpace(account)
+		if acc == "" {
+			acc = accountID
+		}
+		params += "&account=" + acc
+	}
+	return params
+}
+
 func (s *Server) handleSignedMediaDownload(w http.ResponseWriter, r *http.Request) {
+	setAuditEndpoint(r.Context(), auditEndpointDownloadMedia)
+	setAuditParams(r.Context(), "")
+
 	if s.mediaSigner == nil || s.cfg.Store == nil {
 		writeError(w, http.StatusNotFound, "not_found", "media downloads unavailable")
 		return
@@ -516,7 +531,7 @@ func (s *Server) handleSignedMediaDownload(w http.ResponseWriter, r *http.Reques
 		auditTok = "signed-media"
 	}
 	setAuditTokenName(r.Context(), auditTok)
-	setAuditParams(r.Context(), fmt.Sprintf("account=%s&chat=%s&id=%s", claims.AccountID, claims.ChatJID, claims.MessageID))
+	setAuditParams(r.Context(), formatDownloadMediaAuditParams(claims.ChatJID, claims.MessageID, claims.AccountID, ""))
 
 	claims.Scope.IncludePaused = false
 	info, err := s.cfg.Store.GetMessageMediaWithAccount(r.Context(), claims.AccountID, claims.ChatJID, claims.MessageID, claims.Scope)
@@ -528,6 +543,15 @@ func (s *Server) handleSignedMediaDownload(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusInternalServerError, "internal_error", "failed to lookup media")
 		return
 	}
+
+	setResolvedAuditParams := func(m store.MessageMediaInfo) {
+		chatLabel := strings.TrimSpace(m.ChatLabel)
+		if chatLabel == "" {
+			chatLabel = m.ChatJID
+		}
+		setAuditParams(r.Context(), formatDownloadMediaAuditParams(chatLabel, m.MessageID, m.AccountID, m.Account))
+	}
+	setResolvedAuditParams(info)
 
 	if s.cfg.AuthMiddleware == nil && s.cfg.DynamicAuth != nil {
 		liveScope, ok := s.cfg.DynamicAuth.ScopeByName(claims.TokenName)
@@ -546,6 +570,7 @@ func (s *Server) handleSignedMediaDownload(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		info = liveInfo
+		setResolvedAuditParams(info)
 	}
 
 	if info.AccountID != claims.AccountID || info.ChatJID != claims.ChatJID || info.MessageID != claims.MessageID {

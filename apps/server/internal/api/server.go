@@ -107,9 +107,12 @@ type ServerConfig struct {
 	AuditChecker     func() bool
 }
 
+const auditEndpointDownloadMedia = "mcp:download_media"
+
 type auditMeta struct {
 	count     int
 	tokenName string
+	endpoint  string
 	params    string
 	hasParams bool
 }
@@ -129,6 +132,12 @@ func setAuditCount(ctx context.Context, n int) {
 func setAuditTokenName(ctx context.Context, name string) {
 	if meta, ok := ctx.Value(auditMetaKey{}).(*auditMeta); ok && meta != nil && strings.TrimSpace(name) != "" {
 		meta.tokenName = strings.TrimSpace(name)
+	}
+}
+
+func setAuditEndpoint(ctx context.Context, endpoint string) {
+	if meta, ok := ctx.Value(auditMetaKey{}).(*auditMeta); ok && meta != nil && strings.TrimSpace(endpoint) != "" {
+		meta.endpoint = strings.TrimSpace(endpoint)
 	}
 }
 
@@ -270,6 +279,7 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 			if cfg.Store != nil && (cfg.AuditEnabled || cfg.AuditChecker != nil) {
 				mr.Use(s.auditMiddleware)
 			}
+			mr.Use(s.auditEndpointMiddleware(auditEndpointDownloadMedia))
 			mr.Use(s.pauseGuard)
 			mr.Get("/media/dl/{token}", s.handleSignedMediaDownload)
 		})
@@ -291,6 +301,7 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 			if cfg.Store != nil && (cfg.AuditEnabled || cfg.AuditChecker != nil) {
 				dlr.Use(s.auditMiddleware)
 			}
+			dlr.Use(s.auditEndpointMiddleware(auditEndpointDownloadMedia))
 			dlr.Use(s.pauseGuard)
 			dlr.Handle("/media/dl/{token}", http.HandlerFunc(s.handleSignedMediaDownload))
 		})
@@ -663,6 +674,15 @@ func (s *Server) mediaDownloadContextMiddleware(next http.Handler) http.Handler 
 	})
 }
 
+func (s *Server) auditEndpointMiddleware(endpoint string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			setAuditEndpoint(r.Context(), endpoint)
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 func (s *Server) auditMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.isAuditEnabled() {
@@ -676,6 +696,10 @@ func (s *Server) auditMiddleware(next http.Handler) http.Handler {
 		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 		next.ServeHTTP(ww, r.WithContext(ctx))
 
+		endpoint := meta.endpoint
+		if endpoint == "" {
+			endpoint = sanitizeRequestPath(r.URL.Path)
+		}
 		params := r.URL.RawQuery
 		if meta.hasParams {
 			params = meta.params
@@ -683,7 +707,7 @@ func (s *Server) auditMiddleware(next http.Handler) http.Handler {
 		if err := s.cfg.Store.RecordAudit(
 			r.Context(),
 			meta.tokenName,
-			sanitizeRequestPath(r.URL.Path),
+			endpoint,
 			params,
 			meta.count,
 			ww.Status(),
