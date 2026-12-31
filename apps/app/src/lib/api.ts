@@ -583,6 +583,30 @@ export const api = {
     )
   },
 
+  messageContext: (params: {
+    account?: string
+    chat: string
+    message_id: string
+    before?: number
+    after?: number
+  }) => {
+    const sp = new URLSearchParams({
+      chat: params.chat,
+      message_id: params.message_id,
+    })
+    if (params.account && params.account !== "all") sp.set("account", params.account)
+    if (params.before !== undefined) sp.set("before", String(params.before))
+    if (params.after !== undefined) sp.set("after", String(params.after))
+    return reqJSON<{
+      chat: string
+      message_id: string
+      count: number
+      has_older: boolean
+      has_newer: boolean
+      messages: AdminMessage[]
+    }>(`/api/admin/messages/context?${sp.toString()}`)
+  },
+
   search: (params: { account?: string; q: string; chat?: string; group?: string; msg_type?: string; limit?: number }) => {
     const sp = new URLSearchParams({ q: params.q })
     if (params.account && params.account !== "all") sp.set("account", params.account)

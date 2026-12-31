@@ -4,8 +4,14 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ## Unreleased
 
+### MCP & API
+
+- Changed: Record signed media downloads in the audit log under `mcp:download_media` with chat-label parameters matching `mcp:get_message_media`, while keeping HTTP logs redacted. ([#61](https://github.com/Jiksi/reed/pull/61))
+
 ### Dashboard
 
+- Added: Hover tooltips and a request details dialog on the Audit Log page to inspect and copy full REST query parameters and formatted MCP JSON arguments. ([#59](https://github.com/Jiksi/reed/pull/59))
+- Fixed: Clicking a message search result in global search or Chat Explorer now jumps directly to and highlights that message, with older/newer navigation. ([#62](https://github.com/Jiksi/reed/pull/62))
 - Fixed: Prevent mobile Chat Explorer viewport overscroll from shifting the top header off-screen or exposing a bottom gap. ([#60](https://github.com/Jiksi/reed/pull/60))
 
 ## 0.7.1 (2026-12-30)

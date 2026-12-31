@@ -1241,6 +1241,59 @@ func (s *Server) handleAdminGetMessages(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
+func (s *Server) handleAdminGetMessageContext(w http.ResponseWriter, r *http.Request) {
+	chatParam := strings.TrimSpace(r.URL.Query().Get("chat"))
+	msgID := strings.TrimSpace(r.URL.Query().Get("message_id"))
+	if chatParam == "" || msgID == "" {
+		writeError(w, http.StatusBadRequest, "bad_request", "chat and message_id parameters are required")
+		return
+	}
+	before, err := parseOptionalInt(r.URL.Query().Get("before"), 25)
+	if err != nil || before < 0 {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid before parameter")
+		return
+	}
+	after, err := parseOptionalInt(r.URL.Query().Get("after"), 25)
+	if err != nil || after < 0 {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid after parameter")
+		return
+	}
+
+	win, err := s.cfg.Store.GetContextWindow(r.Context(), store.GetContextOptions{
+		Account:   r.URL.Query().Get("account"),
+		Chat:      chatParam,
+		MessageID: msgID,
+		Before:    before,
+		After:     after,
+		Scope:     store.Scope{IncludePaused: true},
+	})
+	if errors.Is(err, store.ErrAmbiguousChat) {
+		writeError(w, http.StatusConflict, "ambiguous_chat", err.Error())
+		return
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "message or chat not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
+
+	out := make([]adminMessage, 0, len(win.Messages))
+	for _, m := range win.Messages {
+		out = append(out, s.toAdminMessage(m))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"chat":       chatParam,
+		"message_id": msgID,
+		"count":      len(out),
+		"has_older":  win.HasOlder,
+		"has_newer":  win.HasNewer,
+		"messages":   out,
+	})
+}
+
 func (s *Server) handleAdminSearch(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	if q == "" {
