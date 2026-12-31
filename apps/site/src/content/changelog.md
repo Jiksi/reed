@@ -4,7 +4,9 @@ What changed in each reed release, newest first. Download a release from [GitHub
 
 ## Unreleased
 
-Nothing yet.
+### Dashboard
+
+- Added: Hover tooltips and a request details dialog on the Audit Log page to inspect and copy full REST query parameters and formatted MCP JSON arguments.
 
 ## 0.7.1 (2026-12-30)
 
